@@ -23,6 +23,7 @@ import { readSource } from '../source/read.ts'
 import { readCodeStructure } from '../source/structure.ts'
 import { readTaskDiff } from '../source/diff.ts'
 import type { StartupProgress } from './startup/progress.ts'
+import { pathInProject, type WorkspaceMount } from './workspace/mount.ts'
 
 async function structureResponse(
   repositoryRoot: string,
@@ -74,7 +75,13 @@ async function loadMap(
  */
 export async function createWebMapSession(
   repositoryRoot: string,
-  options: { workSource?: WorkSource; scan?: boolean; readOnly?: boolean; onProgress?: (progress: StartupProgress) => void | Promise<void> } = {},
+  options: {
+    workSource?: WorkSource
+    scan?: boolean
+    readOnly?: boolean
+    onProgress?: (progress: StartupProgress) => void | Promise<void>
+    mount?: WorkspaceMount
+  } = {},
 ): Promise<{ fetch: (request: Request) => Promise<Response>; close: () => Promise<void> }> {
   options.onProgress?.({ phase: 'preparing-viewer' })
   const renderer = await bundleRenderer()
@@ -199,7 +206,8 @@ export async function createWebMapSession(
     }
   }
 
-  async function sourceSelection(url: URL): Promise<Response> {
+  /** Answers `/code.json` with a component's code structure and `/source.json` with one of its files. */
+  async function sourceSelection(url: URL, reads: 'code' | 'source'): Promise<Response> {
     const selected = await selectionFor(url)
     if (selected instanceof Response) return selected
     const element = url.searchParams.get('element')
@@ -207,13 +215,13 @@ export async function createWebMapSession(
     const file = url.searchParams.get('file')
     const change = selected.comparison?.components[element]
     if (change !== undefined) {
-      const useBefore = url.pathname === '/code.json' ? change.after === undefined
+      const useBefore = reads === 'code' ? change.after === undefined
         : change.files.find(item => item.file === file)?.status === 'removed'
       if (useBefore) selected.revision = selected.comparison!.from
       selected.world = { ...selected.world, elements: selected.world.elements.map(item => item.id !== element ? item
         : { ...item, code: [...(change.after?.code ?? []), ...(change.before?.code ?? [])] }) }
     }
-    return url.pathname === '/code.json'
+    return reads === 'code'
       ? structureResponse(repositoryRoot, selected, element)
       : sourceResponse(repositoryRoot, selected, element, file)
   }
@@ -316,10 +324,6 @@ export async function createWebMapSession(
     return selected instanceof Response ? selected : Response.json(selected)
   }
 
-  function selectedSourceResponse(_request: Request, url: URL): Promise<Response> {
-    return sourceSelection(url)
-  }
-
   async function taskDiffResponse(_request: Request, url: URL): Promise<Response> {
     const taskId = url.searchParams.get('task')
     const item = workState.work.items.find(candidate => candidate.id === taskId)
@@ -389,7 +393,8 @@ export async function createWebMapSession(
     if (selected instanceof Response) return selected
     // Read on every page load, so a change to the themes in config.json shows after a reload.
     const themes = await loadThemes(repositoryRoot)
-    return new Response(renderPage({ ...selected, delivery: { kind: 'live', readOnly: options.readOnly }, themes }, url), {
+    const delivery = { kind: 'live' as const, readOnly: options.readOnly, workspaceUrl: options.mount?.workspaceUrl }
+    return new Response(renderPage({ ...selected, delivery, themes }, url), {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
@@ -401,8 +406,8 @@ export async function createWebMapSession(
     ['/render.js', rendererResponse],
     ['/revisions.json', async () => Response.json(await readRevisions())],
     ['/world.json', worldResponse],
-    ['/code.json', selectedSourceResponse],
-    ['/source.json', selectedSourceResponse],
+    ['/code.json', (_request, url) => sourceSelection(url, 'code')],
+    ['/source.json', (_request, url) => sourceSelection(url, 'source')],
     ['/task.json', taskResponse],
     ['/task-diff.json', taskDiffResponse],
     ['/events', eventsResponse],
@@ -440,12 +445,13 @@ export async function createWebMapSession(
 
   async function responseFor(request: Request): Promise<Response> {
     const url = new URL(request.url)
+    const path = pathInProject(url, options.mount)
     if (request.method === 'POST' && options.readOnly) return new Response('This map is read-only because plugins are missing.', { status: 403 })
-    const write = request.method === 'POST' ? writeRoutes.get(url.pathname) : undefined
+    const write = request.method === 'POST' ? writeRoutes.get(path) : undefined
     if (write !== undefined) return write(request)
-    const route = routes.get(url.pathname)
+    const route = routes.get(path)
     if (route !== undefined) return route(request, url)
-    const cover = url.pathname.match(/^\/cover-(.+)\.png$/)
+    const cover = path.match(/^\/cover-(.+)\.png$/)
     return cover === null ? pageResponse(url) : coverResponse(cover[1]!)
   }
 

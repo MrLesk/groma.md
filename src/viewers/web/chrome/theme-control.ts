@@ -1,8 +1,7 @@
 import { AUTO_THEME, isThemeMode, shownTheme, type ThemeDefinition } from '../../../themes/definition.ts'
 import { bindPopover } from '../atoms/popover.ts'
+import { THEME_STORAGE_KEY } from '../atoms/theme.ts'
 import { createThemeTransition } from './motion.ts'
-
-const THEME_STORAGE_KEY = 'groma.theme'
 
 export interface ThemeControl {
   /** Auto, or the id of the enabled theme the person chose. */

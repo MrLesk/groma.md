@@ -1,5 +1,6 @@
 import { GROMA_ACCENT } from '../../../brand.ts'
 import { COLOR_NAMES } from '../../../colors.ts'
+import { bundledTheme, bundledThemes } from '../../../themes/bundled.ts'
 import type { ThemeDefinition } from '../../../themes/definition.ts'
 
 /** Shared typography for the interactive map and its published cover. */
@@ -48,3 +49,24 @@ export function cssBlock({ palette, chromeOpacity }: ThemeDefinition): string {
 ${COLOR_NAMES.map(name => `  --color-${name}: ${palette.colors[name]};`).join('\n')}
 `
 }
+
+/** Where the browser keeps the theme a person last chose on a map. */
+export const THEME_STORAGE_KEY = 'groma.theme'
+
+/**
+ * The themes of a page that belongs to no project: setup, and the multi-project view. Such a page has no configured
+ * themes, so it uses the bundled ones: light or dark with the system, or the bundled theme last chosen on a map.
+ */
+export const bundledThemesCss = `
+  :root { ${cssBlock(bundledTheme('light')!)} color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { ${cssBlock(bundledTheme('dark')!)} color-scheme: dark; } }
+  ${bundledThemes.map(theme => `[data-theme="${theme.id}"] { ${cssBlock(theme)} color-scheme: ${theme.scheme}; }`).join('\n  ')}
+`
+
+const bundledThemeIds = JSON.stringify(bundledThemes.map(theme => theme.id))
+
+/** Page script that applies the saved theme when it is a bundled one. It goes with `bundledThemesCss`. */
+export const savedThemeScript = `
+  const savedTheme = localStorage.getItem('${THEME_STORAGE_KEY}');
+  if (${bundledThemeIds}.includes(savedTheme)) document.documentElement.dataset.theme = savedTheme;
+`

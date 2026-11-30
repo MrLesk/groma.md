@@ -59,7 +59,7 @@ export function pluginSelection(proposal: ScannerDiscovery, tasks?: { installed:
   const notes = proposal.limits.length ? `<details class="coverage-notes"><summary>Coverage notes <span>${proposal.limits.length}</span></summary><ul>${proposal.limits.map(note => `<li>${escaped(note)}</li>`).join('')}</ul></details>` : ''
   const empty = rows.length + extras.length === 0 ? '<p class="scanner-empty">No matching scanners detected.</p>' : ''
   const install = installableScanners(proposal).length || (tasks && !tasks.installed)
-  return `<form method="post" action="/plugins" id="plugin-selection">${tasks ? tasksSection(tasks) : ''}<section class="plugin-section"><h2>Scanners</h2>`
+  return `<form method="post" action="plugins" id="plugin-selection">${tasks ? tasksSection(tasks) : ''}<section class="plugin-section"><h2>Scanners</h2>`
     + `<div class="scanner-list">${rows.map(item => scannerRow(item, missing.has(item.id))).join('')}${extras.join('')}${empty}</div>${notes}</section>`
     + `<button type="submit">${install ? 'Install &amp; scan' : 'Scan project'}</button></form>`
 }

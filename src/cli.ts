@@ -11,6 +11,7 @@ import { agentGuideNames, firstScanAgentNote, readAgentGuide } from './agent-ins
 import { loadArchitecture } from './architecture-reader.ts'
 import { annotateArchitecture } from './core.ts'
 import { stopOnSignal } from './cli-lifecycle.ts'
+import { defaultWebPort } from './config.ts'
 import { awaitsCuration, firstScanHint, firstScanTitle } from './empty-world.ts'
 import { ensureInitialized, runInitCommand } from './init-command.ts'
 import { humanInstructionGuide } from './instructions.ts'
@@ -25,6 +26,7 @@ import { startBackgroundScannerUpdates } from './scanner/background-updates.ts'
 import { renderPlainWelcome, startWelcome } from './welcome.ts'
 import { registerWriteCommands } from './write-commands.ts'
 import type { WebListening } from './viewers/web/server.ts'
+import { readWorkspace } from './viewers/web/workspace/file.ts'
 import type { WelcomeActionId, WelcomeScreen } from './welcome.ts'
 
 const program = new Command()
@@ -42,11 +44,24 @@ function announceWeb({ url, networkWarning }: WebListening): void {
   if (networkWarning !== undefined) console.error(networkWarning)
 }
 
-async function startWebOnNextPort(port: number, scan: boolean) {
+/**
+ * A folder that holds a workspace file serves every project the file lists. Any other folder is served as the one
+ * project it is, whatever its parent folders hold.
+ */
+async function startWeb(port: number | undefined, scan: boolean) {
+  const workspace = await readWorkspace(process.cwd())
+  if (workspace !== undefined) {
+    const { startWorkspaceViewer } = await import('./viewers/web/workspace/server.ts')
+    return startWorkspaceViewer(workspace, { port, scan, onListening: announceWeb })
+  }
   const { startWebViewer } = await import('./viewers/web/server.ts')
+  return startWebViewer(process.cwd(), { port, scan, onListening: announceWeb })
+}
+
+async function startWebOnNextPort(port: number, scan: boolean) {
   while (true) {
     try {
-      return await startWebViewer(process.cwd(), { port: ++port, scan, onListening: announceWeb })
+      return await startWeb(++port, scan)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
     }
@@ -55,10 +70,9 @@ async function startWebOnNextPort(port: number, scan: boolean) {
 
 async function openWeb(port?: number, scan = true): Promise<void> {
   try {
-    const { startWebViewer } = await import('./viewers/web/server.ts')
     let viewer: { close: () => Promise<void> }
     try {
-      viewer = await startWebViewer(process.cwd(), { port, scan, onListening: announceWeb })
+      viewer = await startWeb(port, scan)
     } catch (error) {
       if (port === 0 || (error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
       const message = error instanceof Error ? error.message : String(error)
@@ -68,7 +82,7 @@ async function openWeb(port?: number, scan = true): Promise<void> {
         initialValue: false,
       })
       if (accepted !== true) return
-      viewer = await startWebOnNextPort(port ?? 4747, scan)
+      viewer = await startWebOnNextPort(port ?? defaultWebPort, scan)
     }
     stopOnSignal(() => viewer.close())
   } catch (error) {

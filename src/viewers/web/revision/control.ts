@@ -1,7 +1,9 @@
 import type { WebDataSource } from '../data.ts'
+import { NARROW_HEADER } from '../atoms/chrome.ts'
 import { bindPopover } from '../atoms/popover.ts'
 import type { WebBootPayload, WebPayload, WebWorkPayload } from '../payload.ts'
-import { NARROW_HEADER, pendingPairFields, revisionFields, revisionOptions, snapshotNotice, type RevisionField } from './view.ts'
+import { asksForRevisions } from '../url.ts'
+import { pendingPairFields, revisionFields, revisionOptions, snapshotNotice, type RevisionField } from './view.ts'
 
 interface RevisionControlOptions {
   box: HTMLElement
@@ -337,6 +339,8 @@ export function createRevisionControl(options: RevisionControlOptions) {
     },
   })
   setRevision(boot)
+  // A link from the multi-project view asks for the commit list. It opens once the page has laid out its header.
+  if (asksForRevisions(location)) requestAnimationFrame(() => open(current.comparison === undefined ? 'revision' : 'to'))
   return {
     get selected() { return selected() },
     get from() { return from() },

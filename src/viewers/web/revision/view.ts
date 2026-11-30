@@ -1,3 +1,4 @@
+import { NARROW_HEADER } from '../atoms/chrome.ts'
 import { escaped } from '../atoms/escape.ts'
 import type { WebPayload, WebRevision } from '../payload.ts'
 
@@ -5,9 +6,6 @@ import type { WebPayload, WebRevision } from '../payload.ts'
 export type RevisionField = 'revision' | 'from' | 'to'
 
 const motion = 'calc(var(--chrome-motion) * 0.75) var(--chrome-ease)'
-
-/** Narrow headers name revisions by tag or short ID, and an open search takes the whole box. */
-export const NARROW_HEADER = '(max-width: 1080px)'
 
 export const revisionCss = `
   .time-machine { position: relative; display: flex; align-items: center; min-width: 0; flex: 0 1 auto; }
@@ -132,9 +130,14 @@ export function revisionOptions(revisions: WebPayload['revisions'], held: string
     || '<div class="revision-notice">No matching revisions</div>'
 }
 
-function revisionField(field: RevisionField, revision: WebRevision | null): string {
+/** What a field shows of its revision: the commit message, and the short name a narrow header shows instead. */
+function revisionLabel(revision: WebRevision | null): string {
   const name = revision === null ? 'Working tree' : revision.tag ?? revision.shortId
-  return `<button class="revision-field" type="button" data-field="${field}" title="${escaped(revisionTitle(revision))}"><span class="revision-message">${escaped(revision?.subject ?? 'Current working tree')}</span><span class="revision-name">${escaped(name)}</span><span class="chevron" aria-hidden="true"></span></button>`
+  return `<span class="revision-message">${escaped(revision?.subject ?? 'Current working tree')}</span><span class="revision-name">${escaped(name)}</span><span class="chevron" aria-hidden="true"></span>`
+}
+
+function revisionField(field: RevisionField, revision: WebRevision | null): string {
+  return `<button class="revision-field" type="button" data-field="${field}" title="${escaped(revisionTitle(revision))}">${revisionLabel(revision)}</button>`
 }
 
 const versus = '<span class="revision-vs">vs.</span>'
@@ -154,6 +157,40 @@ export function snapshotNotice(revision: WebRevision | null): string {
   const metadata = revision === null ? '<strong>Current working tree</strong>'
     : `<strong>${escaped(revision.subject)}</strong><span class="revision-meta"><code>${revision.shortId}</code><time datetime="${revision.date}">${revision.date}</time></span>${revision.body === '' ? '' : `<p>${escaped(revision.body)}</p>`}`
   return `<div class="revision-snapshot">${metadata}</div><div class="revision-notice">No other revisions are available in this static Groma.</div>`
+}
+
+/** One project the multi-project view offers in its revision field. */
+export interface RevisionProject {
+  title: string
+  /** The project's folder as the workspace file writes it; it tells apart projects that share a title. */
+  path: string
+  /** The address that opens the project with its commit list open. */
+  href: string
+}
+
+/** Styles of the revision field of the multi-project view, beside the shared `revisionCss`. */
+export const revisionProjectsCss = `
+  details.time-machine > summary { list-style: none; cursor: pointer; }
+  details.time-machine > summary::-webkit-details-marker { display: none; }
+  /* An open field asks its question in the place of the viewed revision, as the commit search does. */
+  details.time-machine .revision-prompt { display: none; padding: 0 6px; color: var(--muted); }
+  details.time-machine[open] .revision-prompt { display: inline; }
+  details.time-machine[open] .revision-field { display: none; }
+  /* The field ends the header here, so its list keeps to the field's right edge instead of leaving the window. */
+  details.time-machine .revision-menu { left: auto; right: 0; }
+  a.revision-option { display: grid; text-decoration: none; }
+  /* Keyboard focus looks as it does on the map page's buttons. */
+  details.time-machine > summary:focus-visible, a.revision-option:focus-visible { outline: 2px solid var(--highlight); outline-offset: -1px; }
+`
+
+/**
+ * The revision field of the multi-project view. That view always shows the present, and history belongs to one
+ * project, so the field's list offers the projects: each entry opens its project with the commit list open.
+ */
+export function revisionProjectControl(projects: readonly RevisionProject[], historyIcon: string): string {
+  const options = projects.map(project =>
+    `<a class="anchored-option revision-option" href="${escaped(project.href)}"><span class="revision-subject">${escaped(project.title)}</span><span class="revision-meta"><code>${escaped(project.path)}</code></span></a>`).join('')
+  return `<details class="time-machine"><summary id="revision" class="chrome-field" aria-label="Revision">${historyIcon}<span class="revision-field">${revisionLabel(null)}</span><span class="revision-prompt">Choose a project…</span></summary><div class="anchored-popover animated revision-menu">${options}</div></details>`
 }
 
 export function revisionControl(payload: WebPayload, icons: { history: string, loader: string }): string {
