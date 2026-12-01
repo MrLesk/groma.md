@@ -143,6 +143,10 @@ start unless `webHost` is exactly `127.0.0.1`, `localhost` or `::1`.
 `config.json` is shared, so the host applies to everyone who pulls the project.
 A specific address works only on the computer that has it.
 
+`webHost` applies to the project's own server. A server that serves
+[several projects](viewers/web/index.md#several-projects) always listens on this
+computer only.
+
 `groma web` prints an address it listens on: `http://127.0.0.1:<port>` by
 default, and the configured host otherwise. `0.0.0.0` and `::` listen on every
 network interface and are printed as their loopback address,

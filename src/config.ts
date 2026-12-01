@@ -53,6 +53,9 @@ export interface GromaConfig {
 /** Where `groma web` listens when config.json sets no `webHost`: this computer only. */
 export const defaultWebHost = '127.0.0.1'
 
+/** The port `groma web` listens on unless `--port` names another. */
+export const defaultWebPort = 4747
+
 const pluginId = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /** Whether text can be a plugin id: lowercase kebab-case. */

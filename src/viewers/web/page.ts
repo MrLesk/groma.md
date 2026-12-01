@@ -11,7 +11,7 @@ import lockup from './atoms/lockup.svg' with { type: 'text' }
 import backlogMarkFile from './work/backlog-mark.png' with { type: 'file' }
 
 import type { C4Kind } from '../../types.ts'
-import { chromeCss } from './atoms/chrome.ts'
+import { chromeCss, chromeFrame, controlIcon, controlIconCss, headerCss, historyIcon } from './atoms/chrome.ts'
 import { escaped } from './atoms/escape.ts'
 import { anchoredPopoverCss } from './atoms/popover.ts'
 import { kindGlyph, kindLabel } from '../atoms/kind.ts'
@@ -61,21 +61,19 @@ import { pinsCss } from './work/pins.ts'
 
 const backlogMark = readFileSync(backlogMarkFile).toString('base64')
 
-const icon = (body: string, className = ''): string => `<svg class="control-icon${className === '' ? '' : ` ${className}`}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
-const fitIcon = icon('<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>')
-const moonIcon = icon('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/>')
-const sunIcon = icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/>')
-const blueprintIcon = icon('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>')
-const autoIcon = icon('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>')
-const historyIcon = icon('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', 'revision-history')
-const searchIcon = icon('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')
-const revisionLoader = icon('<path d="M21 12a9 9 0 1 1-9-9"/>', 'revision-loader')
-const closeIcon = icon('<path d="M18 6 6 18M6 6l12 12"/>')
-const expandIcon = icon('<path d="M10 12H3m4-4-4 4 4 4M14 12h7m-4-4 4 4-4 4"/>', 'expand-arrows')
-const collapseIcon = icon('<path d="M3 12h7m-4-4 4 4-4 4M21 12h-7m4-4-4 4 4 4"/>', 'collapse-arrows')
-const hierarchyIcon = icon('<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>', 'hierarchy-chevron')
-const infoIcon = icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>')
-const helpIcon = icon('<circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>')
+const fitIcon = controlIcon('<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>')
+const moonIcon = controlIcon('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/>')
+const sunIcon = controlIcon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/>')
+const blueprintIcon = controlIcon('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>')
+const autoIcon = controlIcon('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>')
+const searchIcon = controlIcon('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')
+const revisionLoader = controlIcon('<path d="M21 12a9 9 0 1 1-9-9"/>', 'revision-loader')
+const closeIcon = controlIcon('<path d="M18 6 6 18M6 6l12 12"/>')
+const expandIcon = controlIcon('<path d="M10 12H3m4-4-4 4 4 4M14 12h7m-4-4 4 4-4 4"/>', 'expand-arrows')
+const collapseIcon = controlIcon('<path d="M3 12h7m-4-4 4 4-4 4M21 12h-7m4-4-4 4 4 4"/>', 'collapse-arrows')
+const hierarchyIcon = controlIcon('<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>', 'hierarchy-chevron')
+const infoIcon = controlIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>')
+const helpIcon = controlIcon('<circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>')
 
 const legendKinds: C4Kind[][] = [
   ['actor', 'system'],
@@ -87,10 +85,6 @@ const style = `
   ${pluginSettingsCss}${duplicatesCss}${projectReviewCss}${settingsCss}${settingsDialogCss}
   :root {
     --backlog-mark-image: url("data:image/png;base64,${backlogMark}");
-    --chrome-radius: 10px;
-    --control-radius: 6px;
-    --chrome-motion: 260ms;
-    --chrome-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     --tree-step: 16px;
     --hierarchy-column: clamp(280px, 27vw, 360px);
     --details-column: clamp(360px, 32vw, 420px);
@@ -136,41 +130,15 @@ const style = `
     text-transform: uppercase;
     color: var(--muted);
   }
-  #header, #hierarchy, #details {
-    border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
-    border-radius: var(--chrome-radius);
-    box-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 6%, transparent);
-  }
-  #hierarchy, #details { background: var(--chrome-surface); backdrop-filter: blur(14px); }
-  /* Keep blur off the popup ancestor so menus can blur the map and panes behind them. */
-  #header::before {
-    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
-    background: var(--chrome-surface); backdrop-filter: blur(14px); pointer-events: none;
-  }
-  #header {
-    position: absolute;
-    top: 10px;
-    right: 12px;
-    left: 12px;
-    height: 52px;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 0 16px;
-  }
+  #hierarchy, #details { ${chromeFrame} background: var(--chrome-surface); backdrop-filter: blur(14px); }
+  ${headerCss}
   /* A short header gives way in this order: world counts, Search down to 200px, then the commit messages.
      Search's large shrink factor makes it absorb a shortage before the revision fields start to clip. */
-  #header > .header-context { flex: 1 1 auto; }
   #header > #web-search { flex: 0 1000 280px; min-width: 200px; }
   #header > .header-actions { flex: none; }
   #header #stats, #header #zoom, #header .controls button { font-size: 12px; }
-  .header-context { min-width: 0; display: flex; align-items: center; gap: 16px; }
-  /* The lockup's text sits below its artwork's center, so align it optically with the header text. */
-  .header-context > svg { height: 32px; width: auto; display: block; flex: none; transform: translateY(-1px); }
   #stats { display: contents; white-space: nowrap; }
   #stats .project-name { flex: none; color: var(--ink); }
-  .header-context > .time-machine { margin-left: auto; }
   body[data-comparison] #stats .world-counts { display: none; }
   /* Zero width keeps the counts out of the header's demand: they fill only width nothing else wants, and leave
      whole rather than show a clipped fragment beside a long commit message. */
@@ -189,7 +157,7 @@ const style = `
     cursor: pointer;
   }
   #hierarchy-toggle:hover { color: var(--ink); background: var(--hover); }
-  .control-icon { width: 14px; height: 14px; display: block; flex: none; }
+  ${controlIconCss}
   #theme { position: relative; }
   #theme summary { display: flex; align-items: center; gap: 7px; list-style: none; cursor: pointer; box-sizing: border-box; }
   #theme summary::-webkit-details-marker { display: none; }
@@ -465,10 +433,13 @@ export function renderPage(payload: WebBootPayload, url?: URL): string {
   const writable = payload.delivery.kind === 'live' && !payload.delivery.readOnly
   const readOnly = payload.delivery.kind === 'live' && payload.delivery.readOnly
     ? '<span id="read-only" title="Run groma web again to restore the missing plugins.">Read-only: plugins missing</span>' : ''
+  // A project served from a workspace starts its header with the link back to the multi-project view.
+  const brand = payload.delivery.kind === 'live' && payload.delivery.workspaceUrl !== undefined
+    ? `<a class="header-home" href="${escaped(payload.delivery.workspaceUrl)}" title="Projects">${lockup}<span class="header-label">Projects</span></a>` : lockup
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escaped(payload.project?.title ?? 'Groma')}</title>`
     + sharingMetadata(payload.project, payload.themes, url)
     + `<style>${style}${themeCss(payload.themes)}</style></head><body data-delivery="${payload.delivery.kind}"${chromeInset(url)}>`
-    + `<header id="header"><div class="header-context">${lockup}<span id="stats"></span>${readOnly}${revisionControl(payload, { history: historyIcon, loader: revisionLoader })}</div>`
+    + `<header id="header"><div class="header-context">${brand}<span id="stats"></span>${readOnly}${revisionControl(payload, { history: historyIcon, loader: revisionLoader })}</div>`
     + searchControl({ search: searchIcon, close: closeIcon })
     + `<div class="header-actions">${projectReviewControl}<div id="map-controls" class="controls" aria-label="Map controls"><button id="fit" aria-label="Fit map">${fitIcon}<span>Fit</span></button><button id="zoom-out" aria-label="Zoom out"><span class="control-glyph">−</span></button><span id="zoom" aria-live="polite"></span><button id="zoom-in" aria-label="Zoom in"><span class="control-glyph">+</span></button></div><div class="header-utilities">${settingsControl(themeControl(payload.themes))}${helpControl()}${creditsControl(infoIcon, lockup)}</div></div>`
     + '</header>'

@@ -21,10 +21,21 @@ groma:
       file: src/viewers/web/startup/restore.ts
     - scanner: typescript
       file: src/viewers/web/startup/plugins.ts
+    - scanner: typescript
+      file: src/viewers/web/project-site.ts
+    - scanner: typescript
+      file: src/viewers/web/workspace/server.ts
+      symbol: startWorkspaceViewer
+    - scanner: typescript
+      file: src/viewers/web/workspace/page.ts
+    - scanner: typescript
+      file: src/viewers/web/workspace/file.ts
+    - scanner: typescript
+      file: src/viewers/web/workspace/mount.ts
 description: Serves the local browser map and live architecture operations
 ---
 
-Starts the local HTTP server. Serves project setup, where the plugin step offers scanners and, in its own Tasks section, Backlog.md; asks whether to restore plugins config.json lists that this computer lacks or to open the map read-only; and connects the browser to architecture, scanner, task, and source operations.
+Starts the local HTTP server. Serves project setup, where the plugin step offers scanners and, in its own Tasks section, Backlog.md; asks whether to restore plugins config.json lists that this computer lacks or to open the map read-only; and connects the browser to architecture, scanner, task, and source operations. In a folder whose groma-workspace.json lists several projects, it serves each project under its own address and shows the list of projects at the root address.
 
 ## Relationships
 

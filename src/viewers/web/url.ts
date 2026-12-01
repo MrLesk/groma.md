@@ -30,6 +30,16 @@ export interface ViewState extends MapControls {
   inset?: number
 }
 
+/**
+ * `revisions` in a link asks the page to open its revision picker's commit list. It is a request and not view state:
+ * the page acts on it once and the addresses it writes afterwards leave it out.
+ */
+export const REVISIONS_REQUEST = 'revisions'
+
+export function asksForRevisions(url: Pick<URL, 'search'>): boolean {
+  return new URLSearchParams(url.search).has(REVISIONS_REQUEST)
+}
+
 /** A selected element is named by its kind: `actor=<id>`, `system=<id>`, `container=<id>` or `component=<id>`. */
 const KINDS: C4Kind[] = ['actor', 'system', 'container', 'component']
 
