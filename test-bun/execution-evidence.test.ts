@@ -69,6 +69,92 @@ for (const example of examples) test.concurrent(`${example.scanner.id} reports d
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
+for (const [scanner, entry] of [
+  ['typescript', 'entrypoints/background.ts'],
+  ['typescript', 'entrypoints/background/index.ts'],
+  ['javascript', 'entrypoints/background.js'],
+  ['javascript', 'entrypoints/background/index.js'],
+] as const) {
+  test.concurrent(`${scanner} declares ${entry} as a WXT background execution entry`, async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'groma-wxt-entry-'))
+    try {
+      await writeFile(path.join(root, 'package.json'), JSON.stringify({
+        name: 'browser-extension',
+        devDependencies: { typescript: '6.0.3', wxt: '0.21.4' },
+      }))
+      await writeFile(path.join(root, 'tsconfig.json'), JSON.stringify({
+        compilerOptions: { module: 'ESNext', moduleResolution: 'Bundler' },
+        include: ['**/*.ts'],
+      }))
+      await mkdir(path.join(root, path.dirname(entry)), { recursive: true })
+      await mkdir(path.join(root, 'src'), { recursive: true })
+      const runtimeImport = entry.includes('/index.') ? '../../src/runtime' : '../src/runtime'
+      const extension = path.extname(entry)
+      await writeFile(path.join(root, entry), `import '${runtimeImport}'\n`)
+      await writeFile(path.join(root, `src/runtime${extension}`), "import './worker';\n")
+      await writeFile(path.join(root, `src/worker${extension}`), 'export const worker = true\n')
+      await writeFile(path.join(root, `entrypoints/options${extension}`), 'export const options = true\n')
+      expect(await Bun.spawn(['git', 'init', '--quiet'], { cwd: root }).exited).toBe(0)
+
+      const files = await defaultFiles(root, scanner)
+      const scan = scanner === 'typescript' ? (await scanTypeScriptSource(root, files))! : (await javascript.scan(root, {}, files))!
+      const declared = scan.entryPoints?.filter(item => item.declaration === 'package.json')
+      expect(declared).toEqual([{
+        declaration: 'package.json',
+        name: 'Background',
+        file: entry,
+        files: [entry, `src/runtime${extension}`, `src/worker${extension}`],
+      }])
+    } finally { await rm(root, { recursive: true, force: true }) }
+  })
+}
+
+test.concurrent('WXT evidence requires both the package dependency and a conventional background source', async () => {
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'groma-wxt-absent-'))
+  try {
+    for (const [name, manifest, source] of [
+      ['not-wxt', { name: 'not-wxt', devDependencies: { typescript: '6.0.3' } }, true],
+      ['no-background', { name: 'no-background', devDependencies: { typescript: '6.0.3', wxt: '0.21.4' } }, false],
+    ] as const) {
+      const root = path.join(temporary, name)
+      await mkdir(path.join(root, 'entrypoints'), { recursive: true })
+      await writeFile(path.join(root, 'package.json'), JSON.stringify(manifest))
+      await writeFile(path.join(root, 'tsconfig.json'), JSON.stringify({ include: ['**/*.ts'] }))
+      await writeFile(path.join(root, source ? 'entrypoints/background.ts' : 'entrypoints/options.ts'), 'export const entry = true\n')
+      expect(await Bun.spawn(['git', 'init', '--quiet'], { cwd: root }).exited).toBe(0)
+      const scan = (await scanTypeScriptSource(root, await defaultFiles(root, 'typescript')))!
+      expect(scan.entryPoints).toEqual([])
+    }
+  } finally { await rm(temporary, { recursive: true, force: true }) }
+})
+
+test.concurrent('a WXT background entry establishes a container without claiming unrelated entry code', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'groma-wxt-container-'))
+  try {
+    await cp(path.resolve(import.meta.dir, '../test/fixtures/empty-project'), root, { recursive: true })
+    await mkdir(path.join(root, 'entrypoints'), { recursive: true })
+    await mkdir(path.join(root, 'src'), { recursive: true })
+    await writeFile(path.join(root, 'package.json'), JSON.stringify({
+      name: 'browser-extension',
+      devDependencies: { typescript: '6.0.3', wxt: '0.21.4' },
+    }))
+    await writeFile(path.join(root, 'tsconfig.json'), JSON.stringify({ include: ['**/*.ts'] }))
+    await writeFile(path.join(root, 'entrypoints/background.ts'), "import '../src/runtime';\n")
+    await writeFile(path.join(root, 'src/runtime.ts'), 'export const runtime = true\n')
+    await writeFile(path.join(root, 'entrypoints/options.ts'), 'export const options = true\n')
+    expect(await Bun.spawn(['git', 'init', '--quiet'], { cwd: root }).exited).toBe(0)
+
+    const scan = (await scanTypeScriptSource(root, await defaultFiles(root, 'typescript')))!
+    await reconcileScanObservations(root, [scan])
+    const model = await loadAnnotatedArchitecture(root)
+    const owner = (file: string) => model.elements.find(element => element.code.some(reference => reference.file === file))!
+    const container = model.elements.find(element => element.id === owner('entrypoints/background.ts').parent)
+    expect(container).toMatchObject({ kind: 'container', title: 'Background' })
+    expect(owner('src/runtime.ts').parent).toBe(container!.id)
+    expect(model.elements.find(element => element.id === owner('entrypoints/options.ts').parent)?.kind).toBe('system')
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test.concurrent('each literal command in a package script, and each page script, reports its own JavaScript entry', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-js-chained-entries-'))
   try {
