@@ -21,6 +21,20 @@ function declaredBins(declaration: string, manifest: Record<string, unknown>): S
     ? [{ declaration, name, file: path.posix.join(path.posix.dirname(declaration), target) }] : [])
 }
 
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const
+
+/** WXT's default background source conventions, when the package declares that framework. */
+function wxtEntries(declaration: string, manifest: Record<string, unknown>): SourceEntry[] {
+  const usesWxt = DEPENDENCY_FIELDS.some(field => {
+    const dependencies = manifest[field]
+    return dependencies !== null && typeof dependencies === 'object' && 'wxt' in dependencies
+  })
+  if (!usesWxt) return []
+  const folder = path.posix.dirname(declaration)
+  return ['entrypoints/background.ts', 'entrypoints/background.js', 'entrypoints/background/index.ts', 'entrypoints/background/index.js']
+    .map(file => ({ declaration, name: 'Background', file: path.posix.join(folder, file) }))
+}
+
 const RUNTIMES = new Set(['node', 'bun', 'tsx', 'ts-node'])
 /** Runtime options whose value is the next word, such as a preloaded module or a config file, never the script. */
 const VALUE_OPTIONS = new Set(['-r', '--require', '--import', '--tsconfig'])
@@ -141,7 +155,7 @@ async function declaredEntries(root: string, declarations: readonly string[], pa
     try {
       if (name === 'package.json') {
         const manifest = JSON.parse(text)
-        entries.push(...declaredBins(file, manifest), ...declaredScripts(file, manifest.scripts))
+        entries.push(...declaredBins(file, manifest), ...declaredScripts(file, manifest.scripts), ...wxtEntries(file, manifest))
       } else if (name === 'angular.json') entries.push(...angularEntries(file, text))
       else if (name === 'project.json') entries.push(...nxEntries(file, text, workspaces))
       else if (file.endsWith('.html')) entries.push(...browserEntries(file, text, packages))
