@@ -23,3 +23,10 @@ Feature: Scan this repository once
     When Groma folds that candidate
     Then Groma writes a new observed file
     And the file id is the kebab-case of the recognizable name
+
+  Scenario: WXT background entry establishes an application container
+    Given a WXT package with a conventional background entry and imported background modules
+    When the TypeScript scanner reports execution evidence and Groma folds it
+    Then Groma creates one background application container
+    And only components wholly owned by that entry move into it
+    And shared or unrelated entry code stays outside that container

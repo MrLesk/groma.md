@@ -12,6 +12,13 @@ Each file remains one atomic evidence entry with every recognized exported funct
 
 These source roots and file memberships are evidence, not confirmed application boundaries: imports alone cannot identify separate processes, deployed applications, or shared-library ownership. Core preserves curated multi-file components and their C4 ownership, and creates a singleton only for a previously unknown file.
 
+When a package declares `wxt` as a dependency, the default
+`entrypoints/background.ts` or `entrypoints/background/index.ts` convention
+supplies a Background execution entry with its resolved local imports. Alias
+imports follow the package's TypeScript configuration; when that configuration
+extends WXT's generated `.wxt/tsconfig.json`, the generated file must be present
+to resolve its paths. Custom WXT `entrypointsDir` configuration and build-time
+include or exclude options are not read.
 
 ## Operations and callback wiring
 
