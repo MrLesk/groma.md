@@ -2,6 +2,8 @@
 type: C4 Component
 title: Rust HTTP analysis
 status: stable
+tags:
+  - scanning
 groma:
   id: rust-http
   parent: rust-worker
@@ -20,6 +22,8 @@ groma:
       file: plugins/scanners/rust/native/src/requests.rs
     - scanner: rust
       file: plugins/scanners/rust/native/src/url.rs
+  color: violet
+  icon: globe
 description: Finds Rust HTTP clients and route handlers
 ---
 

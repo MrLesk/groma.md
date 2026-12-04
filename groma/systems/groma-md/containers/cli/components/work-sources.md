@@ -4,6 +4,7 @@ title: Work source loading
 status: stable
 tags:
   - work
+  - plugins
 groma:
   id: work-sources
   parent: cli
@@ -12,6 +13,8 @@ groma:
       file: src/work/sources.ts
     - scanner: typescript
       file: src/work/backlog-cli.ts
+  color: red
+  icon: plugin
 description: Runs the bundled work source config.json lists and owns its live subscription
 ---
 

@@ -42,6 +42,8 @@ groma:
       symbol: drawWorkCorner
     - scanner: typescript
       file: src/viewers/tui/atoms/lines.ts
+  color: yellow
+  icon: map
 description: Draws the terminal plan with box-drawing lines, names, arrows and pulses
 ---
 

@@ -8,6 +8,8 @@ groma:
   id: go-worker
   parent: groma-md
   technology: Go
+  color: violet
+  icon: worker
 description: Analyses Go modules in a separate process
 ---
 

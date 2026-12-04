@@ -21,10 +21,14 @@ groma:
       file: src/viewers/web/startup/restore.ts
     - scanner: typescript
       file: src/viewers/web/startup/plugins.ts
-description: Serves the local browser map and live architecture operations
+    - scanner: typescript
+      file: src/viewers/web/startup/progress.ts
+  color: orange
+  icon: server
+description: Serves the local browser map, startup setup, and live event streams
 ---
 
-Starts the local HTTP server. Serves project setup, where the plugin step offers scanners and, in its own Tasks section, Backlog.md; asks whether to restore plugins config.json lists that this computer lacks or to open the map read-only; and connects the browser to architecture, scanner, task, and source operations.
+Starts the local HTTP server, streams startup and plugin-restoration progress over server-sent events, serves live map and revision payloads, and routes browser authoring and plugin actions to core.
 
 ## Relationships
 

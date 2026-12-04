@@ -2,6 +2,8 @@
 type: C4 Component
 title: Plugin settings
 status: stable
+tags:
+  - plugins
 groma:
   id: plugin-settings
   parent: cli
@@ -14,6 +16,8 @@ groma:
       file: src/plugins/settings.ts
     - scanner: typescript
       file: src/plugins/settings-model.ts
+  color: pink
+  icon: settings
 description: Builds shared settings state and applies plugin actions by kind
 ---
 

@@ -4,6 +4,7 @@ title: Source interactions
 status: stable
 tags:
   - scanning
+  - core
 groma:
   id: scan-evidence
   parent: cli
@@ -15,6 +16,8 @@ groma:
     - scanner: typescript
       file: src/http-relationships.ts
       symbol: httpRelationships
+  color: violet
+  icon: route
 description: Turns scanner callback and HTTP facts into candidate relationships
 ---
 
