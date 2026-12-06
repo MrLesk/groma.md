@@ -3,13 +3,13 @@ type: Groma Project
 title: Groma.md
 groma:
   profile: architecture
-description: Stores software architecture as Markdown and shows it in terminal and browser maps
+description: Stores software architecture as Markdown in Git and shows it in terminal and browser maps
 ---
 
-Groma helps developers read and change software architecture. It stores architecture as Markdown and shows the same records in terminal and browser maps. Scanner plugins supply source evidence. The Backlog plugin supplies task data.
+Groma helps developers and coding agents read, curate, and review software architecture. It stores architecture in Git as an Open Knowledge Format (OKF) 0.2 Markdown bundle and renders one shared C4 world in terminal and browser maps. Language scanner plugins supply source evidence, Backlog.md supplies live task tracking, and authors curate boundaries, relationships, flows, groups, tags, themes, colors, and icons.
 
 ## Scan scope
 
-This map covers the Groma application, browser code, scanner adapters, and the C#, Go, and Rust workers. Scanner package build tools and the plugin example are development code. Test projects and root build scripts are outside this map.
+This map covers the Groma CLI and local HTTP host, the browser map, the work-source contract and Backlog adapter, all 25 language scanner TypeScript packages, and the C#, Go, and Rust native workers. Test suites, build scripts, and examples are excluded in config.json.
 
-The Java worker source has no Maven project. The Java scanner does not cover that source. The map shows the Java adapter, but it does not show the internal Java worker components. JavaScript launchers, shell scripts, and documentation are also outside the scanner coverage.
+Non-TypeScript worker sources for Java, Kotlin, Scala, COBOL, Python, Dart, and Swift sit outside the 8 scanners enabled for self-scan in config.json, so the map includes their TypeScript scanner packages without expanding those internal worker files.

@@ -4,12 +4,15 @@ title: Scanner execution
 status: stable
 tags:
   - scanning
+  - plugins
 groma:
   id: scanner-registry
   parent: cli
   code:
     - scanner: typescript
       file: src/scanner/registry.ts
+  color: violet
+  icon: plugin
 description: Loads selected scanner plugins and collects their results
 ---
 

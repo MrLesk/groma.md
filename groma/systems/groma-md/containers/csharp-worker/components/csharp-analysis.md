@@ -2,6 +2,8 @@
 type: C4 Component
 title: C# compiler analysis
 status: stable
+tags:
+  - scanning
 groma:
   id: csharp-analysis
   parent: csharp-worker
@@ -27,6 +29,8 @@ groma:
       file: plugins/scanners/csharp/dotnet/ProjectFile.cs
     - scanner: csharp
       file: plugins/scanners/csharp/dotnet/ProjectGraph.cs
+  color: violet
+  icon: code
 description: Loads C# projects into Roslyn and collects declarations and operations
 ---
 

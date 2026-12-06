@@ -2,6 +2,8 @@
 type: C4 Component
 title: Go compiler analysis
 status: stable
+tags:
+  - scanning
 groma:
   id: go-analysis
   parent: go-worker
@@ -18,6 +20,8 @@ groma:
       file: plugins/scanners/go/worker/tokens.go
     - scanner: go
       file: plugins/scanners/go/worker/entries.go
+  color: violet
+  icon: code
 description: Type-checks Go module source and returns declarations and operations
 ---
 

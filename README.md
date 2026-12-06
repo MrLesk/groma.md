@@ -91,17 +91,17 @@ groma view src/orders.ts    # the owner of this file and its relationships
 
 ## What you get
 
-- <img src=".github/assets/features/browser-map.svg" width="20" height="20" alt=""> **A browser map you can walk.** Zoom from systems to containers to components. Select anything to read what it does and open the source behind it. [Browser guide](docs/viewers/web/index.md)
+- <img src=".github/assets/features/browser-map.svg" width="20" height="20" alt=""> **A browser map you can walk.** Zoom from systems to containers to components, assign colors and 3D icons to elements and groups, and focus by OKF tags. Select anything to read what it does and open the source behind it. [Browser guide](docs/viewers/web/index.md)
 - <img src=".github/assets/features/live-updates.svg" width="20" height="20" alt=""> **Live updates.** Saving code refreshes source evidence and detected relationships; new files become new components.
 - <img src=".github/assets/features/relationships.svg" width="20" height="20" alt=""> **Relationships and flows.** Describe how components interact, then chain relationships into named flows readers can step through. [Relationships and flows](docs/component-markdown.md)
-- <img src=".github/assets/features/drafts.svg" width="20" height="20" alt=""> **Drafts.** Sketch systems, containers, and components before they exist. They appear dashed beside the real ones until a scan matches their code and you accept them. [Draft lifecycle](docs/product-model.md#drafts)
+- <img src=".github/assets/features/drafts.svg" width="20" height="20" alt=""> **Drafts and virtual components.** Sketch systems, containers, and components before they exist, or add virtual components for responsibilities outside source code. Drafts appear dashed beside real elements until a scan matches their code and you accept them. [Draft lifecycle](docs/product-model.md#drafts)
 - <img src=".github/assets/features/work.svg" width="20" height="20" alt=""> **See work across the architecture.** Backlog.md tasks pin where people and agents are working; select one to highlight the components it touches and inspect its changes without leaving the map. [Task links](docs/agent-instructions/backlog.md)
 - <img src=".github/assets/features/history.svg" width="20" height="20" alt=""> **Explore history and compare commits.** Open any earlier revision with its source, or compare two commits (or uncommitted changes) on the map to see added, modified, and removed components and relationships.
-- <img src=".github/assets/features/publish.svg" width="20" height="20" alt=""> **Publish a static site.** `groma export ./site` exports a standalone, read-only map of your working tree, a commit, or a commit comparison that you can host anywhere. [Static publication](docs/viewers/web/index.md#static-publication)
+- <img src=".github/assets/features/publish.svg" width="20" height="20" alt=""> **Publish a static site.** `groma export ./site` exports a standalone, read-only map of your working tree, a commit, a commit comparison, or a tag-filtered subset that you can host anywhere. [Static publication](docs/viewers/web/index.md#static-publication)
 
 ## Plain Markdown, C4, OKF
 
-The architecture lives in a `groma/` folder as an [Open Knowledge Format 0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) bundle: one Markdown document per element (with its relationships), plus records for flows and drafts. C4 gives the structure, OKF keeps it portable, and the documents stay readable without groma.md. [Architecture Markdown contract](docs/component-markdown.md)
+The architecture lives in a `groma/` folder as an [Open Knowledge Format 0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) bundle: one Markdown document per element (with its relationships), plus records for groups, flows, and drafts. C4 gives the structure, OKF keeps it portable, and the documents stay readable without groma.md. [Architecture Markdown contract](docs/component-markdown.md)
 
 ## Languages
 

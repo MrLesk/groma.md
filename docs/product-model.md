@@ -51,9 +51,9 @@ operation before opening a map.
    items; `--max-count <n>` and `--skip <n>` choose the window as in `git log`,
    and `--count` prints only the number of items as in `grep -c`. A complete
    list has no footer, and one `groma view` page spans its sections in order.
-   `groma view <element-id|flow-id>` returns the exact complete authored
+   `groma view <element-id|group-id|flow-id>` returns the exact complete authored
    Markdown, including metadata, every Code reference, and named sections.
-   A flow record includes its ordered Steps table. An exact
+   A group record includes its Members list, and a flow record includes its ordered Steps table. An exact
    repository-relative source file resolves the element whose `groma.code`
    names it and returns that owner's ID, kind, title, and parent, the file
    connections of map relationships, split into incoming and outgoing, and the
@@ -140,8 +140,8 @@ operation before opening a map.
      waiting rows. Combining components carries their outgoing rows together.
    - A [group](component-markdown.md#groups) is its own record that lists
      components of one container: `groma add group <name> <ids...>` creates it
-     and prints its ID, `groma edit <group-id>` changes its title, description
-     and overview, `groma edit <component-id> --group <group-id>` or
+     and prints its ID, `groma edit <group-id>` changes its title, description,
+     overview, tags, color and icon, `groma edit <component-id> --group <group-id>` or
      `--ungroup` changes one membership, and `groma remove <group-id>` deletes
      the record and leaves its members in place. In the web map the
      pane of several selected components offers Group and Combine (the person
@@ -226,8 +226,9 @@ commit belongs to one repository.
 
 The architecture is one tree under `groma/` (or `.groma/`): `actors/` holds the
 people who use the software, `externals/` the systems outside its boundary,
-`systems/` the software itself with its containers and components, and
-`drafts/` one record per draft. It may be empty. groma.md writes it from scans,
+`systems/` the software itself with its containers and components, `groups/`
+named component groups, `flows/` scenario step records, and `drafts/` one
+record per draft. It may be empty. groma.md writes it from scans,
 accepted drafts, drafting, and the curation people apply through groma.md.
 Scans create stable internal systems, containers and components from code.
 People can also add virtual components: stable components without Code references.
@@ -364,8 +365,10 @@ authored interactions retain their declared direction. Both derived
 directions remain in the stored interactions, even when they share one visible route.
 
 Runtime origin follows the standard top-level lifecycle `status` of the
-document: `observed` for `stable`, `draft` for `draft`. Observed elements draw
-solid, drafts draw dashed. A relationship has its own lifecycle: a row under Relationships is current,
+document and its Code list: `draft` for `draft`, `virtual` for a `stable`
+component with no `groma.code`, and `observed` for every other `stable`
+element. Observed elements and virtual components draw solid (virtual
+components as low flat plates on the web map); drafts draw dashed. A relationship has its own lifecycle: a row under Relationships is current,
 and a row under Draft relationships is planned, independently of its endpoints.
 Scans never accept planned links. Explicit acceptance moves the row into the
 current table. In the Web map, neutral draft relationships have fixed dashes.

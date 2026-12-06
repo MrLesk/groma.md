@@ -38,7 +38,8 @@ TTY). `groma web` serves the isometric web map in the browser and pins
 live Backlog work on the element each task touched last. In a folder that lists
 [several projects](viewers/web/index.md#several-projects), it serves all of them. `groma export
 <directory>` writes a read-only static working-tree snapshot without tasks.
-Use `--revision <commit>` for one commit, or add `--from <commit>` for comparison.
+Use `--revision <commit>` for one commit, add `--from <commit>` for comparison,
+or pass `--include-filter` and `--exclude-filter` to publish a tag-selected subset.
 On a TTY, `groma instructions` opens the local guide screen. A named guide or
 non-interactive use prints the human guide as plain text. Agent operating rules
 stay separate: `groma agent-instructions [guide]` always prints plain Markdown.
@@ -53,10 +54,11 @@ stay separate: `groma agent-instructions [guide]` always prints plain Markdown.
 ## Change and accept
 
 Change the architecture through groma.md. New parts are drafted as ghosts at
-the path they will keep. Explanations stay on the element. `groma draft`,
-`groma edit`, and `groma add relation` author ghosts, meaning, draft tags, scan
-curation, and collaborations. `groma accept <id>` applies a ghost only after
-a scan has matched it.
+the path they will keep. Explanations stay on the element. `groma add`,
+`groma draft`, and `groma edit` author actors, externals, virtual components,
+groups, flows, ghosts, meaning, OKF tags, map colors and icons, scan curation,
+and collaborations. `groma accept <id>` applies a ghost only after a scan has
+matched it.
 
 - [Product model](product-model.md)
 - [Component Markdown contract](component-markdown.md)

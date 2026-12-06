@@ -2,6 +2,8 @@
 type: C4 Component
 title: Command guides
 status: stable
+tags:
+  - core
 groma:
   id: instructions
   parent: cli
@@ -13,6 +15,8 @@ groma:
     - scanner: typescript
       file: src/compiled-asset.ts
       symbol: compiledAsset
+  color: blue
+  icon: book
 description: Supplies the human and agent guides shipped with Groma
 ---
 

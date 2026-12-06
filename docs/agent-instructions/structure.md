@@ -39,7 +39,7 @@ flat plate. The terminal draws a stable component and its details say `virtual`.
 | `groma edit <id> --id <new-id>` | a system, container, or component ID and the kebab-case ID it should keep |
 | `groma edit <component> --detach <file...>` | a component ID and exact repository-relative files it owns |
 | `groma add group <name> <component...>` | component IDs of one container; prints the group ID. A name the container already uses adds the components to that group. `--description` and `--overview` are optional on a new group |
-| `groma edit <group-id>` | a group ID with `--title`, `--description`, `--overview`, `--add-tags`, or `--remove-tags` |
+| `groma edit <group-id>` | a group ID with `--title`, `--description`, `--overview`, `--add-tags`, `--remove-tags`, `--color`, or `--icon` |
 | `groma edit <component> --group <group-id>` or `--ungroup` | a component ID and the ID of an existing group in its container |
 | `groma remove <group-id>` | a group ID; the record is deleted and its members stay |
 | `groma add actor <name> --overview <markdown>` | the name of a new person |
@@ -227,8 +227,8 @@ A group is a named domain containing independently meaningful components of
 one container. Use a group when the components belong to one area of the
 product, but each still deserves its own name, responsibility, and Code list.
 A skyscraper may also be a member of a group. A component belongs to one group
-at most, and a group has its own record with a title, a description and an
-overview: say there what the area does.
+at most, and a group has its own record with a title, description, overview,
+and optional tags, color and icon: say there what the area does.
 
 Good groups explain the map, such as `Map painting`, `Navigation`, or `Scan
 lifecycle`. Do not create a group merely because files share a directory. Do

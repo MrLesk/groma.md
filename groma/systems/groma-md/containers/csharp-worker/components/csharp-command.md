@@ -2,6 +2,8 @@
 type: C4 Component
 title: C# worker command
 status: stable
+tags:
+  - scanning
 groma:
   id: csharp-command
   parent: csharp-worker
@@ -15,6 +17,8 @@ groma:
       file: plugins/scanners/csharp/dotnet/ScanRequest.cs
     - scanner: csharp
       file: plugins/scanners/csharp/dotnet/Contract.cs
+  color: violet
+  icon: terminal
 description: Reads a C# scan request and writes the worker result
 ---
 

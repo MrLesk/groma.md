@@ -2,6 +2,11 @@
 type: C4 Component
 title: Task change reader
 status: stable
+tags:
+  - work
+  - history
+  - web
+  - terminal
 groma:
   id: source-diff
   parent: cli
@@ -10,6 +15,8 @@ groma:
       file: src/viewers/source/diff.ts
     - scanner: typescript
       file: src/viewers/source/diff-lines.ts
+  color: yellow
+  icon: diff
 description: Reads the file differences attached to a selected task
 ---
 

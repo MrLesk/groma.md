@@ -2,8 +2,12 @@
 type: C4 System
 title: Backlog.md
 status: stable
+tags:
+  - work
 groma:
   id: backlog-md
+  color: red
+  icon: board
 description: Holds project tasks that Groma pins onto architecture elements
 ---
 
