@@ -7,9 +7,8 @@ import { restoreContent, restoreCss, restoreScript, type RestoreRow } from './re
 
 import type { GromaInitResult } from '../../../initialize.ts'
 import { escaped } from '../atoms/escape.ts'
-import { bundledTheme, bundledThemes } from '../../../themes/bundled.ts'
-import { cssBlock } from '../atoms/theme.ts'
-import { chromeCss } from '../atoms/chrome.ts'
+import { bundledThemesCss, savedThemeScript } from '../atoms/theme.ts'
+import { chromeCss, graphPaper } from '../atoms/chrome.ts'
 import { startupUpdate, type StartupProgress } from './progress.ts'
 
 type GromaDirectory = GromaInitResult['directory']
@@ -26,19 +25,23 @@ interface SetupPage {
   tasks?: { installed: boolean }
   /** The plugins config.json lists that this computer lacks, when groma web asks whether to restore them. */
   restore?: readonly RestoreRow[]
+  /** The address of the multi-project view, when a workspace serves the project. */
+  workspaceUrl?: string
 }
+
+/*
+ * Every address this page uses is relative to it (`startup-events`, `ready` and the forms' actions), so the page
+ * works at `/` on a project's own server and at `/projects/<key>/` on a workspace server.
+ */
 
 /** Setup runs before a project has a configuration, so it uses the bundled themes. */
 const style = `
-  :root { ${cssBlock(bundledTheme('light')!)} color-scheme: light; }
-  @media (prefers-color-scheme: dark) { :root { ${cssBlock(bundledTheme('dark')!)} color-scheme: dark; } }
-  ${bundledThemes.map(theme => `[data-theme="${theme.id}"] { ${cssBlock(theme)} color-scheme: ${theme.scheme}; }`).join('\n  ')}
+  ${bundledThemesCss}
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100dvh; padding: 32px 20px;
     display: grid; place-items: center; color: var(--ink); background-color: var(--paper);
-    background-image: repeating-linear-gradient(30deg, transparent 0 39px, var(--map-grid) 39px 40px),
-      repeating-linear-gradient(150deg, transparent 0 39px, var(--map-grid) 39px 40px);
+    ${graphPaper}
     font: 14px/1.5 'SF Mono', ui-monospace, Menlo, monospace;
   }
   main {
@@ -52,6 +55,10 @@ const style = `
   header svg { display: block; width: 146px; height: auto; }
   .brand { display: flex; align-items: center; gap: 20px; min-width: 0; }
   .brand svg { flex-shrink: 0; }
+  /* In a workspace the lockup and the word are one link back to the multi-project view. */
+  .brand .home { display: flex; align-items: center; gap: 14px; flex-shrink: 0; color: inherit; text-decoration: none; }
+  .brand .home span { color: var(--muted); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+  .brand .home:hover span { color: var(--ink); }
   .header-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); border-left: 1px solid var(--hairline); padding-left: 20px; }
   main[data-view="setup"] .header-project { display: none; }
   .version { color: var(--muted); font-size: 12px; flex-shrink: 0; }
@@ -146,6 +153,7 @@ const style = `
     main { padding: 24px 20px; }
     header { gap: 10px; }
     header svg { width: 125px; }
+    .brand .home span { display: none; }
     .brand { gap: 10px; }
     .header-project { padding-left: 10px; font-size: 12px; }
     .steps { gap: 10px; font-size: 12px; }
@@ -164,8 +172,7 @@ const style = `
 const script = `
   ${pluginSelectionScript}
   ${restoreScript}
-  const theme = localStorage.getItem('groma.theme');
-  if (${JSON.stringify(bundledThemes.map(theme => theme.id))}.includes(theme)) document.documentElement.dataset.theme = theme;
+  ${savedThemeScript}
   const main = document.querySelector('main');
   const content = document.querySelector('#startup-content');
   const progress = document.querySelector('#startup-progress');
@@ -202,7 +209,7 @@ const script = `
     });
   }
   function connectProgress() {
-    events = new EventSource('/startup-events');
+    events = new EventSource('startup-events');
     events.onmessage = event => {
       const update = JSON.parse(event.data);
       if (update.phase === 'restoring-plugins') showRestore(update);
@@ -219,7 +226,7 @@ const script = `
   }
   if (main.getAttribute('aria-busy') === 'true') {
     connectProgress();
-    fetch('/ready').then(() => { events.close(); location.reload(); }).catch(failed);
+    fetch('ready').then(() => { events.close(); location.reload(); }).catch(failed);
   }
   document.querySelector('form')?.addEventListener('submit', async event => {
     event.preventDefault();
@@ -257,7 +264,7 @@ function setupContent(input: SetupPage): string {
       + pluginSelection(input.proposal, input.tasks)
   }
   if (!input.initialized) {
-    return `<h1>Initialize Groma</h1>${error}<form method="post" action="/initialize">`
+    return `<h1>Initialize Groma</h1>${error}<form method="post" action="initialize">`
       + `<label class="name">Project name<input type="text" name="projectName" value="${escaped(input.projectName)}" required autofocus></label>`
       + directoryField(input.directory)
       + '<button type="submit">Continue</button></form>'
@@ -307,10 +314,12 @@ export function renderSetupPage(input: SetupPage): string {
   const steps = '<nav class="steps" aria-label="Setup progress">'
     + `<span${input.initialized ? '' : ' aria-current="step"'}>1 Project</span>`
     + `<span${input.initialized ? ' aria-current="step"' : ''}>2 Plugins</span><span>3 Map</span></nav>`
+  const brand = input.workspaceUrl === undefined ? lockup
+    : `<a class="home" href="${escaped(input.workspaceUrl)}" title="Projects">${lockup}<span>Projects</span></a>`
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
     + `<title>${loading ? 'Opening Groma' : 'Groma setup'}</title><style>${style}</style></head><body>`
     + `<main data-view="${view}" data-first-run="${input.firstRun}"${loading ? ' aria-busy="true"' : ''}><header>`
-    + `<div class="brand">${lockup}<span class="header-project" title="${escaped(input.projectName)}">${escaped(input.projectName)}</span></div>`
+    + `<div class="brand">${brand}<span class="header-project" title="${escaped(input.projectName)}">${escaped(input.projectName)}</span></div>`
     + `<span class="version">v${escaped(packageJson.version)}</span></header><p id="request-error" class="error" role="alert" hidden></p>`
     + `<section id="startup-content"${loading ? ' hidden' : ''}>${view === 'setup' || view === 'scanners' ? steps : ''}${setupContent(input)}</section>`
     + `<section id="startup-progress"${loading ? '' : ' hidden'}>${progressContent(input.progress ?? { phase: 'preparing-viewer' })}</section></main>`

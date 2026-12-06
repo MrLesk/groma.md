@@ -209,6 +209,19 @@ ID. `groma view <id>` resolves exactly one element.
 - A scanner never invents an ID for a ghost and never decides that a ghost is
   built.
 
+## Several projects
+
+One project is one repository and one OKF bundle. A workspace file lists several
+projects so that one `groma web` serves them side by side (see
+[Several projects](viewers/web/index.md#several-projects)). A workspace is
+delivery only: it stores no architecture, adds no C4 element, and joins nothing
+across projects.
+
+An ID is unique inside its project. In a workspace, an address names an element
+by its project's key and its ID, as in `/projects/<key>/?system=<id>`, also when
+no other project uses that ID. Git history stays with each project, because a
+commit belongs to one repository.
+
 ## The tree
 
 The architecture is one tree under `groma/` (or `.groma/`): `actors/` holds the

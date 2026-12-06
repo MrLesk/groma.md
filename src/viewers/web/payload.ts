@@ -56,8 +56,11 @@ export interface PublishedView {
 }
 
 export type WebDelivery =
-  /** A read-only live map follows the files but offers no writes: groma web opens one when plugins are missing. */
-  | { kind: 'live'; readOnly?: boolean }
+  /**
+   * A read-only live map follows the files but offers no writes: groma web opens one when plugins are missing.
+   * A project served from a workspace carries the address of the multi-project view, which its page links back to.
+   */
+  | { kind: 'live'; readOnly?: boolean; workspaceUrl?: string }
   | { kind: 'published'; views: PublishedView[] }
 
 /** Initial page data, the one delivery boundary the browser must use, and the UI themes the project enables, in picker order. */

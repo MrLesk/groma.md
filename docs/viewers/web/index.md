@@ -37,8 +37,8 @@ While scanning, each active scanner has its own row and activity indicator so
 parallel work stays visible. An initialized project runs one scan, then builds its
 first map once from the reconciled architecture before opening. The live process
 starts the same watch as `groma scan --watch` before scanning, so source edits
-during startup are retained. [`server.ts`](../../../src/viewers/web/server.ts)
-owns temporary startup state and streams updates through `/startup-events`;
+during startup are retained. [`project-site.ts`](../../../src/viewers/web/project-site.ts)
+owns temporary startup state and streams updates through `startup-events`;
 [`startup/page.ts`](../../../src/viewers/web/startup/page.ts) and
 [`startup/progress.ts`](../../../src/viewers/web/startup/progress.ts) present the
 forms and live progress.
@@ -53,6 +53,65 @@ the default `4747`). Without an interactive terminal, it exits with an instructi
 to run `groma web --port 0` for an available port.
 
 The shared viewer rules live in [Viewers](../index.md).
+
+## Several projects
+
+A workspace is a folder that lists several projects for one `groma web`. The
+folder holds `groma-workspace.json`:
+
+```json
+{
+  "projects": {
+    "shop": "./shop",
+    "billing": "../billing"
+  }
+}
+```
+
+Each entry names one project: a lowercase kebab-case key that starts with a letter,
+and the path of the project's folder, relative to the file or absolute. Nothing is discovered: a
+submodule, a separate checkout, and a second checkout of one repository are all
+folders to list, and a folder is listed once. Every project keeps its map, its
+`config.json` and its Git history in its own folder. The workspace stores no
+architecture.
+
+`groma web` reads the workspace file of the folder it starts in:
+
+- In a folder with the file, it serves every listed project. A folder that holds
+  both the file and a map of its own is served as the workspace.
+- In any other folder, it serves that one project as described above. It never
+  reads a workspace file from a parent folder, so a project opens the same way
+  wherever its folder stands.
+
+Only `groma web` reads the file. Every other command works on the project of the
+folder it runs in.
+
+The workspace server shows the multi-project view at its root address: one row per
+project in the file's order, with the project's title, description and path. A row
+opens the project's own page under `/projects/<key>/`. Everything else in this
+document then applies to that project alone: setup, plugin restore, its map, live
+updates, reads and writes. Every page of such a project starts with the link back to the
+multi-project view: the lockup and the word **Projects**. A narrow header shows the
+lockup alone. A project runs its scan, its watches and its
+work source from the first time its address is opened; before that the workspace
+reads only its `project.md`. A listed folder that does not exist is shown as
+missing and opens nothing. A listed folder that cannot be opened as a project,
+such as one that holds both `groma/` and `.groma/`, opens a page with the reason
+and the same link back.
+
+The multi-project view always shows the present. History belongs to one project,
+because a commit belongs to one repository: the view's revision field lists the
+projects, and choosing one opens that project with its commit list open (see
+[Time machine and revision comparison](#time-machine-and-revision-comparison)).
+
+The workspace server listens on this computer only. A project's `webHost` applies
+to that project's own server.
+
+[`workspace/file.ts`](../../../src/viewers/web/workspace/file.ts) reads the file.
+[`workspace/server.ts`](../../../src/viewers/web/workspace/server.ts) owns the
+addresses and creates one [`project-site.ts`](../../../src/viewers/web/project-site.ts)
+per opened project, the same site a single project's server uses.
+[`workspace/page.ts`](../../../src/viewers/web/workspace/page.ts) renders the view.
 
 ## Static publication
 
@@ -290,7 +349,8 @@ Historical and exported maps are read-only and expose no write controls.
 
 ### Header, search, and controls
 
-The top header groups the groma.md lockup, project title from `project.md`,
+The top header groups the groma.md lockup (with the word **Projects** it is the link back
+when a [workspace](#several-projects) serves the project), the project title from `project.md`,
 system/container/component counts, the revision picker, **Search**, and the view
 controls (**Fit**, `-`, zoom readout, `+`, **Settings**, **Help**, and **Info**):
 
@@ -523,6 +583,8 @@ its first referenced element) and in the bottom-center **Backlog.md Tasks** bar:
 The URL query string tracks the current view so any state can be shared by link:
 
 - `from=<commit>` and `revision=<commit>` select history snapshots or comparisons.
+- `revisions` opens the revision picker's commit list once. It is a request, not
+  view state: the addresses the page writes afterwards leave it out.
 - `actor=<id>`, `system=<id>`, `container=<id>`, `component=<id>`, `group=<id>`,
   `relationship=<source>/<target>`, `flow=<id>`, `step=<number>`, and `task=<id>`
   restore selections.

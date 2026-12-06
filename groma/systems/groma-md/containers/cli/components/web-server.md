@@ -23,12 +23,23 @@ groma:
       file: src/viewers/web/startup/plugins.ts
     - scanner: typescript
       file: src/viewers/web/startup/progress.ts
+    - scanner: typescript
+      file: src/viewers/web/project-site.ts
+    - scanner: typescript
+      file: src/viewers/web/workspace/server.ts
+      symbol: startWorkspaceViewer
+    - scanner: typescript
+      file: src/viewers/web/workspace/page.ts
+    - scanner: typescript
+      file: src/viewers/web/workspace/file.ts
+    - scanner: typescript
+      file: src/viewers/web/workspace/mount.ts
   color: orange
   icon: server
 description: Serves the local browser map, startup setup, and live event streams
 ---
 
-Starts the local HTTP server, streams startup and plugin-restoration progress over server-sent events, serves live map and revision payloads, and routes browser authoring and plugin actions to core.
+Starts the local HTTP server, streams startup and plugin-restoration progress over server-sent events, serves live map and revision payloads, and routes browser authoring and plugin actions to core. In a folder whose groma-workspace.json lists several projects, it serves each project under its own address and shows the list of projects at the root address.
 
 ## Relationships
 

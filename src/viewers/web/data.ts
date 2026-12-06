@@ -71,44 +71,49 @@ function selected(path: string, values: Record<string, string | undefined>): str
   return `${path}?${query}`
 }
 
+/*
+ * Every live address below is relative to the page. The page of a project stands at `/` on its own server and at
+ * `/projects/<key>/` on a workspace server, and the same addresses reach that project in both places.
+ */
+
 /** The writers of a live map. Without them the map offers no write controls, as for a published one. */
 const liveWriters: Pick<WebDataSource, 'readPluginSettings' | 'changePluginSettings' | 'draft' | 'add' | 'remove' | 'edit' | 'accept'> = {
-  readPluginSettings: checkUpdates => responseJson(checkUpdates ? '/plugin-settings?updates' : '/plugin-settings'),
+  readPluginSettings: checkUpdates => responseJson(checkUpdates ? 'plugin-settings?updates' : 'plugin-settings'),
   async changePluginSettings(action) {
-    const response = await fetch('/plugin-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
+    const response = await fetch('plugin-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
     if (!response.ok) throw new Error(await response.text())
     return response.json() as Promise<PluginSettings>
   },
-  draft: input => send('/draft', input),
-  add: input => sendForId('/add', input),
-  remove: input => send('/remove', input),
-  edit: input => send('/edit', input),
-  accept: input => send('/accept', input),
+  draft: input => send('draft', input),
+  add: input => sendForId('add', input),
+  remove: input => send('remove', input),
+  edit: input => send('edit', input),
+  accept: input => send('accept', input),
 }
 
 function liveDataSource(readOnly: boolean): WebDataSource {
   return {
     ...readOnly ? {} : liveWriters,
     readRevisions() {
-      return responseJson('/revisions.json')
+      return responseJson('revisions.json')
     },
     readWorld(revision, from) {
-      return responseJson(selected('/world.json', { revision, from }))
+      return responseJson(selected('world.json', { revision, from }))
     },
     readCode(element, revision, from) {
-      return responseJson(selected('/code.json', { element, revision, from }))
+      return responseJson(selected('code.json', { element, revision, from }))
     },
     readSource(element, file, revision, from) {
-      return responseJson(selected('/source.json', { element, file, revision, from }))
+      return responseJson(selected('source.json', { element, file, revision, from }))
     },
     readTask(id) {
-      return responseJson(selected('/task.json', { task: id }))
+      return responseJson(selected('task.json', { task: id }))
     },
     readTaskDiff(id) {
-      return responseJson(selected('/task-diff.json', { task: id }))
+      return responseJson(selected('task-diff.json', { task: id }))
     },
     subscribe(handlers) {
-      const events = new EventSource('/events')
+      const events = new EventSource('events')
       events.addEventListener('plugin-settings', event => this.onPluginSettings?.(JSON.parse(event.data) as PluginSettings))
       events.addEventListener('world', event => {
         handlers.world(JSON.parse(event.data) as WebPayload)
