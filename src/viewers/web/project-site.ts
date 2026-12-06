@@ -39,6 +39,19 @@ export interface ProjectSite {
   close(): Promise<void>
 }
 
+/** What a page says about a failure: its message. */
+function reasonOf(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause)
+}
+
+/** A setup page is never stored by the browser: the next request may find the next step. */
+function setupPageResponse(page: string, status: number): Response {
+  return new Response(page, {
+    status,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  })
+}
+
 /**
  * One site owns a project's setup and its ready map; the map starts only after initialization. When a plugin
  * config.json lists is missing on this computer, the site first asks whether to restore it, or opens the map
@@ -84,12 +97,12 @@ export async function createProjectSite(repositoryRoot: string, options: Project
   }
 
   function failed(cause: unknown): void {
-    error = cause instanceof Error ? cause.message : String(cause)
+    error = reasonOf(cause)
     progress.clear()
   }
 
   function setupResponse(status = error === undefined ? 200 : 500): Response {
-    return new Response(renderSetupPage({
+    return setupPageResponse(renderSetupPage({
       projectName,
       firstRun: !initial.initialized,
       progress: progress.current,
@@ -99,10 +112,7 @@ export async function createProjectSite(repositoryRoot: string, options: Project
       tasks,
       restore,
       workspaceUrl: options.mount?.workspaceUrl,
-    }), {
-      status,
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
-    })
+    }), status)
   }
 
   /** Sends the browser back to the project's page, which shows the next step. */
@@ -229,5 +239,26 @@ export async function createProjectSite(repositoryRoot: string, options: Project
       await preparing
       await map?.close()
     },
+  }
+}
+
+/**
+ * The site of a folder that cannot be opened as a project at all, such as one that holds both groma/ and .groma/.
+ * A project alone on its server stops `groma web` with the reason. A workspace server keeps serving its other
+ * projects, so this folder gets a site that answers every address with the reason and the link back.
+ */
+export function unopenedProjectSite(repositoryRoot: string, cause: unknown, mount: WorkspaceMount): ProjectSite {
+  const page = renderSetupPage({
+    projectName: path.basename(repositoryRoot),
+    // Nothing can be set up until the folder is fixed, so the page shows the reason and not the setup form.
+    initialized: true,
+    firstRun: false,
+    error: reasonOf(cause),
+    workspaceUrl: mount.workspaceUrl,
+  })
+  return {
+    fetch: async () => setupPageResponse(page, 500),
+    open: async () => {},
+    close: async () => {},
   }
 }

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { defaultWebHost, defaultWebPort } from '../../../config.ts'
 import { loadProjectProfile } from '../../../project-profile.ts'
 import type { Workspace, WorkspaceProject } from './file.ts'
-import { createProjectSite, type ProjectSite } from '../project-site.ts'
+import { createProjectSite, unopenedProjectSite, type ProjectSite } from '../project-site.ts'
 import type { WebListening } from '../server.ts'
 import { renderWorkspacePage, type ProjectRow } from './page.ts'
 
@@ -44,15 +44,23 @@ export async function startWorkspaceViewer(
   /** The sites opened so far. A site is stored while it is still being created, so requests that arrive together share it. */
   const sites = new Map<string, Promise<ProjectSite>>()
 
+  async function createSite(project: WorkspaceProject): Promise<ProjectSite> {
+    const mount = { basePath: projectBasePath(project.key), workspaceUrl: WORKSPACE_URL }
+    try {
+      const site = await createProjectSite(project.root, { scan: options.scan, mount })
+      // Not awaited: the site answers with its startup page until its map is ready.
+      void site.open()
+      return site
+    } catch (cause) {
+      // The other projects stay open, and this one's address still shows a page: the reason and the link back.
+      return unopenedProjectSite(project.root, cause, mount)
+    }
+  }
+
   function siteOf(project: WorkspaceProject): Promise<ProjectSite> {
     let site = sites.get(project.key)
     if (site === undefined) {
-      site = createProjectSite(project.root, { scan: options.scan, mount: { basePath: projectBasePath(project.key), workspaceUrl: WORKSPACE_URL } })
-        .then(created => {
-          // Not awaited: the site answers with its startup page until its map is ready.
-          void created.open()
-          return created
-        })
+      site = createSite(project)
       sites.set(project.key, site)
     }
     return site

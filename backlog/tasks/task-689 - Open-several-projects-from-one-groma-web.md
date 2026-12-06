@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-11-30T21:35:00Z'
-updated_date: '2026-12-01T05:58:00Z'
+updated_date: '2026-12-06T09:24:00Z'
 labels: []
 dependencies: []
 references:
@@ -104,6 +104,8 @@ Each project stays one OKF bundle in its own repository with its own git history
 7. Shared pieces moved to atoms so both pages use one definition: the header frame, the control icon size, the narrow-header width, the chrome sizes and motion, the bundled-theme styles and the saved-theme script.
 8. Docs: web viewer page (Several projects, URL parameter, header), docs index, product model, config (webHost).
 9. Tests. Authority for both: this task's acceptance criteria, which restate Alex's decisions of 2026-11-30. (a) Workspace file rules through `readWorkspace`, the entry of the rule: the wrong results are a key that breaks an address (a regular expression decides it), two keys for one folder being accepted, and a parent folder's file being read; nothing covered the file. cccc scores of the reader's functions are 1 to 5, so no helper is tested on its own. (b) Workspace server flow over two minimal fixture projects that share the system id `app`: the wrong results are a request for one project answered from the other, a project page without the way back, and an address without its trailing slash reaching nothing; existing server tests start one project only. No automated test for the late start of a project: nothing observable separates it from an early start without a race, so it is checked by hand.
+
+10. Review fix (2026-12-06). A listed folder that cannot be opened as a project, such as one that holds both `groma/` and `.groma/`, gets a site that answers every address with the reason and the link back: `unopenedProjectSite` in `src/viewers/web/project-site.ts`, used by the workspace server when creating the site of a project fails. Test (c), added to the server flow test. Authority: acceptance criterion 7 and the failure the pull request review reproduced. Wrong result: the address answers with the server's own error page, which has no link back. Gap: the flow test opened only folders that open, so it gains one folder with both map folders and one assertion. It failed before the fix.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -114,6 +116,10 @@ Validation (2026-11-30). Live walk in the browser on copies of four local projec
 Reviews. The full-context review found no wrong result. The cold review found two gaps, both fixed: setup, loading and failed-opening pages had no link back, and a number-only key reordered the list (a key now starts with a letter). Tidy-ups applied from both: one owner each for the icon maker, the graph paper, the open-field ring and the header row; the names `pathInProject`, `workspaceUrl`, `readProjectRow` and `renderProjectRow`; `openMap` no longer writes `preparing`; test anchors that do not freeze wording. Kept against the cold review: the project description on a row (now named in the criterion) and the rule that a folder is listed once, without the symbolic-link half.
 
 Known limits. Every opened project stays in memory until the server stops. The memory is that of each project's own scan: Bitwarden clients needs about 11 GB alone and in the workspace alike, Element Web about 2 GB. The web commit list offers commits from before a project had a map; choosing one shows "Cannot open this revision", as on main. The authored relationship row "Reports startup progress" of the web host component still names `server.ts`; the CLI cannot re-point a current row. A browser address with a leading slash works for a project alone and fails in a workspace; the rule is stated on `WorkspaceMount` and nothing enforces it.
+
+Pull request review (2026-12-06). The automated review found that a listed folder holding both `groma/` and `.groma/` answered with the server's own error page and no link back. Criterion 7 was checked on 2026-11-30 without this case, so it did not fully hold then. Reproduced on a scratch workspace, fixed, and covered by the flow test. The page is the existing failed-opening page. As after every failed opening, the folder is read again only when `groma web` starts again, which the page says; the review also asked for a new attempt without a restart, and that was not built, because no failed opening does it.
+
+Merge with main (2026-12-06). Main changed the web host record. Its record was taken, the five files of this task were folded in again with `groma edit web-server --combine`, and the several-projects sentence was added to its overview. `bun run check` on the merged tree: 1030 tests, 963 pass, 67 skipped, 0 fail.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
@@ -126,4 +132,6 @@ How it is built. The part of the web server that belongs to one project (setup, 
 Verification. `bun run check` passes: 1030 tests, 963 pass, 67 skipped, 0 fail. Two tests cover the workspace file rules and the server flow over two fixture projects with equal element IDs. Walked live on copies of ten open source repositories: the list, setup under a project address, each map, history from the list and the link back. A project alone on its server has the header and pane styles of main.
 
 Limits. Nothing is joined across projects, so this is not the one map across submodules that GitHub issue 171 asks for. Every opened project stays in memory until the server stops. Only `groma web` reads the workspace file. The choices the description lists as not confirmed still await review by Alex.
+
+Update 2026-12-06. After the pull request review, a listed folder that cannot be opened as a project shows the failed-opening page with the link back, where it showed the server's own error page before. Main is merged in and `bun run check` passes on the result: 1030 tests, 963 pass, 67 skipped, 0 fail.
 <!-- SECTION:FINAL_SUMMARY:END -->

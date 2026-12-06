@@ -95,7 +95,9 @@ multi-project view: the lockup and the word **Projects**. A narrow header shows 
 lockup alone. A project runs its scan, its watches and its
 work source from the first time its address is opened; before that the workspace
 reads only its `project.md`. A listed folder that does not exist is shown as
-missing and opens nothing.
+missing and opens nothing. A listed folder that cannot be opened as a project,
+such as one that holds both `groma/` and `.groma/`, opens a page with the reason
+and the same link back.
 
 The multi-project view always shows the present. History belongs to one project,
 because a commit belongs to one repository: the view's revision field lists the

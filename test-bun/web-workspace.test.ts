@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -45,7 +45,10 @@ test.concurrent('a workspace file names projects in its order, each by a key an 
 
 test.concurrent('a workspace server answers each project under its own address from that project alone', async () => {
   await withWorkspaceFolder(async folder => {
-    await listProjects(folder, { first: './first', second: './second', absent: './absent' })
+    // A folder with two map folders cannot be opened as a project: Groma cannot tell which one holds it.
+    await mkdir(path.join(folder, 'two-maps', 'groma'), { recursive: true })
+    await mkdir(path.join(folder, 'two-maps', '.groma'))
+    await listProjects(folder, { first: './first', second: './second', absent: './absent', 'two-maps': './two-maps' })
     const viewer = await startWorkspaceViewer((await readWorkspace(folder))!, { port: 0 })
     const address = (rest: string) => `${viewer.url}/projects/${rest}`
     /** The title of the system `app` as the project under this key serves it, once its map is ready. */
@@ -62,6 +65,8 @@ test.concurrent('a workspace server answers each project under its own address f
       expect(list).toContain('./absent')
       expect(list).not.toContain('href="/projects/absent/"')
 
+      // A project that cannot be opened still offers the way back, and the other projects open after it.
+      expect(await (await fetch(address('two-maps/'))).text()).toMatch(/<a [^>]*href="\/"/)
       expect([await appTitle('first'), await appTitle('second')]).toEqual(['First app', 'Second app'])
       // The project's page offers the way back to the multi-project view.
       expect(await (await fetch(address('first/'))).text()).toMatch(/<a [^>]*href="\/"/)
