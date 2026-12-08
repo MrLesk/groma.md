@@ -52,27 +52,28 @@ function selectedInOption(): string | undefined {
 /**
  * Starts `groma web` for the discovered project or superproject, respecting `--in <project>` when provided.
  */
-async function startWeb(port: number | undefined, scan: boolean) {
+async function startWeb(port: number | undefined, scan: boolean, themeFiles?: readonly string[]) {
   const root = await resolveCommandRoot(process.cwd(), selectedInOption())
+  const resolvedThemeFiles = themeFiles?.map(file => path.resolve(file))
   const { startWebViewer } = await import('./viewers/web/server.ts')
-  return startWebViewer(root, { port, scan, onListening: announceWeb })
+  return startWebViewer(root, { port, scan, themeFiles: resolvedThemeFiles, onListening: announceWeb })
 }
 
-async function startWebOnNextPort(port: number, scan: boolean) {
+async function startWebOnNextPort(port: number, scan: boolean, themeFiles?: readonly string[]) {
   while (true) {
     try {
-      return await startWeb(++port, scan)
+      return await startWeb(++port, scan, themeFiles)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
     }
   }
 }
 
-async function openWeb(port?: number, scan = true): Promise<void> {
+async function openWeb(port?: number, scan = true, themeFiles?: readonly string[]): Promise<void> {
   try {
     let viewer: { close: () => Promise<void> }
     try {
-      viewer = await startWeb(port, scan)
+      viewer = await startWeb(port, scan, themeFiles)
     } catch (error) {
       if (port === 0 || (error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
       const message = error instanceof Error ? error.message : String(error)
@@ -82,7 +83,7 @@ async function openWeb(port?: number, scan = true): Promise<void> {
         initialValue: false,
       })
       if (accepted !== true) return
-      viewer = await startWebOnNextPort(port ?? defaultWebPort, scan)
+      viewer = await startWebOnNextPort(port ?? defaultWebPort, scan, themeFiles)
     }
     stopOnSignal(() => viewer.close())
   } catch (error) {
@@ -291,8 +292,14 @@ program
   .description('Scan this repo and open the browser map')
   .option('--port <number>', 'port to listen on', Number)
   .option('--no-scan', 'open without running an initial scan')
+  .option(
+    '--theme-file <path>',
+    'load an extra *.theme.json file for this web session (repeatable)',
+    (value: string, previous: string[]) => [...previous, value],
+    [],
+  )
   .action(async options => {
-    await openWeb(options.port, options.scan)
+    await openWeb(options.port, options.scan, options.themeFile)
   })
 
 program

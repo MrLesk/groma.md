@@ -492,6 +492,6 @@ function paintWorld(): void {
   paintViewState()
   source.restore()
 }
-const embedBridge = bindEmbeddedHost(window, { openView, clearTask: () => { activeTaskIds = []; paintViewState() } })
+const embedBridge = bindEmbeddedHost(window, { openView, clearTask: () => { activeTaskIds = []; paintViewState() }, setTheme: mode => themeControl.select(mode, false) })
 paintWorld()
 focusOpened(opened.selection.kind)

@@ -68,6 +68,7 @@ export async function startWebViewer(
     port?: number
     workSource?: WorkSource
     scan?: boolean
+    themeFiles?: readonly string[]
     onListening?: (listening: WebListening) => void
     initDependencies?: Partial<RepositoryInitDependencies>
   } = {},

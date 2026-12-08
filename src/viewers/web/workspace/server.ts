@@ -6,6 +6,7 @@ import type { RepositoryInitDependencies } from '../../../init-command.ts'
 import { directoryIdentity, type MountedProject } from '../../../project-discovery.ts'
 import { loadEffectiveProjectProfile } from '../../../project-profile.ts'
 import { parseExternalProjectTarget, splitSupergraphId, superprojectTreeIfConfigured } from '../../../supergraph.ts'
+import { loadThemeFiles } from '../../../themes/configured.ts'
 import type { WorkspaceScopeItem } from '../payload.ts'
 import { createProjectSite, unopenedProjectSite, type ProjectSite } from '../project-site.ts'
 import type { WorkspaceMount } from './mount.ts'
@@ -72,9 +73,12 @@ export async function createWebSiteRouter(
     workSource?: WorkSource
     scan?: boolean
     initDependencies?: Partial<RepositoryInitDependencies>
+    themeFiles?: readonly string[]
   } = {},
 ): Promise<WebSiteRouter> {
   const root = path.resolve(repositoryRoot)
+  const resolvedThemeFiles = options.themeFiles?.map(file => path.resolve(root, file))
+  const sessionThemes = await loadThemeFiles(resolvedThemeFiles, root)
   const sites = new Map<string, Promise<ProjectSite>>()
 
   const readScopeItems = async (activeKey: string): Promise<readonly WorkspaceScopeItem[]> => {
@@ -84,6 +88,7 @@ export async function createWebSiteRouter(
 
   const rootSite = await createProjectSite(root, {
     ...options,
+    themeFiles: resolvedThemeFiles,
     mount: { basePath: '', readScopeItems: () => readScopeItems('') },
   })
 
@@ -92,11 +97,11 @@ export async function createWebSiteRouter(
     if (existing === undefined) {
       existing = (async () => {
         try {
-          const site = await createProjectSite(targetRoot, { scan: options.scan, mount })
+          const site = await createProjectSite(targetRoot, { scan: options.scan, mount, themeFiles: resolvedThemeFiles })
           await site.open()
           return site
         } catch (cause) {
-          return unopenedProjectSite(targetRoot, cause, mount)
+          return unopenedProjectSite(targetRoot, cause, mount, sessionThemes)
         }
       })()
       sites.set(cacheKey, existing)

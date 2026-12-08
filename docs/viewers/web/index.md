@@ -422,7 +422,11 @@ controls (**Fit**, `-`, zoom readout, `+`, **Settings**, **Help**, and **Info**)
 - **Themes:** **Settings -> Theme** offers **Auto** and the
   [themes `config.json` enables](../../config.md#themes): the bundled **Light**,
   **Dark** and **Blueprint** unless the project lists its own. **Auto** follows
-  the system appearance.
+  the system appearance. Host integrations can also load ephemeral `*.theme.json`
+  files for one `groma web` session via repeatable `--theme-file <path>` flags
+  without changing `config.json`; when embedded with `?embed=backlog`, host
+  theme changes via `?theme=<id>` and `{ gromaTheme }` messages hide the
+  embedded picker and leave `localStorage` unchanged.
 
 ### Time machine and revision comparison
 

@@ -114,7 +114,11 @@ const style = `
   body[data-embed="backlog"] { min-width: 0; }
   body[data-embed="backlog"] .header-context > svg,
   body[data-embed="backlog"] .header-home > svg,
-  body[data-embed="backlog"] #credits { display: none; }
+  body[data-embed="backlog"] .header-context:not(:has(.header-home)) #stats .project-name,
+  body[data-embed="backlog"] #credits,
+  body[data-embed="backlog"] #theme,
+  body[data-embed="backlog"] #settings-menu:not(:has(#plugins-settings:not([hidden]))) { display: none; }
+  body[data-embed="backlog"][data-comparison] .header-context:not(:has(#project-switcher, .header-home, #read-only)) > .time-machine { margin-left: 0; }
   #project-switcher { position: relative; flex: none; --popover-width: 260px; }
   #project-switcher summary { list-style: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border: 1px solid var(--hairline); border-radius: var(--control-radius); background: color-mix(in srgb, var(--paper) 60%, transparent); cursor: pointer; font-weight: 500; color: var(--ink); }
   #project-switcher summary::-webkit-details-marker { display: none; }
@@ -200,8 +204,10 @@ const style = `
   #help dd { margin: 0; display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
   #help kbd { display: inline-grid; place-items: center; min-width: 22px; height: 21px; padding: 0 5px; border: 1px solid var(--hairline); border-radius: var(--control-radius); background: var(--hover); color: var(--ink); font: inherit; font-size: 10px; }
   #header .anchored-popover { top: calc(100% + 22px); }
-  @media (max-width: 1400px) {
-    #stats .world-counts { display: none; }
+  @media (max-width: 1400px) { body:not([data-embed="backlog"]) #stats .world-counts { display: none; } }
+  @media (max-width: 1180px) {
+    body[data-embed="backlog"] #stats .world-counts { display: none; }
+    body[data-embed="backlog"] .header-context:not(:has(#project-switcher, .header-home, #read-only)) > .time-machine { margin-left: 0; }
   }
   /* Up to this width the header has no spare room for a comparison being started or for compare words standing
      outside a short revision field, so Search folds to its 34px icon until the list closes. Opening Search itself
@@ -381,8 +387,9 @@ function legend(): string {
  * theme Auto shows on a light system.
  */
 function themeCss(themes: readonly ThemeDefinition[]): string {
-  return [`:root { ${cssBlock(shownTheme(AUTO_THEME, themes, false))} }`,
-    ...themes.map(theme => `[data-theme="${theme.id}"] { ${cssBlock(theme)} }`)].join('\n')
+  const fallback = shownTheme(AUTO_THEME, themes, false)
+  return [`:root { ${cssBlock(fallback)} color-scheme: ${fallback.scheme}; }`,
+    ...themes.map(theme => `[data-theme="${theme.id}"] { ${cssBlock(theme)} color-scheme: ${theme.scheme}; }`)].join('\n')
 }
 
 function themeIcon(theme: ThemeDefinition): string {

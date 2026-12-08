@@ -53,6 +53,7 @@ export async function createWebMapSession(
     readOnly?: boolean
     onProgress?: (progress: StartupProgress) => void | Promise<void>
     mount?: WorkspaceMount
+    themeFiles?: readonly string[]
   } = {},
 ): Promise<{ fetch: (request: Request) => Promise<Response>; close: () => Promise<void> }> {
   options.onProgress?.({ phase: 'preparing-viewer' })
@@ -357,7 +358,7 @@ export async function createWebMapSession(
     const selected = await payloadFor(url)
     if (selected instanceof Response) return selected
     // Read on every page load, so a change to the themes in config.json shows after a reload.
-    const themes = await loadThemes(repositoryRoot)
+    const themes = await loadThemes(repositoryRoot, options.themeFiles)
     const workspaceProjects = await options.mount?.readScopeItems?.()
     const delivery = {
       kind: 'live' as const,
@@ -387,7 +388,7 @@ export async function createWebMapSession(
 
   /** The social preview of one enabled theme, at the path sharing metadata names. */
   async function coverResponse(themeId: string): Promise<Response> {
-    const theme = (await loadThemes(repositoryRoot)).find(item => item.id === themeId)
+    const theme = (await loadThemes(repositoryRoot, options.themeFiles)).find(item => item.id === themeId)
     if (theme === undefined) return new Response('Unknown theme', { status: 404 })
     const key = JSON.stringify(theme)
     const cover = covers.get(key) ?? generateCover(map, theme)

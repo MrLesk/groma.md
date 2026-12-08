@@ -6,6 +6,8 @@ import { createThemeTransition } from './motion.ts'
 export interface ThemeControl {
   /** Auto, or the id of the enabled theme the person chose. */
   readonly mode: string
+  /** Selects an enabled theme or Auto; pass `persist = false` for host-driven embedded theme updates. */
+  select(selected: string, persist?: boolean): void
 }
 
 type ThemeStorage = Pick<Storage, 'getItem' | 'setItem'>
@@ -42,15 +44,9 @@ export function bindThemeControl(
     document.documentElement.dataset.theme = theme.id
   }
 
-  control.addEventListener('click', event => {
-    const option = event.target instanceof Element
-      ? event.target.closest<HTMLButtonElement>('.theme-option[data-theme-mode]')
-      : null
-    if (option === null || !control.contains(option)) return
-    const selected = option.dataset.themeMode!
-    control.removeAttribute('open')
-    control.querySelector('summary')!.focus()
-    storage.setItem(THEME_STORAGE_KEY, selected)
+  const select = (selected: string, persist = true): void => {
+    if (!isThemeMode(selected, themes)) return
+    if (persist) storage.setItem(THEME_STORAGE_KEY, selected)
     if (selected === mode) {
       onChange()
       return
@@ -60,6 +56,16 @@ export function bindThemeControl(
       applyTheme()
       onChange()
     })
+  }
+
+  control.addEventListener('click', event => {
+    const option = event.target instanceof Element
+      ? event.target.closest<HTMLButtonElement>('.theme-option[data-theme-mode]')
+      : null
+    if (option === null || !control.contains(option)) return
+    control.removeAttribute('open')
+    control.querySelector('summary')!.focus()
+    select(option.dataset.themeMode!, true)
   })
 
   bindPopover(control)
@@ -73,5 +79,6 @@ export function bindThemeControl(
     get mode() {
       return mode
     },
+    select,
   }
 }

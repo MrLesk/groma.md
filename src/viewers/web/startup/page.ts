@@ -6,8 +6,9 @@ import { pluginSelection, pluginSelectionScript } from './plugins.ts'
 import { restoreContent, restoreCss, restoreScript, type RestoreRow } from './restore.ts'
 
 import type { GromaInitResult } from '../../../initialize.ts'
+import type { ThemeDefinition } from '../../../themes/definition.ts'
 import { escaped } from '../atoms/escape.ts'
-import { bundledThemesCss, savedThemeScript } from '../atoms/theme.ts'
+import { setupThemeScript, setupThemesCss } from '../atoms/theme.ts'
 import { chromeCss, graphPaper } from '../atoms/chrome.ts'
 import { startupUpdate, type StartupProgress } from './progress.ts'
 
@@ -27,6 +28,8 @@ interface SetupPage {
   restore?: readonly RestoreRow[]
   /** The address of the multi-project view, when a workspace serves the project. */
   workspaceUrl?: string
+  /** Extra ephemeral session themes passed to groma web --theme-file. */
+  themes?: readonly ThemeDefinition[]
 }
 
 /*
@@ -34,9 +37,8 @@ interface SetupPage {
  * works at `/` on a project's own server and at `/projects/<key>/` on a workspace server.
  */
 
-/** Setup runs before a project has a configuration, so it uses the bundled themes. */
+/** Setup runs before a project has a configuration, so it uses the bundled themes plus any session theme files. */
 const style = `
-  ${bundledThemesCss}
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100dvh; padding: 32px 20px;
@@ -172,7 +174,6 @@ const style = `
 const script = `
   ${pluginSelectionScript}
   ${restoreScript}
-  ${savedThemeScript}
   const main = document.querySelector('main');
   const content = document.querySelector('#startup-content');
   const progress = document.querySelector('#startup-progress');
@@ -317,11 +318,11 @@ export function renderSetupPage(input: SetupPage): string {
   const brand = input.workspaceUrl === undefined ? lockup
     : `<a class="home" href="${escaped(input.workspaceUrl)}" title="Projects">${lockup}<span>Projects</span></a>`
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-    + `<title>${loading ? 'Opening Groma' : 'Groma setup'}</title><style>${style}</style></head><body>`
+    + `<title>${loading ? 'Opening Groma' : 'Groma setup'}</title><style>${setupThemesCss(input.themes)}${style}</style></head><body>`
     + `<main data-view="${view}" data-first-run="${input.firstRun}"${loading ? ' aria-busy="true"' : ''}><header>`
     + `<div class="brand">${brand}<span class="header-project" title="${escaped(input.projectName)}">${escaped(input.projectName)}</span></div>`
     + `<span class="version">v${escaped(packageJson.version)}</span></header><p id="request-error" class="error" role="alert" hidden></p>`
     + `<section id="startup-content"${loading ? ' hidden' : ''}>${view === 'setup' || view === 'scanners' ? steps : ''}${setupContent(input)}</section>`
     + `<section id="startup-progress"${loading ? '' : ' hidden'}>${progressContent(input.progress ?? { phase: 'preparing-viewer' })}</section></main>`
-    + `<span class="sr-only" role="status" aria-live="polite" data-announcement></span><script>${script}</script></body></html>`
+    + `<span class="sr-only" role="status" aria-live="polite" data-announcement></span><script>${setupThemeScript(input.themes)}${script}</script></body></html>`
 }

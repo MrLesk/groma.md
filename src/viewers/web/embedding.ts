@@ -41,10 +41,10 @@ function resolveTaskOwner(
   return { projectKey, rawTaskId: taskId }
 }
 
-/** Connects an embedded `?embed=backlog` map to the host Backlog Web UI for task slide-overs. */
+/** Connects an embedded `?embed=backlog` map to the host Backlog Web UI for task slide-overs and live theme sync. */
 export function bindEmbeddedHost(
   page: Window,
-  options: { openView: (search: string) => void; clearTask: () => void },
+  options: { openView: (search: string) => void; clearTask: () => void; setTheme?: (mode: string) => void },
 ): EmbeddedHostBridge {
   const switcher = page.document.getElementById('project-switcher') as HTMLDetailsElement | null
   if (switcher !== null) bindPopover(switcher)
@@ -54,7 +54,15 @@ export function bindEmbeddedHost(
 
   page.addEventListener('message', event => {
     if (event.source !== page.parent || event.origin !== page.location.origin) return
-    const data = event.data as { gromaClearTask?: unknown } | null
+    const data = event.data as { gromaTheme?: unknown; gromaClearTask?: unknown } | null
+    if (typeof data?.gromaTheme === 'string') {
+      options.setTheme?.(data.gromaTheme)
+      for (const anchor of page.document.querySelectorAll<HTMLAnchorElement>('#project-switcher a[href], .header-home[href]')) {
+        const nextUrl = new URL(anchor.getAttribute('href')!, page.location.href)
+        nextUrl.searchParams.set('theme', data.gromaTheme)
+        anchor.setAttribute('href', `${nextUrl.pathname}${nextUrl.search}`)
+      }
+    }
     if (data?.gromaClearTask === true) options.clearTask()
   })
 

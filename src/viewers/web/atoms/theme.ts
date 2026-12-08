@@ -53,20 +53,55 @@ ${COLOR_NAMES.map(name => `  --color-${name}: ${palette.colors[name]};`).join('\
 /** Where the browser keeps the theme a person last chose on a map. */
 export const THEME_STORAGE_KEY = 'groma.theme'
 
+function mergedSetupThemes(extraThemes: readonly ThemeDefinition[] = []): ThemeDefinition[] {
+  if (extraThemes.length === 0) return [...bundledThemes]
+  const extraIds = new Set(extraThemes.map(theme => theme.id))
+  return [...bundledThemes.filter(theme => !extraIds.has(theme.id)), ...extraThemes]
+}
+
 /**
- * The themes of a page that belongs to no project: setup, and the multi-project view. Such a page has no configured
- * themes, so it uses the bundled ones: light or dark with the system, or the bundled theme last chosen on a map.
+ * The themes of a page that runs before project configuration exists (such as first-run setup), combining the bundled
+ * themes with any ephemeral session themes passed to `groma web --theme-file`.
  */
-export const bundledThemesCss = `
+export function setupThemesCss(extraThemes: readonly ThemeDefinition[] = []): string {
+  const themes = mergedSetupThemes(extraThemes)
+  return `
   :root { ${cssBlock(bundledTheme('light')!)} color-scheme: light; }
   @media (prefers-color-scheme: dark) { :root { ${cssBlock(bundledTheme('dark')!)} color-scheme: dark; } }
-  ${bundledThemes.map(theme => `[data-theme="${theme.id}"] { ${cssBlock(theme)} color-scheme: ${theme.scheme}; }`).join('\n  ')}
+  ${themes.map(theme => `[data-theme="${theme.id}"] { ${cssBlock(theme)} color-scheme: ${theme.scheme}; }`).join('\n  ')}
 `
+}
+
+export const bundledThemesCss = setupThemesCss()
 
 const bundledThemeIds = JSON.stringify(bundledThemes.map(theme => theme.id))
 
-/** Page script that applies the saved theme when it is a bundled one. It goes with `bundledThemesCss`. */
-export const savedThemeScript = `
+/**
+ * Page script for setup pages: applies an explicit `?theme=<id>` query parameter first (without touching localStorage),
+ * else the saved bundled theme, and listens for live `{ gromaTheme }` updates when embedded inside Backlog.
+ */
+export function setupThemeScript(extraThemes: readonly ThemeDefinition[] = []): string {
+  const allowedThemeIds = JSON.stringify(mergedSetupThemes(extraThemes).map(theme => theme.id))
+  return `
+  const setupAllowedThemes = ${allowedThemeIds};
+  const setupParams = new URLSearchParams(location.search);
+  const queryTheme = setupParams.get('theme');
   const savedTheme = localStorage.getItem('${THEME_STORAGE_KEY}');
-  if (${bundledThemeIds}.includes(savedTheme)) document.documentElement.dataset.theme = savedTheme;
+  if (queryTheme && setupAllowedThemes.includes(queryTheme)) {
+    document.documentElement.dataset.theme = queryTheme;
+  } else if (${bundledThemeIds}.includes(savedTheme)) {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  if (window.parent !== window && setupParams.get('embed') === 'backlog') {
+    window.addEventListener('message', event => {
+      if (event.source !== window.parent || event.origin !== window.location.origin) return;
+      const nextTheme = event.data && typeof event.data.gromaTheme === 'string' ? event.data.gromaTheme : null;
+      if (nextTheme && setupAllowedThemes.includes(nextTheme)) {
+        document.documentElement.dataset.theme = nextTheme;
+      }
+    });
+  }
 `
+}
+
+export const savedThemeScript = setupThemeScript()

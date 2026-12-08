@@ -12,6 +12,8 @@ import { pluginPresence, restoreMissingPlugins } from '../../plugins/management.
 import { loadProjectProfile } from '../../project-profile.ts'
 import { discoverScanners, type ScannerDiscovery } from '../../scanner/modules/discovery.ts'
 import { installSelectedScanners } from '../../scanner/modules/setup.ts'
+import { loadThemeFiles } from '../../themes/configured.ts'
+import type { ThemeDefinition } from '../../themes/definition.ts'
 import { createWebMapSession } from './map-session.ts'
 import { renderSetupPage } from './startup/page.ts'
 import { createStartupProgress } from './startup/progress.ts'
@@ -26,6 +28,8 @@ export interface ProjectSiteOptions {
   initDependencies?: Partial<RepositoryInitDependencies>
   /** Present when a workspace server serves this project beside others. */
   mount?: WorkspaceMount
+  /** Ephemeral theme JSON files loaded for this groma web session without writing config.json. */
+  themeFiles?: readonly string[]
 }
 
 /** Everything one project answers on a web server: its setup, then its map. */
@@ -58,6 +62,7 @@ function setupPageResponse(page: string, status: number): Response {
  * read-only. The site answers requests from its creation, so its server can listen before the map is ready.
  */
 export async function createProjectSite(repositoryRoot: string, options: ProjectSiteOptions = {}): Promise<ProjectSite> {
+  const sessionThemes = await loadThemeFiles(options.themeFiles, repositoryRoot)
   const initial = gromaInitialization(repositoryRoot)
   const progress = createStartupProgress()
   let projectName = (await loadProjectProfile(repositoryRoot))?.title ?? path.basename(repositoryRoot)
@@ -83,7 +88,7 @@ export async function createProjectSite(repositoryRoot: string, options: Project
     error = undefined
     try {
       map = await createWebMapSession(repositoryRoot, {
-        workSource: options.workSource, mount: options.mount, scan, readOnly,
+        workSource: options.workSource, mount: options.mount, scan, readOnly, themeFiles: options.themeFiles,
         onProgress: update => {
           if (map !== undefined) return
           progress.report(update)
@@ -112,11 +117,13 @@ export async function createProjectSite(repositoryRoot: string, options: Project
       tasks,
       restore,
       workspaceUrl: options.mount?.workspaceUrl,
+      themes: sessionThemes,
     }), status)
   }
 
-  /** Sends the browser back to the project's page, which shows the next step. */
-  const home = (): Response => new Response(null, { status: 303, headers: { Location: `${options.mount?.basePath ?? ''}/` } })
+  /** Sends the browser back to the project's page, which shows the next step while preserving embed/theme query parameters. */
+  const home = (request: Request): Response =>
+    new Response(null, { status: 303, headers: { Location: `${options.mount?.basePath ?? ''}/${new URL(request.url).search}` } })
 
   async function initialize(request: Request): Promise<Response> {
     try {
@@ -131,7 +138,7 @@ export async function createProjectSite(repositoryRoot: string, options: Project
       await readProposal()
       error = undefined
       progress.clear()
-      return home()
+      return home(request)
     } catch (cause) {
       failed(cause)
       return setupResponse(400)
@@ -166,20 +173,20 @@ export async function createProjectSite(repositoryRoot: string, options: Project
       await openMap(true)
       if (error !== undefined) return setupResponse(400)
       proposal = undefined
-      return home()
+      return home(request)
     } catch (cause) {
       failed(cause)
       return setupResponse(400)
     }
   }
 
-  const opened = (): Response => error === undefined ? home() : setupResponse(400)
+  const opened = (request: Request): Response => error === undefined ? home(request) : setupResponse(400)
 
   /**
    * Restores the missing plugins, reporting each row's state. When all are restored the map opens as usual; otherwise
    * the restore view returns with the plugins still missing and why.
    */
-  async function restorePlugins(): Promise<Response> {
+  async function restorePlugins(request: Request): Promise<Response> {
     if (restore === undefined) return new Response('No plugins to restore.', { status: 400 })
     let rows: RestoreRow[] = restore.map(row => ({ ...row, state: 'missing', message: '' }))
     await restoreMissingPlugins(repositoryRoot, (id, state, message) => {
@@ -190,17 +197,17 @@ export async function createProjectSite(repositoryRoot: string, options: Project
     const unrestored = rows.filter(row => row.state === 'failed')
     if (unrestored.length) {
       restore = unrestored
-      return home()
+      return home(request)
     }
     restore = undefined
     await openMap(options.scan === true)
-    return opened()
+    return opened(request)
   }
 
-  async function proceedWithoutPlugins(): Promise<Response> {
+  async function proceedWithoutPlugins(request: Request): Promise<Response> {
     restore = undefined
     await openMap(false, true)
-    return opened()
+    return opened(request)
   }
 
   /** The setup forms; each runs once however many browser windows submit it. */
@@ -247,7 +254,12 @@ export async function createProjectSite(repositoryRoot: string, options: Project
  * A project alone on its server stops `groma web` with the reason. A workspace server keeps serving its other
  * projects, so this folder gets a site that answers every address with the reason and the link back.
  */
-export function unopenedProjectSite(repositoryRoot: string, cause: unknown, mount: WorkspaceMount): ProjectSite {
+export function unopenedProjectSite(
+  repositoryRoot: string,
+  cause: unknown,
+  mount: WorkspaceMount,
+  themes?: readonly ThemeDefinition[],
+): ProjectSite {
   const page = renderSetupPage({
     projectName: path.basename(repositoryRoot),
     // Nothing can be set up until the folder is fixed, so the page shows the reason and not the setup form.
@@ -255,6 +267,7 @@ export function unopenedProjectSite(repositoryRoot: string, cause: unknown, moun
     firstRun: false,
     error: reasonOf(cause),
     workspaceUrl: mount.workspaceUrl,
+    themes,
   })
   return {
     fetch: async () => setupPageResponse(page, 500),
