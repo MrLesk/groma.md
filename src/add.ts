@@ -5,6 +5,7 @@ import { GromaFileSystem } from './groma-filesystem.ts'
 import {
   renderArchitectureDocument,
   renderDraftDocument,
+  validateElementSource,
   writeDocument,
 } from './markdown-emitter.ts'
 import { addGroup, groupContext } from './group.ts'
@@ -28,6 +29,7 @@ export interface AddInput {
   overview?: string
   description?: string
   technology?: string
+  project?: string
   steps?: string
 }
 
@@ -62,6 +64,9 @@ function declaredDocument(
   if (input.technology !== undefined && thing !== 'external' && thing !== 'component') {
     throw new Error('--technology is only valid for an external system or a component')
   }
+  if (input.project !== undefined && thing !== 'external') {
+    throw new Error('--project is only valid for an external system')
+  }
   if (input.parent !== undefined && thing !== 'component') {
     throw new Error('--parent is only valid for a component')
   }
@@ -88,6 +93,7 @@ function declaredDocument(
       name: input.name,
       description: input.description,
       technology: input.technology,
+      project: input.project,
       overview,
       status: 'stable',
     }),
@@ -126,6 +132,7 @@ export async function addThing(repositoryRoot: string, input: AddInput): Promise
   if (filesystem.exists(filesystem.relative(destination))) {
     throw new Error(`architecture document already exists at ${destination}`)
   }
+  if (thing !== 'draft') await validateElementSource(records.documents, destination, source)
   await writeDocument(repositoryRoot, destination, source)
   return id
 }

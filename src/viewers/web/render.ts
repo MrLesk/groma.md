@@ -17,7 +17,7 @@ import { bindChromeActions, cameraActions, createWebShell, pageHosts } from './c
 import { bindThemeControl, readSavedTheme } from './chrome/theme-control.ts'
 import { paintHeaderSummary } from './chrome/stats.ts'
 import { createWebDataSource, openWebBoot } from './data.ts'
-import { listenForEmbeddedViews } from './embedding.ts'
+import { bindEmbeddedHost } from './embedding.ts'
 import { createFlowList } from './flow/list.ts'
 import { flowFocus, flowHighlight, flowSelection, retainFlows, toggleFlowActivation, type WebFlowRef } from './flow/state.ts'
 import { paintFlowReturn, paintFlowDetails } from './flow/reader.ts'
@@ -158,6 +158,7 @@ function syncUrl(): void {
     theme: themeControl.mode,
     hudVisible,
     ...(opened.inset === undefined ? {} : { inset: opened.inset }),
+    ...(opened.embed === undefined ? {} : { embed: opened.embed }),
   }, world, work.items, location.pathname, revisionControl.comparison, boot.themes)
   history.replaceState(null, '', `${location.pathname}${query}`)
 }
@@ -224,11 +225,7 @@ function paintDetailsState(task: WorkItem | undefined): void {
       onSelect: select,
       onToggleFlow: flow => toggleFlow(flow, selected?.representationId),
       activeFlows, focusTags: tagFocus.focus.focused, onToggleTag: tagFocus.toggle,
-      tab: detailsTab,
-      onTab: tab => {
-        detailsTab = tab
-        paintViewState()
-      },
+      tab: detailsTab, onTab: tab => { detailsTab = tab; paintViewState() },
       code: detailsTab === 'how' && revisionControl.comparison === undefined ? source.code() : [],
       onSource: source.open,
       workGroups: selected?.kind === 'component' ? elementWorkGroups(work, selected.representationId, world) : [],
@@ -261,13 +258,13 @@ function focusArchitecture(ids: readonly string[]): void {
   camera.focus(frame => fitArchitecture(scene, world, ids, frame))
 }
 
-/** Task pins preserve the camera; panel and search selections bring active work into view. */
 function applyTaskSelection(next: ReturnType<typeof toggleWorkSelection>, focus = true): void {
   if (!mayLeaveWriteView(detailsHost)) return
   activeFlows = []
   activeTaskIds = next.active
   source.clear()
-  selection = next.selected === undefined ? noSelection : selectTask(next.selected)
+  const handledByHost = embedBridge.openTask(next.selected, world, work.items)
+  selection = (handledByHost || next.selected === undefined) ? noSelection : selectTask(next.selected)
   camera.touched = true
   if (!focus) camera.hold()
   paintViewState()
@@ -495,6 +492,6 @@ function paintWorld(): void {
   paintViewState()
   source.restore()
 }
+const embedBridge = bindEmbeddedHost(window, { openView, clearTask: () => { activeTaskIds = []; paintViewState() } })
 paintWorld()
 focusOpened(opened.selection.kind)
-listenForEmbeddedViews(window, openView)

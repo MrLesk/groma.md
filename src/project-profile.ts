@@ -1,7 +1,9 @@
+import path from 'node:path'
 import { parseMarkdown, parseFrontmatter } from 'comark'
 import { renderFrontmatter } from 'comark/render'
 
 import { GromaFileSystem } from './groma-filesystem.ts'
+import { gromaInitialization } from './initialize.ts'
 import { requireProjectMetadata, requireProjectOverview } from './okf-profile.ts'
 import { parseProjectMarkdown } from './project-markdown.ts'
 import type { MarkdownBlock } from './project-markdown.ts'
@@ -69,6 +71,19 @@ export async function loadProjectProfile(repositoryRoot: string): Promise<Projec
     )
   } catch {
     return undefined
+  }
+}
+
+/** Loads `project.md`, or synthesizes a display profile for an initialized superproject hub without `project.md`. */
+export async function loadEffectiveProjectProfile(repositoryRoot: string): Promise<ProjectProfile | undefined> {
+  const stored = await loadProjectProfile(repositoryRoot)
+  if (stored !== undefined) return stored
+  if (!gromaInitialization(repositoryRoot).initialized) return undefined
+  const title = path.basename(path.resolve(repositoryRoot))
+  return {
+    title,
+    overview: `Composed architecture for ${title}.`,
+    overviewBlocks: [],
   }
 }
 

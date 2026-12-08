@@ -49,9 +49,10 @@ function scopeStats(world: TerminalViewModel, state: ViewerState, selected: Anno
 }
 
 function rootStats(world: TerminalViewModel, flows: number, workOpen: boolean): string | undefined {
-  const system = world.elements.find(element => element.kind === 'system' && element.origin === 'observed' && !element.external)
-  if (system === undefined) return undefined
-  return `${system.title} · ${flows} flows · ${world.elements.length} elements${workOpen ? ' · Work' : ''}`
+  const systems = world.elements.filter(element => element.kind === 'system' && element.origin === 'observed' && !element.external)
+  const title = systems.length > 1 ? (world.project?.title ?? systems[0]?.title) : systems[0]?.title
+  if (title === undefined) return undefined
+  return `${title} · ${flows} flows · ${world.elements.length} elements${workOpen ? ' · Work' : ''}`
 }
 
 /** The keys box or the project profile, shown over whatever the pane held. */

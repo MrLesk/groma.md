@@ -2,6 +2,8 @@ import { EMPTY_WORK_SOURCE, type WorkSource, type WorkSourcePlugin } from '@grom
 import { backlogPlugin } from '@groma/work-source-backlog'
 import { installBacklogCli } from './backlog-cli.ts'
 import { readGromaConfig, type ConfiguredWorkSource } from '../config.ts'
+import { superprojectTreeIfConfigured } from '../supergraph.ts'
+import { createSupergraphWorkSource, hostedWorkSourceFromEnv } from './supergraph-work.ts'
 
 /** A work source that ships inside groma.md, with the tool it reads through. */
 export interface BundledWorkSource {
@@ -77,7 +79,7 @@ export interface WorkSourceSession extends WorkSource {
  * A session serves one watcher: call `watch` once. A second call would replace the listener and leave the
  * first subscription open. A supplied source is used as it is and never reconfigured.
  */
-export async function workSourceSession(root: string, supplied?: WorkSource): Promise<WorkSourceSession> {
+async function singleWorkSourceSession(root: string, supplied?: WorkSource): Promise<WorkSourceSession> {
   let selection = supplied ? undefined : await checkWorkSourceReadiness(root)
   let source = supplied ?? activeSource(root, selection)
   let signature = selectionSignature(selection)
@@ -108,4 +110,18 @@ export async function workSourceSession(root: string, supplied?: WorkSource): Pr
       return next
     },
   }
+}
+
+/**
+ * Retains the selected adapter until configuration changes and closes its watch before replacing it.
+ * A session serves one watcher: call `watch` once. A second call would replace the listener and leave the
+ * first subscription open. A supplied source is used as it is and never reconfigured.
+ */
+export async function workSourceSession(root: string, supplied?: WorkSource): Promise<WorkSourceSession> {
+  if (supplied !== undefined) return singleWorkSourceSession(root, supplied)
+  const tree = await superprojectTreeIfConfigured(root)
+  if (tree !== undefined) {
+    return createSupergraphWorkSource(tree, leafRoot => singleWorkSourceSession(leafRoot, hostedWorkSourceFromEnv(leafRoot)))
+  }
+  return singleWorkSourceSession(root, hostedWorkSourceFromEnv(root))
 }

@@ -18,15 +18,16 @@ import { humanInstructionGuide } from './instructions.ts'
 import { listWindowRequested, parseListWindow, withListWindowOptions, type ListWindow } from './list-window.ts'
 import { registerLintCommand } from './lint-command.ts'
 import { registerPluginCommands } from './plugins/cli.ts'
+import { registerProjectCommands, resolveCommandRoot } from './project-cli.ts'
 import { registerScannerCommands } from './scanner/cli.ts'
 import { formatScanReport, scanRepository, watchScan } from './scanner.ts'
+import { superprojectTreeIfConfigured } from './supergraph.ts'
 import { parseTags } from './tags.ts'
 import type { TagFocus } from './tag-selection.ts'
 import { startBackgroundScannerUpdates } from './scanner/background-updates.ts'
 import { renderPlainWelcome, startWelcome } from './welcome.ts'
 import { registerWriteCommands } from './write-commands.ts'
 import type { WebListening } from './viewers/web/server.ts'
-import { readWorkspace } from './viewers/web/workspace/file.ts'
 import type { WelcomeActionId, WelcomeScreen } from './welcome.ts'
 
 const program = new Command()
@@ -44,18 +45,17 @@ function announceWeb({ url, networkWarning }: WebListening): void {
   if (networkWarning !== undefined) console.error(networkWarning)
 }
 
+function selectedInOption(): string | undefined {
+  return program.opts().in
+}
+
 /**
- * A folder that holds a workspace file serves every project the file lists. Any other folder is served as the one
- * project it is, whatever its parent folders hold.
+ * Starts `groma web` for the discovered project or superproject, respecting `--in <project>` when provided.
  */
 async function startWeb(port: number | undefined, scan: boolean) {
-  const workspace = await readWorkspace(process.cwd())
-  if (workspace !== undefined) {
-    const { startWorkspaceViewer } = await import('./viewers/web/workspace/server.ts')
-    return startWorkspaceViewer(workspace, { port, scan, onListening: announceWeb })
-  }
+  const root = await resolveCommandRoot(process.cwd(), selectedInOption())
   const { startWebViewer } = await import('./viewers/web/server.ts')
-  return startWebViewer(process.cwd(), { port, scan, onListening: announceWeb })
+  return startWebViewer(root, { port, scan, onListening: announceWeb })
 }
 
 async function startWebOnNextPort(port: number, scan: boolean) {
@@ -91,26 +91,26 @@ async function openWeb(port?: number, scan = true): Promise<void> {
   }
 }
 
-async function openTerminalMap(): Promise<void> {
-  const root = process.cwd()
+async function openTerminalMap(root: string): Promise<void> {
   const { startTerminalViewer } = await import('./view-host.ts')
   const viewer = await startTerminalViewer(root)
   await viewer.closed
 }
 
-async function continueWhenReady(interactive: boolean): Promise<boolean> {
+async function continueWhenReady(repositoryRoot: string, interactive: boolean): Promise<boolean> {
   const door = await ensureInitialized({
-    repositoryRoot: process.cwd(), interactive, opensViewer: true,
+    repositoryRoot, interactive, opensViewer: true,
   })
   if (door !== 'ready' && door !== 'declined') process.exitCode = 1
   return door === 'ready'
 }
 
 async function openTerminalView(target: string | undefined, plain: boolean, window: ListWindow): Promise<void> {
-  if (!await continueWhenReady(interactiveTerminal() && target === undefined && !plain)) return
+  const root = await resolveCommandRoot(process.cwd(), selectedInOption())
+  if (!await continueWhenReady(root, interactiveTerminal() && target === undefined && !plain)) return
   if (target) {
     const { renderPlainRecord } = await import('./plain-world.ts')
-    const result = await renderPlainRecord(process.cwd(), target, plain, window)
+    const result = await renderPlainRecord(root, target, plain, window)
     if (!result.ok) {
       console.error(result.message)
       process.exitCode = 1
@@ -119,9 +119,9 @@ async function openTerminalView(target: string | undefined, plain: boolean, wind
     process.stdout.write(result.text)
   } else if (plain || !process.stdout.isTTY) {
     const { renderPlainWorld } = await import('./plain-world.ts')
-    console.log(await renderPlainWorld(process.cwd(), window))
+    console.log(await renderPlainWorld(root, window))
   } else {
-    await openTerminalMap()
+    await openTerminalMap(root)
   }
 }
 
@@ -167,7 +167,7 @@ interface ExportCommandOptions {
 }
 
 async function exportWeb(directory: string, options: ExportCommandOptions): Promise<void> {
-  const root = process.cwd()
+  const root = await resolveCommandRoot(process.cwd(), selectedInOption())
   const { exportWebViewer } = await import('./viewers/web/export.ts')
   const filter: TagFocus = {
     focused: parseTags(options.includeFilter ?? ''),
@@ -191,18 +191,30 @@ async function awaitingCuration(root: string): Promise<boolean> {
   }
 }
 
-async function scanOnce(): Promise<void> {
-  const root = process.cwd()
+async function scanSingleProject(root: string, label?: string): Promise<void> {
   const summary = await scanRepository(root)
-  console.log('ok')
+  console.log(label === undefined ? 'ok' : `[${label}] ok`)
   console.log(formatScanReport(root, summary))
   if (await awaitingCuration(root)) console.log(`${firstScanTitle}. ${firstScanHint}`)
+}
+
+async function scanOnce(): Promise<void> {
+  const root = await resolveCommandRoot(process.cwd(), selectedInOption())
+  const superTree = await superprojectTreeIfConfigured(root)
+  if (superTree !== undefined) {
+    if (superTree.hasBundle) await scanSingleProject(root, 'root')
+    for (const project of superTree.architectureProjects) {
+      await scanSingleProject(project.root, project.key)
+    }
+    return
+  }
+  await scanSingleProject(root)
   await startBackgroundScannerUpdates(root)
 }
 
 async function runScan(watchEnabled: boolean): Promise<void> {
   if (!watchEnabled) return scanOnce()
-  const root = process.cwd()
+  const root = await resolveCommandRoot(process.cwd(), selectedInOption())
   const session = await watchScan(root, {
     onFold: summary => {
       console.log('ok')
@@ -229,12 +241,13 @@ async function runWelcomeAction(action: WelcomeActionId): Promise<void> {
 }
 
 async function runInteractiveWelcome(screen: WelcomeScreen = 'launcher'): Promise<void> {
-  if (!await continueWhenReady(true)) return
+  const root = await resolveCommandRoot(process.cwd(), selectedInOption())
+  if (!await continueWhenReady(root, true)) return
   const lifecycle = setInterval(() => {}, 1000)
   try {
     let reopen = true
     while (reopen) {
-      const session = await startWelcome(process.cwd(), screen)
+      const session = await startWelcome(root, screen)
       try {
         if (session.selection !== undefined) await runWelcomeAction(session.selection)
       } finally { await session.close() }
@@ -250,13 +263,15 @@ program
   .version(packageJson.version)
   .description("This repo's architecture in Git")
   .option('--plain', 'print as plain text')
+  .option('--in <project>', 'target a mounted child repository by key or path')
   .action(async () => {
     const interactive = process.stdin.isTTY === true
       && process.stdout.isTTY === true
       && !program.opts().plain
     if (!interactive) {
-      if (!await continueWhenReady(false)) return
-      console.log(await renderPlainWelcome(process.cwd()))
+      const root = await resolveCommandRoot(process.cwd(), selectedInOption())
+      if (!await continueWhenReady(root, false)) return
+      console.log(await renderPlainWelcome(root))
       return
     }
     await runInteractiveWelcome()
@@ -275,8 +290,9 @@ program
   .command('web')
   .description('Scan this repo and open the browser map')
   .option('--port <number>', 'port to listen on', Number)
+  .option('--no-scan', 'open without running an initial scan')
   .action(async options => {
-    await openWeb(options.port)
+    await openWeb(options.port, options.scan)
   })
 
 program
@@ -334,6 +350,7 @@ program
 
 registerScannerCommands(program)
 registerPluginCommands(program)
+registerProjectCommands(program)
 registerLintCommand(program)
 registerWriteCommands(program)
 

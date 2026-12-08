@@ -11,12 +11,17 @@ colleagues who pull the project get the same selected plugins and project settin
   "workSources": [
     { "id": "backlog", "version": "1.53.0" }
   ],
+  "projects": ["./shop-fe", "./shop-be"],
   "exclude": ["/test/"],
   "useGitignore": true,
   "automaticUpdates": true,
   "webHost": "127.0.0.1"
 }
 ```
+
+## Multi-repository superprojects (`projects`)
+
+`projects` lists relative paths to child Groma repositories composed into a superproject (`groma project add <path...>`). A lightweight superproject hub needs only `<groma-root>/config.json` with a `projects` array (`scanners`, `index.md`, and `project.md` are optional); cross-repository component relationships and multi-repository flows are stored in the superproject's `<groma-root>/relationships.md` and `<groma-root>/flows/`. Superprojects nest recursively (`X -> A -> {B, C}`), deduplicating shared checkouts and guarding against cycles.
 
 ## Upgrading from scanners.json
 

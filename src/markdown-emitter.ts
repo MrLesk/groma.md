@@ -32,6 +32,8 @@ export interface MeaningChanges extends TagChanges {
   overview?: string
   description?: string
   technology?: string
+  /** Relative folder path to another Groma project (for an external system); empty text removes it. */
+  project?: string
   /** A color name from src/colors.ts; empty text removes it. */
   color?: string
   /** An icon name from src/icons.ts; empty text removes it. */
@@ -45,6 +47,7 @@ export function withMeaning(source: string, input: MeaningChanges): string {
   if (input.overview !== undefined) source = replaceLeadProse(source, input.overview)
   source = withDescription(source, input.description)
   if (input.technology !== undefined) source = withGromaField(source, 'technology', input.technology || undefined)
+  if (input.project !== undefined) source = withGromaField(source, 'project', input.project || undefined)
   source = withTags(source, input)
   if (input.color !== undefined) source = withGromaField(source, 'color', input.color || undefined)
   if (input.icon !== undefined) source = withGromaField(source, 'icon', input.icon || undefined)
@@ -95,7 +98,7 @@ export function withGromaCode(source: string, code: CodeReference[]): string {
 
 export function withGromaField(
   source: string,
-  field: 'id' | 'parent' | 'draft' | 'technology' | 'color' | 'icon',
+  field: 'id' | 'parent' | 'draft' | 'technology' | 'project' | 'color' | 'icon',
   value: string | undefined,
 ): string {
   return withGromaChange(source, groma => {
@@ -179,6 +182,7 @@ export function renderArchitectureDocument(input: {
   kind: C4Kind
   parent?: string | null
   technology?: string
+  project?: string
   draft?: string
   name: string
   description?: string
@@ -194,6 +198,7 @@ export function renderArchitectureDocument(input: {
     groma.parent = input.parent
   }
   if (input.technology !== undefined) groma.technology = input.technology
+  if (input.project !== undefined) groma.project = input.project
   if (input.draft !== undefined) groma.draft = input.draft
   if ((input.code?.length ?? 0) > 0) groma.code = input.code
   const content = input.overview.trim() === '' ? '\n' : `\n\n${input.overview.trim()}\n`

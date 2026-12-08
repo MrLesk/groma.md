@@ -5,7 +5,9 @@ import { loadArchitecture } from './architecture-reader.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { sourceIndex } from './source-index.ts'
 import { parseListWindow, printListPage, withListWindowOptions, type ListWindow } from './list-window.ts'
+import { resolveCommandRoot } from './project-cli.ts'
 import { loadScannerRegistry } from './scanner/registry.ts'
+import { superprojectTreeIfConfigured } from './supergraph.ts'
 
 /** Inspect current scanner evidence without folding it into saved architecture. */
 async function lintArchitecture(repositoryRoot: string, window: ListWindow): Promise<number> {
@@ -29,7 +31,19 @@ export function registerLintCommand(program: Command): void {
     .description('Report architecture issues (currently possible duplicate logic)'))
     .action(async options => {
       try {
-        process.exitCode = await lintArchitecture(process.cwd(), parseListWindow(options, process.argv.slice(2)))
+        const root = await resolveCommandRoot(process.cwd(), program.opts().in)
+        const window = parseListWindow(options, process.argv.slice(2))
+        const superTree = await superprojectTreeIfConfigured(root)
+        if (superTree === undefined) {
+          process.exitCode = await lintArchitecture(root, window)
+          return
+        }
+        let exitCode = 0
+        for (const project of superTree.architectureProjects) {
+          console.log(`[${project.key}]`)
+          if (await lintArchitecture(project.root, window) !== 0) exitCode = 1
+        }
+        process.exitCode = exitCode
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error))
         process.exitCode = 1

@@ -2,7 +2,7 @@ import type { WorkSource } from '@groma/work-source'
 
 import { defaultWebHost, defaultWebPort, readGromaConfig } from '../../config.ts'
 import type { RepositoryInitDependencies } from '../../init-command.ts'
-import { createProjectSite } from './project-site.ts'
+import { createWebSiteRouter } from './workspace/server.ts'
 
 /** What a started server tells its caller, which prints it. */
 export interface WebListening {
@@ -72,7 +72,7 @@ export async function startWebViewer(
     initDependencies?: Partial<RepositoryInitDependencies>
   } = {},
 ): Promise<{ url: string; close: () => Promise<void> }> {
-  const site = await createProjectSite(repositoryRoot, options)
+  const site = await createWebSiteRouter(repositoryRoot, options)
   const host = await listeningHost(repositoryRoot)
   // Bun reports every failure to listen as an occupied port, so for a host this computer cannot listen on the command
   // would offer another port. The default host is not probed: a project that sets no webHost must never be told that

@@ -298,10 +298,11 @@ export function placeWorld(world: ArchitectureGraph): Placement {
       }
       surfaces.push(packed(`unidentified:${system.representationId}`, components.map(building), { kind: 'zone', zone }, relationships))
     }
+    const islandName = system.domainTitle === undefined ? system.title : `${system.domainTitle} / ${system.title}`
     return packed(
       system.representationId,
       surfaces,
-      { kind: 'island', islandKind: 'system', name: system.title, element: system },
+      { kind: 'island', islandKind: 'system', name: islandName, element: system },
       relationships,
     )
   }
@@ -322,8 +323,112 @@ export function placeWorld(world: ArchitectureGraph): Placement {
   const { entries, edges } = lifted(all, relationships)
   const ranks = flowRanks(all.map(island => island.key), entries, edges)
   const rankOf = (island: Node): number => ranks.get(island.key) ?? Number.MAX_SAFE_INTEGER
-  islands.push(...systemIslands.sort((a, b) => rankOf(a) - rankOf(b)), ...externalIslands)
-  return composePlacement(collect(islands, placeRow(islands, relationships)), relationships)
+  const sortedSystems = [...systemIslands].sort((a, b) => {
+    const rankDiff = rankOf(a) - rankOf(b)
+    if (rankDiff !== 0) return rankDiff
+    const domainA = a.paint.kind === 'island' ? (a.paint.element?.domainTitle ?? '') : ''
+    const domainB = b.paint.kind === 'island' ? (b.paint.element?.domainTitle ?? '') : ''
+    return domainA.localeCompare(domainB)
+  })
+  const ordered = [...islands, ...sortedSystems, ...externalIslands]
+  const isSupergraph = sortedSystems.some(island => island.paint.kind === 'island' && island.paint.element?.projectKey !== undefined)
+  const origins = isSupergraph && sortedSystems.length >= 3
+    ? placeColumns(islands, sortedSystems, externalIslands, ranks, relationships)
+    : placeRow(ordered, relationships)
+  return composePlacement(collect(ordered, origins), relationships)
+}
+
+const MAX_SYSTEMS_PER_COLUMN = 3
+
+function groupRankedColumns(systems: readonly Node[], ranks: ReadonlyMap<string, number>): Node[][] {
+  const byRank = new Map<number, Node[]>()
+  for (const island of systems) {
+    const rank = ranks.get(island.key) ?? Number.MAX_SAFE_INTEGER
+    const list = byRank.get(rank) ?? []
+    list.push(island)
+    byRank.set(rank, list)
+  }
+  const columns: Node[][] = []
+  for (const group of byRank.values()) {
+    for (let start = 0; start < group.length; start += MAX_SYSTEMS_PER_COLUMN) {
+      columns.push(group.slice(start, start + MAX_SYSTEMS_PER_COLUMN))
+    }
+  }
+  return columns
+}
+
+function columnDepth(column: readonly Node[]): number {
+  let depth = 0
+  for (const [index, island] of column.entries()) {
+    depth += island.d
+    const next = column[index + 1]
+    if (next !== undefined) {
+      depth += Math.max(ISLAND_GAP, routeReach(island.connections) + routeReach(next.connections))
+    }
+  }
+  return depth
+}
+
+function alignEdgeIslands(
+  islands: readonly Node[],
+  origins: CellRect[],
+  relationships: readonly Pick<AnnotatedRelationship, 'source' | 'target'>[],
+): CellRect[] {
+  const rects = new Map<string, CellRect>()
+  const islandOf = new Map<string, string>()
+  const walk = (node: Node, rect: CellRect, island: string): void => {
+    rects.set(node.key, rect)
+    islandOf.set(node.key, island)
+    for (const child of node.children) {
+      walk(child.node, { gx: rect.gx + child.gx, gy: rect.gy + child.gy, w: child.node.w, d: child.node.d }, island)
+    }
+  }
+  islands.forEach((island, index) => { walk(island, origins[index]!, island.key) })
+  const centre = (id: string): number => rects.get(id)!.gy + rects.get(id)!.d / 2
+  islands.forEach((island, index) => {
+    if (island.paint.kind !== 'island' || island.paint.islandKind === 'system') return
+    let shift = 0
+    let count = 0
+    for (const { source, target } of relationships) {
+      const inside = islandOf.get(source) === island.key
+      if (inside === (islandOf.get(target) === island.key)) continue
+      shift += inside ? centre(target) - centre(source) : centre(source) - centre(target)
+      count += 1
+    }
+    if (count > 0) origins[index] = translate(origins[index]!, 0, Math.round(shift / count))
+  })
+  const union = unionRects(origins)
+  return union ? origins.map(origin => translate(origin, MARGIN - union.gx, MARGIN - union.gy)) : origins
+}
+
+function placeColumns(
+  actorIslands: readonly Node[],
+  systemIslands: readonly Node[],
+  externalIslands: readonly Node[],
+  ranks: ReadonlyMap<string, number>,
+  relationships: readonly Pick<AnnotatedRelationship, 'source' | 'target'>[],
+): CellRect[] {
+  const columns: Node[][] = [
+    ...(actorIslands.length === 0 ? [] : [actorIslands.slice()]),
+    ...groupRankedColumns(systemIslands, ranks),
+    ...(externalIslands.length === 0 ? [] : [externalIslands.slice()]),
+  ]
+  const deepest = Math.max(0, ...columns.map(columnDepth))
+  const origins: CellRect[] = []
+  let gx = 0
+  for (const [colIndex, column] of columns.entries()) {
+    const colWidth = Math.max(0, ...column.map(island => island.w))
+    const colReach = Math.max(0, ...column.map(island => routeReach(island.connections)))
+    const nextReach = Math.max(0, ...(columns[colIndex + 1] ?? []).map(island => routeReach(island.connections)))
+    let gy = Math.round((deepest - columnDepth(column)) / 2)
+    for (const [rowIndex, island] of column.entries()) {
+      origins.push({ gx: gx + Math.round((colWidth - island.w) / 2), gy, w: island.w, d: island.d })
+      const next = column[rowIndex + 1]
+      gy += island.d + (next === undefined ? 0 : Math.max(ISLAND_GAP, routeReach(island.connections) + routeReach(next.connections)))
+    }
+    gx += colWidth + Math.max(ISLAND_GAP, colReach + nextReach)
+  }
+  return alignEdgeIslands([...actorIslands, ...systemIslands, ...externalIslands], origins, relationships)
 }
 
 /**
@@ -341,34 +446,7 @@ function placeRow(islands: readonly Node[], relationships: readonly Pick<Annotat
     const next = islands[index + 1]
     gx += island.w + Math.max(ISLAND_GAP, routeReach(island.connections) + routeReach(next?.connections ?? 0))
   }
-  const rects = new Map<string, CellRect>()
-  const islandOf = new Map<string, string>()
-  const walk = (node: Node, rect: CellRect, island: string): void => {
-    rects.set(node.key, rect)
-    islandOf.set(node.key, island)
-    for (const child of node.children) {
-      walk(child.node, { gx: rect.gx + child.gx, gy: rect.gy + child.gy, w: child.node.w, d: child.node.d }, island)
-    }
-  }
-  islands.forEach((island, index) => {
-    walk(island, origins[index]!, island.key)
-  })
-  const centre = (id: string): number => rects.get(id)!.gy + rects.get(id)!.d / 2
-  islands.forEach((island, index) => {
-    if (island.paint.kind !== 'island' || island.paint.islandKind === 'system') return
-    let shift = 0
-    let count = 0
-    for (const { source, target } of relationships) {
-      const inside = islandOf.get(source) === island.key
-      if (inside === (islandOf.get(target) === island.key)) continue
-      shift += inside ? centre(target) - centre(source) : centre(source) - centre(target)
-      count += 1
-    }
-    if (count > 0) origins[index] = translate(origins[index]!, 0, Math.round(shift / count))
-  })
-  const union = unionRects(origins)
-  if (!union) return origins
-  return origins.map(origin => translate(origin, MARGIN - union.gx, MARGIN - union.gy))
+  return alignEdgeIslands(islands, origins, relationships)
 }
 
 function collect(islands: readonly Node[], origins: readonly CellRect[]): Placement {

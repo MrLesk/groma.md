@@ -96,6 +96,12 @@ export type {
   WorkSnapshot,
 } from '@groma/work-source'
 
+export interface LinkedGromaProject {
+  path: string
+  title: string
+  href: string
+}
+
 export interface ArchitectureElement {
   id: string
   kind: C4Kind
@@ -104,6 +110,8 @@ export interface ArchitectureElement {
   overview: string
   parentId: string | null
   external: boolean
+  /** Relative path to another Groma project folder (optionally `#<system-id>`), only on external systems. */
+  project?: string
   technology?: string
   /** OKF tags: authored categories that cut across the hierarchy. Omitted when the element has none. */
   tags?: string[]
@@ -155,6 +163,16 @@ export interface AnnotatedElement {
   parent: string | null
   children: string[]
   external: boolean
+  /** Relative path to another Groma project folder, authored on an external system. */
+  project?: string
+  /** Resolved Groma project on disk for an external system not stitched into the current view. */
+  linkedProject?: LinkedGromaProject
+  /** Mounted project key in a composed supergraph. */
+  projectKey?: string
+  /** Mounted project display title in a composed supergraph. */
+  projectTitle?: string
+  /** Enclosing superproject title when nested inside a multi-level supergraph. */
+  domainTitle?: string
   /** The id of the group whose record lists this component. */
   group?: string
   technology?: string

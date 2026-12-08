@@ -4,6 +4,7 @@ import type {
   ArchitectureGraph,
   C4Kind,
   CodeReference,
+  LinkedGromaProject,
   Origin,
 } from '../../../types.ts'
 import type { Comparison, ComponentChange } from '../../../history/comparison.ts'
@@ -48,8 +49,14 @@ export interface Inspected {
   title: string
   description: string
   kindLabel: string
+  external: boolean
   origin: Origin
   overview: string
+  project: string
+  linkedProject?: LinkedGromaProject
+  projectKey?: string
+  projectTitle?: string
+  domainTitle?: string
   /** The group a component is in. */
   group?: { id: string; title: string }
   tags: string[]
@@ -127,6 +134,15 @@ function isMatchedGhost(element: AnnotatedElement): boolean {
   return element.origin === 'draft' && element.code.length > 0
 }
 
+function supergraphFacts(element: AnnotatedElement) {
+  return {
+    ...(element.linkedProject === undefined ? {} : { linkedProject: element.linkedProject }),
+    ...(element.projectKey === undefined ? {} : { projectKey: element.projectKey }),
+    ...(element.projectTitle === undefined ? {} : { projectTitle: element.projectTitle }),
+    ...(element.domainTitle === undefined ? {} : { domainTitle: element.domainTitle }),
+  }
+}
+
 export function inspectDetails(
   element: AnnotatedElement,
   world: ArchitectureGraph,
@@ -147,23 +163,20 @@ export function inspectDetails(
     }
   })
   const group = world.groups.find(candidate => candidate.id === element.group)
-  const children: InspectedChild[] = []
-  for (const childId of element.children) {
+  const children: InspectedChild[] = element.children.map(childId => {
     const child = byId.get(childId)
-    children.push({
-      id: childId,
-      title: child?.title ?? childId,
-      kind: child?.kind ?? 'component',
-      external: child?.external ?? false,
-    })
-  }
+    return { id: childId, title: child?.title ?? childId, kind: child?.kind ?? 'component', external: child?.external ?? false }
+  })
   return {
     id: element.id,
     title: element.title,
     description: element.description ?? '',
     kindLabel: kindLabel(element.kind, element.external),
+    external: element.external,
     origin: element.origin,
     overview: element.overview,
+    project: element.project ?? '',
+    ...supergraphFacts(element),
     ...(group === undefined ? {} : { group: { id: group.id, title: group.title } }),
     tags: element.tags ?? [],
     color: element.color ?? '',
@@ -196,8 +209,9 @@ export function inspectSelection(id: string | undefined, world: ArchitectureGrap
 export function inspectUnidentifiedContainer(zone: Zone, world: ArchitectureGraph): Inspected {
   const members = new Set(zone.members)
   return {
-    id: zone.key, title: zone.name, description: '', kindLabel: 'Placement group', origin: 'observed',
+    id: zone.key, title: zone.name, description: '', kindLabel: 'Placement group', external: false, origin: 'observed',
     overview: 'Groma.md could not determine which container these components belong to. This group keeps them visible within their system; it does not represent an application or data store.',
+    project: '',
     children: world.elements.filter(element => members.has(element.representationId)).map(element => ({
       id: element.representationId, title: element.title, kind: element.kind, external: element.external,
     })),
@@ -344,6 +358,10 @@ export function paintDetails(host: HTMLElement, inspected: Inspected, options: D
   const sections: Record<Section, () => void> = {
     overview: () => {
       if (change !== undefined) { comparisonOverview(body, change, options.world); return }
+      if (inspected.linkedProject !== undefined) body.append(linkedProjectRow(inspected.linkedProject))
+      if (inspected.projectKey !== undefined && inspected.projectTitle !== undefined && inspected.projectKey !== 'root') {
+        body.append(repositoryRow(inspected.projectKey, inspected.projectTitle, inspected.domainTitle))
+      }
       if (inspected.description !== '') body.append(paragraph('description', inspected.description))
       if (inspected.overview !== '') body.append(paragraph('overview', inspected.overview))
       if (inspected.group !== undefined) body.append(groupRow(inspected.group, onSelect))
@@ -414,6 +432,24 @@ function otherWrites(inspected: Inspected, writes: PaneWrites): WriteEntry[] {
   ]
 }
 
+function linkedProjectRow(linked: LinkedGromaProject): HTMLElement {
+  const link = document.createElement('a')
+  link.className = 'chrome-button'
+  link.href = `${linked.href}${location.search ? `?theme=${new URLSearchParams(location.search).get('theme') ?? 'auto'}` : ''}`
+  link.style.textDecoration = 'none'
+  link.style.color = 'var(--ink)'
+  link.textContent = `Switch to ${linked.title} (${linked.path})`
+  return factRow('Groma project', [link])
+}
+
+function repositoryRow(projectKey: string, projectTitle: string, domainTitle?: string): HTMLElement {
+  const link = document.createElement('a')
+  link.className = 'link'
+  link.href = `projects/${encodeURIComponent(projectKey)}/`
+  link.textContent = domainTitle === undefined ? projectTitle : `${domainTitle} / ${projectTitle}`
+  return factRow('Repository', [link])
+}
+
 /** The group a component is in, as a link that selects the group. */
 function groupRow(group: { id: string; title: string }, onSelect: (id: string, additive: boolean) => void): HTMLElement {
   const link = document.createElement('button')
@@ -441,6 +477,7 @@ function elementFields(inspected: Inspected, parents: readonly ParentOption[], t
     { name: 'description', label: 'Description', value: inspected.description },
     { name: 'overview', label: 'Overview', value: inspected.overview, multiline: true },
     { name: 'technology', label: 'Technology', value: inspected.technology },
+    ...(inspected.external ? [{ name: 'project' as const, label: 'Project path', value: inspected.project }] : []),
     ...(inspected.movable ? [{ name: 'parent' as const, label: 'Parent', value: inspected.parent ?? '', options: parents }] : []),
     ...sharedElementFields([inspected], tagsInUse),
   ]

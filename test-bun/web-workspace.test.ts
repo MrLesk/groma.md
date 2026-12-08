@@ -3,11 +3,16 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
+import { architectureElementPath } from '../src/architecture-path.ts'
+import { writes } from '../src/authoring.ts'
+import { readGromaConfig } from '../src/config.ts'
+import { loadAnnotatedArchitecture } from '../src/core.ts'
+import { GromaFileSystem } from '../src/groma-filesystem.ts'
+import { renderArchitectureDocument, writeDocument } from '../src/markdown-emitter.ts'
+import { findGromaRoot, resolveProjectTree, selectMountedProject } from '../src/project-discovery.ts'
 import type { WebPayload } from '../src/viewers/web/payload.ts'
-import { startWorkspaceViewer } from '../src/viewers/web/workspace/server.ts'
-import { readWorkspace, WORKSPACE_FILE } from '../src/viewers/web/workspace/file.ts'
+import { startWebViewer } from '../src/viewers/web/server.ts'
 
-/** A workspace folder of its own that holds the two fixture projects. Both name their one system `app`. */
 async function withWorkspaceFolder<T>(read: (folder: string) => Promise<T>): Promise<T> {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'groma-workspace-'))
   try {
@@ -18,64 +23,201 @@ async function withWorkspaceFolder<T>(read: (folder: string) => Promise<T>): Pro
   }
 }
 
-function listProjects(folder: string, projects: Record<string, string>): Promise<void> {
-  return writeFile(path.join(folder, WORKSPACE_FILE), JSON.stringify({ projects }))
+async function writeSuperConfig(folder: string, projects: readonly string[]): Promise<void> {
+  await mkdir(path.join(folder, 'groma'), { recursive: true })
+  await writeFile(path.join(folder, 'groma/config.json'), JSON.stringify({ projects }, null, 2))
 }
 
-test.concurrent('a workspace file names projects in its order, each by a key an address can carry and a folder of its own', async () => {
-  await withWorkspaceFolder(async folder => {
-    await listProjects(folder, { second: './second', first: path.join(folder, 'first') })
-    expect((await readWorkspace(folder))?.projects.map(project => [project.key, project.root]))
-      .toEqual([['second', path.join(folder, 'second')], ['first', path.join(folder, 'first')]])
-    // A project opens the same way wherever its folder stands, so a parent's workspace file is not its own.
-    expect(await readWorkspace(path.join(folder, 'first'))).toBeUndefined()
+async function addCodeComponent(
+  repoRoot: string,
+  containerId: string,
+  componentId: string,
+  name: string,
+  relFile: string,
+): Promise<void> {
+  await mkdir(path.dirname(path.join(repoRoot, relFile)), { recursive: true })
+  await writeFile(path.join(repoRoot, relFile), `export const ${componentId.replaceAll('-', '_')} = true\n`)
+  const sysPath = architectureElementPath({ root: 'groma', kind: 'system', id: 'app' })
+  const contPath = architectureElementPath({ root: 'groma', kind: 'container', id: containerId, parentSourceFilename: sysPath })
+  await writeDocument(repoRoot, contPath, renderArchitectureDocument({
+    id: containerId,
+    kind: 'container',
+    parent: 'app',
+    name: containerId,
+    overview: 'Service container.',
+    status: 'stable',
+  }))
+  const compPath = architectureElementPath({ root: 'groma', kind: 'component', id: componentId, parentSourceFilename: contPath })
+  await writeDocument(repoRoot, compPath, renderArchitectureDocument({
+    id: componentId,
+    kind: 'component',
+    parent: containerId,
+    name,
+    overview: `${name} implementation.`,
+    status: 'stable',
+    code: [{ scanner: 'typescript', file: relFile }],
+  }))
+  await GromaFileSystem.open(repoRoot).refreshIndex()
+}
 
-    await listProjects(folder, { 'Shop/API': './first' })
-    await expect(readWorkspace(folder)).rejects.toThrow('Shop/API')
-    // A JSON object lists a key that reads as a number first, whatever the file's order.
-    await listProjects(folder, { second: './second', 1: './first' })
-    await expect(readWorkspace(folder)).rejects.toThrow('"1"')
-    // Two servers for one folder would scan and write the same map.
-    await listProjects(folder, { first: './first', again: './second/../first' })
-    await expect(readWorkspace(folder)).rejects.toThrow('again')
-    await listProjects(folder, {})
-    await expect(readWorkspace(folder)).rejects.toThrow(WORKSPACE_FILE)
+test.concurrent('config.json projects resolves recursive trees, stops upward discovery at .git boundaries, and guards cycles and diamonds', async () => {
+  await withWorkspaceFolder(async folder => {
+    await expect((async () => {
+      await writeSuperConfig(folder, [path.join(folder, 'first')])
+      await readGromaConfig(folder)
+    })()).rejects.toThrow('relative paths')
+
+    await expect((async () => {
+      await writeSuperConfig(folder, ['./first', './second/../first'])
+      await readGromaConfig(folder)
+    })()).rejects.toThrow('more than once')
+
+    // Build a 2-level nested supergraph with a diamond reference to ./second and a cycle back to root.
+    const domain = path.join(folder, 'commerce')
+    await writeSuperConfig(domain, ['../first', '../second', '..'])
+    await writeSuperConfig(folder, ['./commerce', './second'])
+
+    const tree = await resolveProjectTree(folder)
+    // Diamond ./second is instantiated once; cycle '..' is recorded as a non-fatal error node.
+    expect(tree.architectureProjects.map(project => project.key)).toEqual(['first', 'second'])
+    expect(selectMountedProject(tree, 'commerce/first').root).toContain('first')
+    expect(selectMountedProject(tree, 'first').key).toBe('first')
+
+    // Upward discovery from a subfolder inside `first` finds `first`, not `folder`.
+    const nestedSrc = path.join(folder, 'first/src')
+    await mkdir(nestedSrc, { recursive: true })
+    expect(findGromaRoot(nestedSrc)).toBe(path.join(folder, 'first'))
+
+    // Upward discovery from an uninitialized foreign git repo inside `folder` stops at its .git file/dir.
+    const foreign = path.join(folder, 'vendor-sdk/lib')
+    await mkdir(foreign, { recursive: true })
+    await writeFile(path.join(folder, 'vendor-sdk/.git'), 'gitdir: ../.git/modules/vendor-sdk\n')
+    expect(findGromaRoot(foreign)).toBeUndefined()
   })
 })
 
-test.concurrent('a workspace server answers each project under its own address from that project alone', async () => {
+test.concurrent('superprojects suppress mounted external capsules and store cross-repo component relationships and multi-repo flows at the superproject root', async () => {
   await withWorkspaceFolder(async folder => {
-    // A folder with two map folders cannot be opened as a project: Groma cannot tell which one holds it.
-    await mkdir(path.join(folder, 'two-maps', 'groma'), { recursive: true })
-    await mkdir(path.join(folder, 'two-maps', '.groma'))
-    await listProjects(folder, { first: './first', second: './second', absent: './absent', 'two-maps': './two-maps' })
-    const viewer = await startWorkspaceViewer((await readWorkspace(folder))!, { port: 0 })
-    const address = (rest: string) => `${viewer.url}/projects/${rest}`
-    /** The title of the system `app` as the project under this key serves it, once its map is ready. */
-    const appTitle = async (key: string) => {
-      await fetch(address(`${key}/ready`))
-      const { world } = await (await fetch(address(`${key}/world.json`))).json() as WebPayload
-      return world.elements.find(element => element.id === 'app')?.title
-    }
+    const firstRoot = path.join(folder, 'first')
+    const secondRoot = path.join(folder, 'second')
+
+    await addCodeComponent(firstRoot, 'web', 'checkout-client', 'Checkout client', 'src/client.ts')
+    await addCodeComponent(secondRoot, 'api', 'orders-api', 'Orders API', 'src/orders.ts')
+
+    await writes.add(firstRoot, {
+      thing: 'external',
+      name: 'Second app',
+      project: '../second#app',
+      overview: 'Downstream backend service.',
+    })
+    await writes.add(firstRoot, {
+      thing: 'relation',
+      name: 'src/client.ts',
+      relation: 'second-app',
+      description: 'Calls downstream service',
+      technology: 'HTTPS',
+    })
+
+    // Standalone: `second-app` stays an external system and resolves linkedProject on disk.
+    const standalone = await loadAnnotatedArchitecture(firstRoot)
+    const external = standalone.elements.find(element => element.id === 'second-app')
+    expect(external?.external).toBe(true)
+    expect(external?.linkedProject).toEqual({
+      path: '../second#app',
+      title: 'Second',
+      href: 'linked/second-app/',
+    })
+
+    // Supergraph: mounted `first::second-app` and its coarse external-system edge step aside instead of targeting `second::app`.
+    const domain = path.join(folder, 'commerce')
+    await writeSuperConfig(domain, ['../first', '../second'])
+    await writeSuperConfig(folder, ['./commerce', './absent'])
+
+    const beforeCrossLinks = await loadAnnotatedArchitecture(folder)
+    expect(beforeCrossLinks.elements.some(element => element.id === 'first::second-app')).toBe(false)
+    expect(beforeCrossLinks.relationships).toEqual([])
+
+    // Internal C4 Systems are rejected as superproject relationship endpoints.
+    await expect(writes.add(folder, {
+      thing: 'relation',
+      name: 'first::app',
+      relation: 'second::app',
+      description: 'Invalid system-to-system edge',
+      technology: 'HTTPS',
+    })).rejects.toThrow('source files, components, actors, or unmounted external systems')
+
+    // Cross-repo code-to-code relationship and multi-repo flow live in `<folder>/groma/`.
+    await writes.add(folder, {
+      thing: 'relation',
+      name: 'first/src/client.ts',
+      relation: 'second/src/orders.ts',
+      description: 'Submits orders',
+      technology: 'HTTPS',
+    })
+    const flowId = await writes.add(folder, {
+      thing: 'flow',
+      name: 'Submit cross-repo order',
+      overview: 'Checkout client submits an order to Orders API.',
+      steps: [
+        '| From | To | Action |',
+        '| --- | --- | --- |',
+        '| [Checkout client](first::checkout-client) | [Orders API](second::orders-api) | POST /orders |',
+      ].join('\n'),
+    })
+    expect(flowId).toBe('submit-cross-repo-order')
+
+    const composed = await loadAnnotatedArchitecture(folder)
+    expect(composed.relationships.map(rel => [rel.source, rel.target, rel.description])).toEqual([
+      ['first::checkout-client', 'second::orders-api', 'Submits orders'],
+    ])
+    expect(composed.flows.map(fl => ({
+      id: fl.id,
+      steps: fl.steps.map(st => [st.source, st.target, st.relationshipId]),
+    }))).toEqual([
+      {
+        id: 'submit-cross-repo-order',
+        steps: [['first::checkout-client', 'second::orders-api', 'relationship:0']],
+      },
+    ])
+
+    const viewer = await startWebViewer(folder, { port: 0, scan: false })
     try {
-      const list = await (await fetch(viewer.url)).text()
-      expect(list).toContain('href="/projects/first/"')
-      expect(list).toContain('href="/projects/second/"')
-      // A project whose folder is missing is listed without an address to open.
-      expect(list).toContain('./absent')
-      expect(list).not.toContain('href="/projects/absent/"')
+      await fetch(`${viewer.url}/ready`)
+      const editResp = await fetch(`${viewer.url}/edit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: 'first/src/client.ts',
+          relation: 'second/src/orders.ts',
+          description: 'Submits validated orders',
+        }),
+      })
+      expect(editResp.status).toBe(200)
+      expect(await editResp.json()).toEqual({ id: 'first::checkout-client' })
 
-      // A project that cannot be opened still offers the way back, and the other projects open after it.
-      expect(await (await fetch(address('two-maps/'))).text()).toMatch(/<a [^>]*href="\/"/)
-      expect([await appTitle('first'), await appTitle('second')]).toEqual(['First app', 'Second app'])
-      // The project's page offers the way back to the multi-project view.
-      expect(await (await fetch(address('first/'))).text()).toMatch(/<a [^>]*href="\/"/)
+      const rootWorld = await (await fetch(`${viewer.url}/world.json`)).json() as WebPayload
+      expect(rootWorld.world.relationships[0]?.description).toBe('Submits validated orders')
+      expect(rootWorld.world.flows[0]?.id).toBe('submit-cross-repo-order')
 
-      // A project's page reaches its project only from below the trailing slash.
-      const bare = await fetch(address('first?system=app'), { redirect: 'manual' })
-      expect([bare.status, bare.headers.get('location')]).toEqual([308, '/projects/first/?system=app'])
-      expect((await fetch(address('absent/'))).status).toBe(404)
-      expect((await fetch(address('unlisted/'))).status).toBe(404)
+      // Nested superproject `/projects/commerce/` opens its own supergraph map instead of an initialization screen.
+      await fetch(`${viewer.url}/projects/commerce/ready`)
+      const domainWorld = await (await fetch(`${viewer.url}/projects/commerce/world.json`)).json() as WebPayload
+      expect(domainWorld.world.elements.some(element => element.id === 'first::checkout-client')).toBe(true)
+
+      // Leaf project `/projects/first/` opens its standalone map (still keeping `second-app` external) and `/linked/second-app/`.
+      await fetch(`${viewer.url}/projects/first/ready`)
+      const firstWorld = await (await fetch(`${viewer.url}/projects/first/world.json`)).json() as WebPayload
+      expect(firstWorld.world.elements.some(element => element.id === 'second-app' && element.external)).toBe(true)
+
+      await fetch(`${viewer.url}/projects/first/linked/second-app/ready`)
+      const linkedWorld = await (await fetch(`${viewer.url}/projects/first/linked/second-app/world.json`)).json() as WebPayload
+      expect(linkedWorld.world.elements.find(element => element.id === 'app')?.title).toBe('Second app')
+
+      // Undeclared external IDs and missing folders return 404; bare project addresses redirect with 308.
+      expect((await fetch(`${viewer.url}/projects/first/linked/evil/world.json`)).status).toBe(404)
+      const bare = await fetch(`${viewer.url}/projects/second?system=app`, { redirect: 'manual' })
+      expect([bare.status, bare.headers.get('location')]).toEqual([308, '/projects/second/?system=app'])
+      expect((await fetch(`${viewer.url}/projects/absent/`)).status).toBe(404)
     } finally {
       await viewer.close()
     }

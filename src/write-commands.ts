@@ -5,6 +5,7 @@ import type { AddInput, EditArchitectureInput, RemoveInput } from './authoring.t
 import { COLOR_NAMES } from './colors.ts'
 import { ICON_KINDS } from './icons.ts'
 import type { StructuralResult } from './curate.ts'
+import { resolveWriteCommandRoot } from './project-cli.ts'
 import { scanRepository } from './scanner.ts'
 
 function printWriteResult(result: string | StructuralResult): void {
@@ -73,7 +74,10 @@ export function registerWriteCommands(program: Command): void {
     .addHelpText('after', '\nAgent guides: groma agent-instructions')
     .action(async (kind: string, name: string, target: string | undefined, options) => {
       try {
-        const id = await writes.draft(process.cwd(), {
+        const root = await resolveWriteCommandRoot(process.cwd(), program.opts().in, {
+          allowsSuperprojectHub: kind === 'relation',
+        })
+        const id = await writes.draft(root, {
           kind,
           name,
           ...(kind === 'relation' ? { relation: target ?? '' } : {}),
@@ -101,10 +105,14 @@ export function registerWriteCommands(program: Command): void {
     .option('--steps <markdown>', 'flow Steps table: From | To | Action, with Markdown endpoint links')
     .option('--description <text>', 'optional short summary, or how the source uses the target')
     .option('--technology <text>', 'technology of an external system or virtual component, or the mechanism of a relation')
+    .option('--project <path>', 'relative folder path to another Groma project for an external system')
     .addHelpText('after', '\nAgent guides: groma agent-instructions')
     .action(async (thing: string, name: string, ids: string[], options) => {
       try {
-        const id = await writes.add(process.cwd(), {
+        const root = await resolveWriteCommandRoot(process.cwd(), program.opts().in, {
+          allowsSuperprojectHub: thing === 'relation' || thing === 'flow',
+        })
+        const id = await writes.add(root, {
           thing,
           name,
           ...addedIds(thing, ids),
@@ -113,6 +121,7 @@ export function registerWriteCommands(program: Command): void {
           steps: options.steps,
           description: options.description,
           technology: options.technology,
+          project: options.project,
         })
         printWriteResult(id)
       } catch (error) {
@@ -128,7 +137,11 @@ export function registerWriteCommands(program: Command): void {
     .argument('[ids...]', 'with relation: the source and target endpoints')
     .action(async (id: string, ids: string[]) => {
       try {
-        const removed = await writes.remove(process.cwd(), addressed(id, ids))
+        const root = await resolveWriteCommandRoot(process.cwd(), program.opts().in, {
+          allowsSuperprojectHub: id === 'relation',
+          targetId: id,
+        })
+        const removed = await writes.remove(root, addressed(id, ids))
         printWriteResult(removed)
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error))
@@ -146,6 +159,7 @@ export function registerWriteCommands(program: Command): void {
     .option('--steps <markdown>', 'flow Steps table: From | To | Action, with Markdown endpoint links')
     .option('--description <text>', 'optional short summary (empty removes it), or how a relation works')
     .option('--technology <text>', 'technology of an element (empty removes it) or of a relation')
+    .option('--project <path>', 'relative folder path to another Groma project on an external system (empty removes it)')
     .option('--add-tags <tags>', 'comma-separated OKF tags to add to a group, a flow or one or more elements')
     .option('--remove-tags <tags>', 'comma-separated OKF tags to remove from a group, a flow or one or more elements')
     .option('--color <name>', `map color for a group or one or more elements, one of ${COLOR_NAMES.join(', ')} (empty removes it)`)
@@ -160,13 +174,18 @@ export function registerWriteCommands(program: Command): void {
     .addHelpText('after', `\n${iconNamesHelp()}\n\nAgent guides: groma agent-instructions`)
     .action(async (id: string, ids: string[], options) => {
       try {
-        const edited = await writes.edit(process.cwd(), {
+        const root = await resolveWriteCommandRoot(process.cwd(), program.opts().in, {
+          allowsSuperprojectHub: id === 'relation',
+          targetId: id,
+        })
+        const edited = await writes.edit(root, {
           ...editAddress(id, ids),
           title: options.title,
           overview: options.overview,
           steps: options.steps,
           description: options.description,
           technology: options.technology,
+          project: options.project,
           addTags: options.addTags,
           removeTags: options.removeTags,
           color: options.color,
@@ -193,12 +212,15 @@ export function registerWriteCommands(program: Command): void {
     .argument('[ids...]', 'source and target files or concept IDs when accepting a relation')
     .action(async (id: string, ids: string[]) => {
       try {
+        const root = await resolveWriteCommandRoot(process.cwd(), program.opts().in, {
+          allowsSuperprojectHub: id === 'relation',
+        })
         try {
-          await writes.accept(process.cwd(), addressed(id, ids))
+          await writes.accept(root, addressed(id, ids))
         } catch (error) {
           if (!(error instanceof Error) || error.message !== 'no scan match') throw error
-          await scanRepository(process.cwd())
-          await writes.accept(process.cwd(), { id })
+          await scanRepository(root)
+          await writes.accept(root, { id })
         }
         console.log('ok')
       } catch (error) {

@@ -1,18 +1,24 @@
+import type { WorkspaceScopeItem } from '../payload.ts'
+
 /**
- * Where a workspace server serves one of its projects. A project alone on its server has no mount.
+ * Where a workspace or superproject server serves one of its projects. A root project alone has `basePath: ''`.
  *
  * Two rules let one project site work in both places:
  * - A page reaches its project by relative addresses: `world.json`, never `/world.json`.
  * - A request handler matches `pathInProject(url, mount)`, never `url.pathname`.
  */
 export interface WorkspaceMount {
-  /** What every address of the project starts with, such as `/projects/shop`. */
+  /** What every address of the project starts with, such as `/projects/shop`, or `''` at root. */
   basePath: string
-  /** The address of the multi-project view, which every page of the project links back to. */
-  workspaceUrl: string
+  /** Optional parent address the header links back to. */
+  workspaceUrl?: string
+  /** Label shown on the parent back link, defaulting to `Projects`. */
+  workspaceLabel?: string
+  /** Returns the current recursive project switcher entries when serving a multi-project tree. */
+  readScopeItems?: () => Promise<readonly WorkspaceScopeItem[]>
 }
 
 /** A request's path inside its project: `/world.json`, also when the server address is `/projects/shop/world.json`. */
 export function pathInProject(url: URL, mount: WorkspaceMount | undefined): string {
-  return mount === undefined ? url.pathname : url.pathname.slice(mount.basePath.length)
+  return mount === undefined || mount.basePath === '' ? url.pathname : url.pathname.slice(mount.basePath.length)
 }

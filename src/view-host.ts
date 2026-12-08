@@ -7,7 +7,8 @@ import type { WorkSource } from '@groma/work-source'
 
 import { watchArchitecture } from './architecture-watch.ts'
 import { loadAnnotatedArchitecture } from './core.ts'
-import { loadProjectProfile } from './project-profile.ts'
+import { loadEffectiveProjectProfile } from './project-profile.ts'
+import { superprojectTreeIfConfigured } from './supergraph.ts'
 import { listGromaRevisions, withGitRevision, type GromaRevision } from './history/revisions.ts'
 import { readTaskDiff } from './viewers/source/diff.ts'
 import { readSource } from './viewers/source/read.ts'
@@ -29,7 +30,7 @@ interface StartViewerOptions {
 /** The architecture, its sheet geometry and the project profile, as the terminal viewer reads them. */
 export async function loadTerminalModel(repositoryRoot: string): Promise<TerminalViewModel> {
   const model = await loadAnnotatedArchitecture(repositoryRoot)
-  return { ...model, sheet: sheetScene(model), project: await loadProjectProfile(repositoryRoot) }
+  return { ...model, sheet: sheetScene(model), project: await loadEffectiveProjectProfile(repositoryRoot) }
 }
 
 export async function startTerminalViewer(
@@ -94,7 +95,7 @@ export async function startTerminalViewer(
     map = { ...await loadTerminalModel(repositoryRoot), revisions }
     viewer = mountTerminalViewer(renderer, { ...map, work }, {
       onRefresh: publish,
-      openPluginSettings: () => mountPluginSettings(renderer, scannerSession, repositoryRoot),
+      openPluginSettings: () => scannerSession === undefined ? Promise.resolve() : mountPluginSettings(renderer, scannerSession, repositoryRoot),
       readTask: id => workSource.readItem(id),
       readStructure: elementId => readCodeStructure(repositoryRoot, map, map.revision?.id ?? null, elementId),
       readSource: (elementId, file) => readSource(repositoryRoot, map, map.revision?.id ?? null, elementId, file),
@@ -105,14 +106,20 @@ export async function startTerminalViewer(
       readRevision,
     })
     void pullWork()
-    const scannerSession = await createScannerSession(repositoryRoot, {
+    const superTree = await superprojectTreeIfConfigured(repositoryRoot)
+    const scannerSession = superTree !== undefined ? undefined : await createScannerSession(repositoryRoot, {
       onPluginsChanged: () => workSource.reconfigure(),
       scan: options.scan, onFold: publish,
       onSettings: pluginSettings => { map = { ...map, pluginSettings }; viewer.update({ ...map, work: map.revision === undefined ? work : EMPTY_WORK_SNAPSHOT }) },
     })
-    map = { ...map, pluginSettings: scannerSession.state }
-    viewer.update({ ...map, work })
-    const architectureWatch = await watchArchitecture(repositoryRoot, { onChange: async () => { await workSource.reconfigure(); await scannerSession.reconfigure(); await publish() } })
+    if (scannerSession !== undefined) {
+      map = { ...map, pluginSettings: scannerSession.state }
+      viewer.update({ ...map, work })
+    }
+    const watchTargets = [repositoryRoot, ...(superTree?.architectureProjects.map(project => project.root) ?? [])]
+    const architectureWatches = await Promise.all(watchTargets.map(targetRoot => watchArchitecture(targetRoot, {
+      onChange: async () => { await workSource.reconfigure(); await scannerSession?.reconfigure(); await publish() },
+    })))
     const workWatch = workSource.watch(() => {
       void pullWork()
     })
@@ -121,7 +128,7 @@ export async function startTerminalViewer(
       await Promise.all([
         workWatch.close(),
         scannerSession?.close(),
-        architectureWatch.close(),
+        ...architectureWatches.map(watch => watch.close()),
       ])
     }
     return {

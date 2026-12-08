@@ -28,6 +28,7 @@ export interface ViewState extends MapControls {
   theme: string
   hudVisible: boolean
   inset?: number
+  embed?: string
 }
 
 /**
@@ -186,6 +187,7 @@ export function readView(
 ): ViewState {
   const params = new URLSearchParams(url.search)
   const inset = Number(params.get('inset'))
+  const embed = params.get('embed') ?? undefined
   const revision = revisions.find(candidate => candidate.id === params.get('revision'))?.id
   const flows = activeFlows(params, world)
   const selection = readSelection(params, world, work, flows)
@@ -197,6 +199,7 @@ export function readView(
     ...readMapControls(params, defaultControls),
     ...(revision === undefined ? {} : { revision }),
     ...(Number.isInteger(inset) && inset > 0 ? { inset } : {}),
+    ...(embed === undefined || embed === '' ? {} : { embed }),
     ...source,
     selection,
     flows,
@@ -286,5 +289,6 @@ export function writeView(
   if (state.theme !== (pathTheme(pathname, themes) ?? AUTO_THEME)) pairs.push(['theme', state.theme])
   if (!state.hudVisible) pairs.push(['hud', 'off'])
   if (state.inset !== undefined) pairs.push(['inset', String(state.inset)])
+  if (state.embed !== undefined) pairs.push(['embed', encodeURIComponent(state.embed)])
   return pairs.length === 0 ? '' : `?${pairs.map(([key, value]) => `${key}=${value}`).join('&')}`
 }

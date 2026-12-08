@@ -5,7 +5,8 @@ import { loadArchitecture } from './architecture-reader.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { relationshipOrigin } from './origin.ts'
 import { emptyWorldLines, isEmptyWorld } from './empty-world.ts'
-import { loadProjectProfile } from './project-profile.ts'
+import { loadEffectiveProjectProfile } from './project-profile.ts'
+import { loadSupergraphFromTree, splitSupergraphId, superprojectTreeIfConfigured } from './supergraph.ts'
 import { readDocument } from './markdown-emitter.ts'
 import { missingOwnerReason } from './source-coverage.ts'
 import { listPage, listWindowFooter, type ListWindow } from './list-window.ts'
@@ -197,12 +198,21 @@ function formatPlainElement(world: ArchitectureGraph, element: AnnotatedElement,
 }
 
 export async function renderPlainWorld(repositoryRoot: string, window: ListWindow): Promise<string> {
+  const superTree = await superprojectTreeIfConfigured(repositoryRoot)
+  if (superTree !== undefined) {
+    const model = await loadSupergraphFromTree(superTree)
+    if (isEmptyWorld(model)) {
+      if (window.count) return '0'
+      return emptyWorldLines(superTree.title).join('\n')
+    }
+    return formatPlainWorld(model, [], window)
+  }
   return GromaFileSystem.open(repositoryRoot).withRead(async () => {
     const records = await loadArchitecture(repositoryRoot)
     const model = annotateArchitecture(records)
     if (isEmptyWorld(model)) {
       if (window.count) return '0'
-      const project = await loadProjectProfile(repositoryRoot)
+      const project = await loadEffectiveProjectProfile(repositoryRoot)
       return emptyWorldLines(project?.title ?? '').join('\n')
     }
     return formatPlainWorld(model, draftOutcomes(records), window)
@@ -291,6 +301,22 @@ export async function renderPlainRecord(
   plain: boolean,
   window: ListWindow,
 ): Promise<PlainRecordResult> {
+  const superTree = await superprojectTreeIfConfigured(repositoryRoot)
+  if (superTree !== undefined) {
+    const model = await loadSupergraphFromTree(superTree)
+    const element = plain ? model.elements.find(item => item.id === target) : undefined
+    if (element !== undefined) return { ok: true, text: `${formatPlainElement(model, element, window)}\n` }
+    const { projectKey, localId } = splitSupergraphId(target)
+    if (projectKey !== undefined) {
+      const child = superTree.architectureProjects.find(project => project.key === projectKey)
+      if (child !== undefined) return renderPlainRecord(child.root, localId, plain, window)
+    }
+    const superFlow = model.flows.find(flow => flow.id === target && splitSupergraphId(flow.id).projectKey === undefined)
+    if (superFlow !== undefined) {
+      return { ok: true, text: await readDocument(repositoryRoot, superFlow.sourceFilename) }
+    }
+    return fileAnswer(repositoryRoot, model, target, window)
+  }
   return GromaFileSystem.open(repositoryRoot).withRead(async () => {
     const records = await loadArchitecture(repositoryRoot)
     const model = annotateArchitecture(records)

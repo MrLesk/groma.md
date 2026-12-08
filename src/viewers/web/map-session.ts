@@ -19,43 +19,15 @@ import { loadThemes } from '../../themes/configured.ts'
 import type { WebMapPayload, WebPayload, WebRevision, WebWorkPayload } from './payload.ts'
 import { bundleRenderer, loadMapRoot } from './runtime.ts'
 import { generateCover } from './sharing/images.ts'
-import { readSource } from '../source/read.ts'
-import { readCodeStructure } from '../source/structure.ts'
-import { readTaskDiff } from '../source/diff.ts'
+import { superprojectTreeIfConfigured } from '../../supergraph.ts'
+import {
+  qualifyWriteResult,
+  readSupergraphTaskDiff,
+  resolveSupergraphWriteTarget,
+  sourceSelectionResponse,
+} from './supergraph-routes.ts'
 import type { StartupProgress } from './startup/progress.ts'
 import { pathInProject, type WorkspaceMount } from './workspace/mount.ts'
-
-async function structureResponse(
-  repositoryRoot: string,
-  selected: Pick<WebPayload, 'world' | 'revision'>,
-  element: string,
-): Promise<Response> {
-  try {
-    const structure = await readCodeStructure(repositoryRoot, selected.world, selected.revision?.id ?? null, element)
-    return structure === undefined
-      ? new Response('Component not found', { status: 404 })
-      : Response.json(structure)
-  } catch (error) {
-    return new Response(error instanceof Error ? error.message : String(error), { status: 500 })
-  }
-}
-
-async function sourceResponse(
-  repositoryRoot: string,
-  selected: Pick<WebPayload, 'world' | 'revision'>,
-  element: string,
-  file: string | null,
-): Promise<Response> {
-  if (file === null) return new Response('Source selection required', { status: 400 })
-  try {
-    const source = await readSource(repositoryRoot, selected.world, selected.revision?.id ?? null, element, file)
-    return source === undefined
-      ? new Response('Source file not found', { status: 404 })
-      : Response.json(source)
-  } catch {
-    return new Response('Source file not found', { status: 404 })
-  }
-}
 
 async function loadMap(
   repositoryRoot: string,
@@ -85,6 +57,7 @@ export async function createWebMapSession(
 ): Promise<{ fetch: (request: Request) => Promise<Response>; close: () => Promise<void> }> {
   options.onProgress?.({ phase: 'preparing-viewer' })
   const renderer = await bundleRenderer()
+  let superTree = await superprojectTreeIfConfigured(repositoryRoot)
   const workSource = await workSourceSession(repositoryRoot, options.workSource)
   let revisions: WebRevision[] = []
   let revisionRead: Promise<WebRevision[]> | undefined
@@ -118,6 +91,7 @@ export async function createWebMapSession(
 
   /** History is read once when requested; opening the current map does not need snapshots. */
   function readRevisions(): Promise<WebRevision[]> {
+    if (superTree !== undefined) return Promise.resolve([])
     revisionRead ??= listGitRevisions(repositoryRoot).then(next => {
       revisions = next
       map = { ...map, revisions }
@@ -210,20 +184,7 @@ export async function createWebMapSession(
   async function sourceSelection(url: URL, reads: 'code' | 'source'): Promise<Response> {
     const selected = await selectionFor(url)
     if (selected instanceof Response) return selected
-    const element = url.searchParams.get('element')
-    if (element === null) return new Response('Component selection required', { status: 400 })
-    const file = url.searchParams.get('file')
-    const change = selected.comparison?.components[element]
-    if (change !== undefined) {
-      const useBefore = reads === 'code' ? change.after === undefined
-        : change.files.find(item => item.file === file)?.status === 'removed'
-      if (useBefore) selected.revision = selected.comparison!.from
-      selected.world = { ...selected.world, elements: selected.world.elements.map(item => item.id !== element ? item
-        : { ...item, code: [...(change.after?.code ?? []), ...(change.before?.code ?? [])] }) }
-    }
-    return reads === 'code'
-      ? structureResponse(repositoryRoot, selected, element)
-      : sourceResponse(repositoryRoot, selected, element, file)
+    return sourceSelectionResponse(repositoryRoot, superTree, selected, url, reads)
   }
 
   function worldEvent(): Uint8Array {
@@ -247,6 +208,7 @@ export async function createWebMapSession(
   let worldChain = Promise.resolve()
   async function reloadWorld(): Promise<void> {
     if (closed) return
+    superTree = await superprojectTreeIfConfigured(repositoryRoot)
     const next = await loadMap(repositoryRoot, revisions, null, options.onProgress)
     if (closed) return
     map = {
@@ -278,7 +240,7 @@ export async function createWebMapSession(
   }
 
   let initialScan = true
-  const scannerSession = options.readOnly ? undefined : await createScannerSession(repositoryRoot, {
+  const scannerSession = (options.readOnly || superTree !== undefined) ? undefined : await createScannerSession(repositoryRoot, {
     onPluginsChanged: () => workSource.reconfigure(),
     scan: options.scan,
     watchesFile: file => sourceFiles.has(file),
@@ -301,9 +263,10 @@ export async function createWebMapSession(
     throw error
   }
   options.onProgress?.({ phase: 'opening-map' })
-  const architectureWatch = await watchArchitecture(repositoryRoot, {
+  const watchedRoots = [repositoryRoot, ...(superTree?.architectureProjects.map(project => project.root) ?? [])]
+  const architectureWatches = await Promise.all(watchedRoots.map(targetRoot => watchArchitecture(targetRoot, {
     onChange: async () => { await workSource.reconfigure(); await scannerSession?.reconfigure(); await publishWorld() },
-  })
+  })))
   const workWatch = workSource.watch(() => {
     void publishWork()
   })
@@ -329,7 +292,7 @@ export async function createWebMapSession(
     const item = workState.work.items.find(candidate => candidate.id === taskId)
     if (item === undefined) return new Response('Task not found', { status: 404 })
     try {
-      return Response.json(await readTaskDiff(repositoryRoot, item, workState.work))
+      return Response.json(await readSupergraphTaskDiff(repositoryRoot, superTree, item, workState.work))
     } catch (error) {
       return new Response(error instanceof Error ? error.message : String(error), { status: 404 })
     }
@@ -354,7 +317,8 @@ export async function createWebMapSession(
     try {
       const input = await request.json() as Input
       const run = worldChain.then(async () => {
-        const result = await write(repositoryRoot, input)
+        const { targetRoot, localInput, sliceKey } = resolveSupergraphWriteTarget(repositoryRoot, superTree, input)
+        const result = qualifyWriteResult(sliceKey, superTree, await write(targetRoot, localInput))
         await reloadWorld()
         return Response.json(typeof result === 'string' ? { id: result } : result)
       })
@@ -374,6 +338,7 @@ export async function createWebMapSession(
         controller = next
         clients.add(next)
         next.enqueue(worldEvent())
+        if (workState.workGeneration > 0) next.enqueue(workEvent())
       },
       cancel() {
         clients.delete(controller)
@@ -393,7 +358,14 @@ export async function createWebMapSession(
     if (selected instanceof Response) return selected
     // Read on every page load, so a change to the themes in config.json shows after a reload.
     const themes = await loadThemes(repositoryRoot)
-    const delivery = { kind: 'live' as const, readOnly: options.readOnly, workspaceUrl: options.mount?.workspaceUrl }
+    const workspaceProjects = await options.mount?.readScopeItems?.()
+    const delivery = {
+      kind: 'live' as const,
+      readOnly: options.readOnly,
+      workspaceUrl: options.mount?.workspaceUrl,
+      workspaceLabel: options.mount?.workspaceLabel,
+      ...(workspaceProjects === undefined || workspaceProjects.length === 0 ? {} : { workspaceProjects }),
+    }
     return new Response(renderPage({ ...selected, delivery, themes }, url), {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
@@ -472,7 +444,7 @@ export async function createWebMapSession(
       await Promise.all([
         workWatch.close(),
         scannerSession?.close(),
-        architectureWatch.close(),
+        ...architectureWatches.map(watch => watch.close()),
         worldChain,
         workChain,
         revisionRead,

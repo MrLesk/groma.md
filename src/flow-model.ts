@@ -2,7 +2,12 @@ import { collectNodes, elementOverview, nodeText, relationshipTargetFilename, ta
 import { ArchitectureModelError, tagsOf } from './architecture-model.ts'
 import { requireGromaMapping } from './okf-profile.ts'
 import { isArchitectureId } from './naming.ts'
-import type { ArchitectureDocument, ArchitectureFlow, ArchitectureModel, FlowStep, MarkdownElement, MarkdownNode } from './types.ts'
+import type { ArchitectureDocument, ArchitectureElement, ArchitectureFlow, FlowStep, MarkdownElement, MarkdownNode } from './types.ts'
+
+export interface FlowResolutionModel {
+  elements: readonly Pick<ArchitectureElement, 'id' | 'sourceFilename'>[]
+  relationships: readonly { sourceId: string; targetId: string }[]
+}
 
 function invalid(document: ArchitectureDocument, message: string): never {
   throw new ArchitectureModelError('INVALID_FLOW', document.sourceFilename, message)
@@ -29,7 +34,7 @@ function stepRows(document: ArchitectureDocument): MarkdownElement[] {
   return rows
 }
 
-function endpoint(document: ArchitectureDocument, cell: MarkdownNode | undefined, model: ArchitectureModel): string {
+function endpoint(document: ArchitectureDocument, cell: MarkdownNode | undefined, model: FlowResolutionModel): string {
   const links = collectNodes(cell, 'a')
   if (links.length !== 1) invalid(document, 'each step endpoint requires exactly one Markdown link')
   const filename = relationshipTargetFilename(document.sourceFilename, links[0]![1].href)
@@ -38,7 +43,7 @@ function endpoint(document: ArchitectureDocument, cell: MarkdownNode | undefined
   return element.id
 }
 
-function resolveStep(document: ArchitectureDocument, row: MarkdownElement, model: ArchitectureModel): FlowStep {
+function resolveStep(document: ArchitectureDocument, row: MarkdownElement, model: FlowResolutionModel): FlowStep {
   const cells = collectNodes(row, 'td')
   if (cells.length !== 3) invalid(document, 'each step requires From, To and Action')
   const source = endpoint(document, cells[0], model)
@@ -58,7 +63,7 @@ function resolveStep(document: ArchitectureDocument, row: MarkdownElement, model
 }
 
 /** Resolves normal Markdown links against this revision, without deriving any connections. */
-export function resolveFlows(documents: readonly ArchitectureDocument[], model: ArchitectureModel): ArchitectureFlow[] {
+export function resolveFlows(documents: readonly ArchitectureDocument[], model: FlowResolutionModel): ArchitectureFlow[] {
   const ids = new Set(model.elements.map(element => element.id))
   return documents.map(document => {
     const groma = requireGromaMapping(document.frontmatter, document.sourceFilename)

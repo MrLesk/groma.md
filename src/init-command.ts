@@ -88,7 +88,18 @@ async function pathExists(filename: string): Promise<boolean> {
 }
 
 async function gitInitialized(repositoryRoot: string): Promise<boolean> {
-  return pathExists(join(repositoryRoot, '.git'))
+  if (await pathExists(join(repositoryRoot, '.git'))) return true
+  try {
+    const child = Bun.spawn(['git', 'rev-parse', '--is-inside-work-tree'], {
+      cwd: repositoryRoot,
+      stdin: 'ignore',
+      stdout: 'ignore',
+      stderr: 'ignore',
+    })
+    return await child.exited === 0
+  } catch {
+    return false
+  }
 }
 
 async function initializeGit(repositoryRoot: string): Promise<boolean> {

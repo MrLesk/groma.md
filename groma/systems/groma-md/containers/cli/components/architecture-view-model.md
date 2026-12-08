@@ -19,6 +19,12 @@ groma:
     - scanner: typescript
       file: src/source-coverage.ts
       symbol: missingOwnerReason
+    - scanner: typescript
+      file: src/supergraph.ts
+    - scanner: typescript
+      file: src/supergraph-id.ts
+    - scanner: typescript
+      file: src/supergraph-links.ts
   color: blue
   icon: eye
 description: Prepares element details and display order for the viewers

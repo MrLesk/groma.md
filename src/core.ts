@@ -8,6 +8,7 @@ import { moveBlocker } from './movable.ts'
 import { resolveFlows } from './flow-model.ts'
 import { resolveGroups } from './group-model.ts'
 import { elementOrigin, relationshipOrigin } from './origin.ts'
+import { attachStandaloneLinkedProjects, loadSupergraphFromTree, superprojectTreeIfConfigured } from './supergraph.ts'
 import type {
   AnnotatedArchitectureModel,
   AnnotatedElement,
@@ -19,7 +20,7 @@ import type {
 export { acceptGhost, type AcceptResult } from './accept.ts'
 export { reconcileScanObservations } from './scan-reconciler.ts'
 
-function withDirectChildren(elements: AnnotatedElement[]): AnnotatedElement[] {
+export function withDirectChildren(elements: AnnotatedElement[]): AnnotatedElement[] {
   const childrenByParent = new Map<string, string[]>()
 
   for (const element of elements) {
@@ -55,6 +56,18 @@ function connectionCounts(relationships: readonly ArchitectureRelationship[]): M
 }
 
 
+function optionalAnnotatedFields(element: ReturnType<typeof buildArchitectureModel>['elements'][number], group?: string) {
+  return {
+    ...(element.project === undefined ? {} : { project: element.project }),
+    ...(group === undefined ? {} : { group }),
+    ...(element.technology === undefined ? {} : { technology: element.technology }),
+    ...(element.tags === undefined ? {} : { tags: element.tags }),
+    ...(element.color === undefined ? {} : { color: element.color }),
+    ...(element.icon === undefined ? {} : { icon: element.icon }),
+    ...(element.draft === undefined ? {} : { draft: element.draft }),
+  }
+}
+
 /** Resolves the stored records into the elements, relationships, groups and flows a viewer reads. */
 export function annotateArchitecture(
   records: ArchitectureRecords,
@@ -76,17 +89,12 @@ export function annotateArchitecture(
     parent: element.parentId,
     children: [],
     external: element.external,
-    ...(groupOfMember.has(element.id) ? { group: groupOfMember.get(element.id) } : {}),
-    ...(element.technology === undefined ? {} : { technology: element.technology }),
-    ...(element.tags === undefined ? {} : { tags: element.tags }),
-    ...(element.color === undefined ? {} : { color: element.color }),
-    ...(element.icon === undefined ? {} : { icon: element.icon }),
+    ...optionalAnnotatedFields(element, groupOfMember.get(element.id)),
     code: element.code.map(reference => ({ ...reference, ...(counts.get(reference.file) ?? { dependencies: 0, dependents: 0 }) })),
     // The web pane offers a new parent only for a component the write would move.
     movable: element.kind === 'component'
       && moveBlocker(element, documents.get(element.sourceFilename)!.body, model.relationships, flows) === undefined,
     origin: elementOrigin(element),
-    ...(element.draft === undefined ? {} : { draft: element.draft }),
   }))
 
   return {
@@ -111,7 +119,7 @@ export function annotateArchitecture(
 }
 
 /** Measures each code file and its element total; an unreadable file counts 0. */
-async function attachCodeLines(
+export async function attachCodeLines(
   repositoryRoot: string,
   elements: AnnotatedElement[],
 ): Promise<void> {
@@ -139,8 +147,15 @@ export async function loadAnnotatedArchitecture(
   repositoryRoot: string,
   options: { onFilesystemAccess?: FilesystemAccessHandler } = {},
 ): Promise<AnnotatedArchitectureModel> {
+  const superTree = await superprojectTreeIfConfigured(repositoryRoot)
+  if (superTree !== undefined) {
+    return loadSupergraphFromTree(superTree, options.onFilesystemAccess)
+  }
   const model = annotateArchitecture(await loadArchitecture(repositoryRoot, options))
-  await attachCodeLines(repositoryRoot, model.elements)
+  await Promise.all([
+    attachCodeLines(repositoryRoot, model.elements),
+    attachStandaloneLinkedProjects(repositoryRoot, model.elements),
+  ])
   const findings = architectureFindingsFor(repositoryRoot)
   return findings.length === 0 ? model : { ...model, findings }
 }

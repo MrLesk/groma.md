@@ -54,64 +54,24 @@ to run `groma web --port 0` for an available port.
 
 The shared viewer rules live in [Viewers](../index.md).
 
-## Several projects
+## Multi-repository superprojects and linked external systems
 
-A workspace is a folder that lists several projects for one `groma web`. The
-folder holds `groma-workspace.json`:
+A superproject lists relative repository paths under `projects` in `<groma-root>/config.json`:
 
 ```json
 {
-  "projects": {
-    "shop": "./shop",
-    "billing": "../billing"
-  }
+  "projects": ["./shop-fe", "./shop-be"]
 }
 ```
 
-Each entry names one project: a lowercase kebab-case key that starts with a letter,
-and the path of the project's folder, relative to the file or absolute. Nothing is discovered: a
-submodule, a separate checkout, and a second checkout of one repository are all
-folders to list, and a folder is listed once. Every project keeps its map, its
-`config.json` and its Git history in its own folder. The workspace stores no
-architecture.
+Superprojects compose recursively across nested levels:
 
-`groma web` reads the workspace file of the folder it starts in:
+- Opening `groma web` in a superproject serves one combined C4 map across all mounted repositories at `/` without starting language compiler sessions on startup.
+- The header project switcher navigates between `All projects` (`/`) and any mounted subproject or leaf repository (`/projects/<key>/`), where single-repository scanning and Git history live.
+- An external system (`externals/<id>.md`) can declare `groma.project: "../shop-be"` (or `../shop-be#orders`). When opened standalone, its details pane offers switching into that project at `/linked/<id>/`. When both repositories are mounted in the same superproject, Groma hides that external placeholder and its coarse external-system edges so internal `C4 System` and `C4 Container` elements never become route endpoints.
+- Cross-repository relationships and multi-repository flows live in the superproject's own `<groma-root>/relationships.md` (linking exact source files, virtual components, actors, or unmounted external systems) and `<groma-root>/flows/<id>.md` (linking component documents across mounted repositories).
 
-- In a folder with the file, it serves every listed project. A folder that holds
-  both the file and a map of its own is served as the workspace.
-- In any other folder, it serves that one project as described above. It never
-  reads a workspace file from a parent folder, so a project opens the same way
-  wherever its folder stands.
-
-Only `groma web` reads the file. Every other command works on the project of the
-folder it runs in.
-
-The workspace server shows the multi-project view at its root address: one row per
-project in the file's order, with the project's title, description and path. A row
-opens the project's own page under `/projects/<key>/`. Everything else in this
-document then applies to that project alone: setup, plugin restore, its map, live
-updates, reads and writes. Every page of such a project starts with the link back to the
-multi-project view: the lockup and the word **Projects**. A narrow header shows the
-lockup alone. A project runs its scan, its watches and its
-work source from the first time its address is opened; before that the workspace
-reads only its `project.md`. A listed folder that does not exist is shown as
-missing and opens nothing. A listed folder that cannot be opened as a project,
-such as one that holds both `groma/` and `.groma/`, opens a page with the reason
-and the same link back.
-
-The multi-project view always shows the present. History belongs to one project,
-because a commit belongs to one repository: the view's revision field lists the
-projects, and choosing one opens that project with its commit list open (see
-[Time machine and revision comparison](#time-machine-and-revision-comparison)).
-
-The workspace server listens on this computer only. A project's `webHost` applies
-to that project's own server.
-
-[`workspace/file.ts`](../../../src/viewers/web/workspace/file.ts) reads the file.
-[`workspace/server.ts`](../../../src/viewers/web/workspace/server.ts) owns the
-addresses and creates one [`project-site.ts`](../../../src/viewers/web/project-site.ts)
-per opened project, the same site a single project's server uses.
-[`workspace/page.ts`](../../../src/viewers/web/workspace/page.ts) renders the view.
+[`project-discovery.ts`](../../../src/project-discovery.ts) resolves recursive project trees and stops upward directory discovery at uninitialized `.git` boundaries. [`supergraph.ts`](../../../src/supergraph.ts) and [`supergraph-links.ts`](../../../src/supergraph-links.ts) compose the supergraph and its root relationships and flows, and [`workspace/server.ts`](../../../src/viewers/web/workspace/server.ts) routes `/`, `/projects/<key>/`, and `/linked/<id>/`.
 
 ## Static publication
 

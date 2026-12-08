@@ -111,6 +111,20 @@ const style = `
     line-height: 1.5;
     color: var(--ink);
   }
+  body[data-embed="backlog"] { min-width: 0; }
+  body[data-embed="backlog"] .header-context > svg,
+  body[data-embed="backlog"] .header-home > svg,
+  body[data-embed="backlog"] #credits { display: none; }
+  #project-switcher { position: relative; flex: none; --popover-width: 260px; }
+  #project-switcher summary { list-style: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border: 1px solid var(--hairline); border-radius: var(--control-radius); background: color-mix(in srgb, var(--paper) 60%, transparent); cursor: pointer; font-weight: 500; color: var(--ink); }
+  #project-switcher summary::-webkit-details-marker { display: none; }
+  #project-switcher .switcher-chevron { width: 6px; height: 6px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(45deg) translateY(-1px); color: var(--muted); }
+  #project-switcher .anchored-popover { left: 0; right: auto; padding: 4px; max-height: 360px; overflow-y: auto; }
+  #project-switcher a.anchored-option, #project-switcher span.anchored-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-decoration: none; color: var(--ink); border-radius: 5px; padding: 6px 10px; }
+  #project-switcher a.anchored-option[aria-current="page"] { background: var(--hover); font-weight: 600; }
+  #project-switcher span.anchored-option { color: var(--muted); cursor: default; }
+  #project-switcher .domain-tag { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .repository-link { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
   body.hierarchy-collapsed { --hierarchy-inset: 44px; }
   body.details-hidden { --details-inset: 0px; }
   body[data-delivery="published"] .project-edit { display: none; }
@@ -185,9 +199,7 @@ const style = `
   #help dt { color: var(--ink); }
   #help dd { margin: 0; display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
   #help kbd { display: inline-grid; place-items: center; min-width: 22px; height: 21px; padding: 0 5px; border: 1px solid var(--hairline); border-radius: var(--control-radius); background: var(--hover); color: var(--ink); font: inherit; font-size: 10px; }
-  #header .anchored-popover {
-    top: calc(100% + 22px);
-  }
+  #header .anchored-popover { top: calc(100% + 22px); }
   @media (max-width: 1400px) {
     #stats .world-counts { display: none; }
   }
@@ -428,18 +440,46 @@ function chromeInset(url: URL | undefined): string {
   return Number.isInteger(inset) && inset > 0 ? ` style="--chrome-inset:${inset}px"` : ''
 }
 
+function embedQuerySuffix(url: URL | undefined): string {
+  const embed = url?.searchParams.get('embed')
+  const theme = url?.searchParams.get('theme')
+  const parts = [
+    ...(embed ? [`embed=${encodeURIComponent(embed)}`] : []),
+    ...(theme ? [`theme=${encodeURIComponent(theme)}`] : []),
+  ]
+  return parts.length === 0 ? '' : `?${parts.join('&')}`
+}
+
+function projectSwitcher(payload: WebBootPayload, url: URL | undefined): string {
+  if (payload.delivery.kind !== 'live' || !payload.delivery.workspaceProjects?.length) return ''
+  const suffix = embedQuerySuffix(url)
+  const items = payload.delivery.workspaceProjects
+  const active = items.find(item => item.active)
+  const currentLabel = active?.title ?? 'All projects'
+  const rows = items.map(item => {
+    const domain = item.domainTitle ? `<span class="domain-tag">${escaped(item.domainTitle)}</span>` : ''
+    if (!item.found) return `<span class="anchored-option"><span>${escaped(item.title)}</span>${domain}</span>`
+    const current = item.active ? ' aria-current="page"' : ''
+    return `<a class="anchored-option" href="${escaped(item.href)}${suffix}"${current}><span>${escaped(item.title)}</span>${domain}</a>`
+  }).join('')
+  return `<details id="project-switcher"><summary aria-label="Switch project"><span>${escaped(currentLabel)}</span><span class="switcher-chevron"></span></summary><div class="anchored-popover">${rows}</div></details>`
+}
+
 export function renderPage(payload: WebBootPayload, url?: URL): string {
   const json = JSON.stringify(payload).replace(/</g, '\\u003c')
   const writable = payload.delivery.kind === 'live' && !payload.delivery.readOnly
   const readOnly = payload.delivery.kind === 'live' && payload.delivery.readOnly
     ? '<span id="read-only" title="Run groma web again to restore the missing plugins.">Read-only: plugins missing</span>' : ''
-  // A project served from a workspace starts its header with the link back to the multi-project view.
-  const brand = payload.delivery.kind === 'live' && payload.delivery.workspaceUrl !== undefined
-    ? `<a class="header-home" href="${escaped(payload.delivery.workspaceUrl)}" title="Projects">${lockup}<span class="header-label">Projects</span></a>` : lockup
+  const suffix = embedQuerySuffix(url)
+  const embedAttr = url?.searchParams.get('embed') === 'backlog' ? ' data-embed="backlog"' : ''
+  const switcher = projectSwitcher(payload, url)
+  const homeLabel = payload.delivery.kind === 'live' ? (payload.delivery.workspaceLabel ?? 'Projects') : 'Projects'
+  const brand = payload.delivery.kind === 'live' && payload.delivery.workspaceUrl !== undefined && switcher === ''
+    ? `<a class="header-home" href="${escaped(payload.delivery.workspaceUrl)}${suffix}" title="${escaped(homeLabel)}">${lockup}<span class="header-label">${escaped(homeLabel)}</span></a>` : lockup
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escaped(payload.project?.title ?? 'Groma')}</title>`
     + sharingMetadata(payload.project, payload.themes, url)
-    + `<style>${style}${themeCss(payload.themes)}</style></head><body data-delivery="${payload.delivery.kind}"${chromeInset(url)}>`
-    + `<header id="header"><div class="header-context">${brand}<span id="stats"></span>${readOnly}${revisionControl(payload, { history: historyIcon, loader: revisionLoader })}</div>`
+    + `<style>${style}${themeCss(payload.themes)}</style></head><body data-delivery="${payload.delivery.kind}"${embedAttr}${chromeInset(url)}>`
+    + `<header id="header"><div class="header-context">${brand}${switcher}<span id="stats"></span>${readOnly}${revisionControl(payload, { history: historyIcon, loader: revisionLoader })}</div>`
     + searchControl({ search: searchIcon, close: closeIcon })
     + `<div class="header-actions">${projectReviewControl}<div id="map-controls" class="controls" aria-label="Map controls"><button id="fit" aria-label="Fit map">${fitIcon}<span>Fit</span></button><button id="zoom-out" aria-label="Zoom out"><span class="control-glyph">−</span></button><span id="zoom" aria-live="polite"></span><button id="zoom-in" aria-label="Zoom in"><span class="control-glyph">+</span></button></div><div class="header-utilities">${settingsControl(themeControl(payload.themes))}${helpControl()}${creditsControl(infoIcon, lockup)}</div></div>`
     + '</header>'

@@ -95,8 +95,8 @@ async function listMarkdownFiles(
   return files.sort()
 }
 
-/** The two root documents describe the bundle and the project, never an element. */
-const rootDocuments = new Set(['index.md', 'project.md'])
+/** The root documents describe the bundle, project, and superproject relationships, never an element. */
+const rootDocuments = new Set(['index.md', 'project.md', 'relationships.md'])
 
 async function parseDocument(
   filesystem: GromaFileSystem,

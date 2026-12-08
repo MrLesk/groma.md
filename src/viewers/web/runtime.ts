@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { compiledAsset } from '../../compiled-asset.ts'
 import { loadAnnotatedArchitecture } from '../../core.ts'
-import { loadProjectProfile } from '../../project-profile.ts'
+import { loadEffectiveProjectProfile } from '../../project-profile.ts'
 import { measuredSheetScene } from '../../sheet/scene.ts'
 import { subsetByTags, type TagFocus } from '../../tag-selection.ts'
 import type { WebMapPayload } from './payload.ts'
@@ -39,7 +39,7 @@ export async function loadMapRoot(
       const world = await loadAnnotatedArchitecture(repositoryRoot)
       return { world, milliseconds: performance.now() - loadStarted }
     })(),
-    loadProjectProfile(repositoryRoot),
+    loadEffectiveProjectProfile(repositoryRoot),
   ])
   const world = filter === undefined ? architecture.world : subsetByTags(architecture.world, filter)
   // The live host can deliver its status before layout occupies the event loop.
