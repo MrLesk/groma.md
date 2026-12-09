@@ -39,9 +39,21 @@ groma:
     - scanner: typescript
       file: src/viewers/web/organisms/group-details.ts
       symbol: paintGroup
+    - scanner: typescript
+      file: src/viewers/web/markdown/render-markdown.ts
+    - scanner: typescript
+      file: src/viewers/web/markdown/context.ts
+    - scanner: typescript
+      file: src/viewers/web/markdown/details-history.ts
   color: orange
   icon: document
 description: Reads and edits selected elements, groups, and relationships
 ---
 
 Renders the right-hand details pane for a single element, a multi-element selection, a group, or a relationship. Separates read views from explicit Edit write views, previews color and icon choices live on the map, and opens owned source files at exact lines.
+
+## Derived relationships
+
+| Source | Target | Description | Technology |
+| --- | --- | --- | --- |
+| [src/viewers/web/markdown/details-history.ts](../../../../../../src/viewers/web/markdown/details-history.ts) | [src/viewers/web/render.ts](../../../../../../src/viewers/web/render.ts) | Invokes supplied callbacks: captureState, getTasks, getWorld, hasUnsavedWrite, isFileReaderOpen, mayLeaveWrite, navigateTarget, restoreState | typescript |

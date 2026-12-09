@@ -2,6 +2,7 @@ import { mkdir, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { EMPTY_WORK_SNAPSHOT } from '@groma/work-source'
 import { watchArchitecture } from '../../architecture-watch.ts'
+import { collectReferencedAssets, type ExportedAssetFile } from '../../assets.ts'
 import { loadAnnotatedArchitecture } from '../../core.ts'
 import { GromaFileSystem } from '../../groma-filesystem.ts'
 import { compareArchitecture, ownedFiles, type SourceTexts } from '../../history/comparison.ts'
@@ -87,8 +88,23 @@ async function refuseTagsNothingCarries(roots: readonly string[], filter: TagFoc
   if (unused.length > 0) throw new Error(`The export filter names ${unused.length === 1 ? 'a tag' : 'tags'} that nothing carries: ${unused.join(', ')}`)
 }
 
+function overviewTexts(payload: Pick<WebBootPayload, 'project' | 'world'>): (string | undefined)[] {
+  return [
+    payload.project?.overview,
+    ...payload.world.elements.map(item => item.overview),
+    ...payload.world.groups.map(item => item.overview),
+    ...payload.world.flows.map(item => item.overview),
+  ]
+}
+
 /** Materialize existing viewer reads while the requested roots are available; no Git reaches the browser. */
-async function publishedSnapshot(root: string, revisions: GitRevision[], generation: number, filter: TagFocus | undefined, themes: ThemeDefinition[]): Promise<WebBootPayload> {
+async function publishedSnapshot(
+  root: string,
+  revisions: GitRevision[],
+  generation: number,
+  filter: TagFocus | undefined,
+  themes: ThemeDefinition[],
+): Promise<{ boot: WebBootPayload; assets: ExportedAssetFile[] }> {
   const to = revisions.at(-1) ?? null
   const from = revisions.length === 2 ? revisions[0]! : undefined
   return atRevision(root, to, async afterRoot => {
@@ -98,7 +114,8 @@ async function publishedSnapshot(root: string, revisions: GitRevision[], generat
     if (filter !== undefined && afterMap.world.elements.length === 0) throw new Error('The export filter leaves no element to export')
     if (from === undefined) {
       const view = await snapshotView(root, afterRoot, to, revisions, generation, afterMap, ownedFiles(afterMap.world))
-      return { ...view.payload, delivery: { kind: 'published', views: [view] }, themes }
+      const assets = await collectReferencedAssets(afterRoot, overviewTexts(view.payload))
+      return { boot: { ...view.payload, delivery: { kind: 'published', views: [view] }, themes }, assets }
     }
     return atRevision(root, from, async beforeRoot => {
       // In a comparison a tag is carried when either commit carries it.
@@ -113,9 +130,18 @@ async function publishedSnapshot(root: string, revisions: GitRevision[], generat
         snapshotView(root, beforeRoot, from, history, generation, beforeMap, filesOf(beforeMap)),
         snapshotView(root, afterRoot, to, history, generation, afterMap, filesOf(afterMap)),
       ])
+      const [afterAssets, beforeAssets] = await Promise.all([
+        collectReferencedAssets(afterRoot, overviewTexts(after.payload)),
+        collectReferencedAssets(beforeRoot, overviewTexts(before.payload)),
+      ])
+      const assetMap = new Map(beforeAssets.map(item => [item.filename, item]))
+      for (const item of afterAssets) assetMap.set(item.filename, item)
       // One comparison, from the older commit to the newer; closing it opens either commit on its own.
       const comparison = comparisonView(before, after)
-      return { ...comparison.payload, delivery: { kind: 'published', views: [before, after, comparison] }, themes }
+      return {
+        boot: { ...comparison.payload, delivery: { kind: 'published', views: [before, after, comparison] }, themes },
+        assets: [...assetMap.values()],
+      }
     })
   })
 }
@@ -165,7 +191,7 @@ export async function exportWebViewer(
 
   async function publish(): Promise<void> {
     generation += 1
-    const snapshot = await GromaFileSystem.open(repositoryRoot).withRead(async () => {
+    const { boot: snapshot, assets } = await GromaFileSystem.open(repositoryRoot).withRead(async () => {
       // The working tree's config.json chooses the themes, also when the map comes from another commit.
       const themes = await loadThemes(repositoryRoot)
       return publishedSnapshot(repositoryRoot, revisions, generation, filter, themes)
@@ -173,6 +199,12 @@ export async function exportWebViewer(
     if (closed) return
     // Nothing is written before the snapshot exists, so an export that fails leaves no directory and no half-written site.
     await mkdir(output, { recursive: true })
+    if (assets.length > 0) {
+      await mkdir(path.join(output, 'assets'), { recursive: true })
+      for (const asset of assets) {
+        await replaceFile(path.join(output, 'assets', asset.filename), asset.bytes)
+      }
+    }
     await replaceFile(path.join(output, 'render.js'), renderer)
     for (const theme of snapshot.themes) {
       const cover = await generateCover(snapshot, theme)

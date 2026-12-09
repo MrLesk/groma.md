@@ -1,5 +1,6 @@
 import { approvalBar } from '../atoms/write-form.ts'
 import { animateContent } from '../chrome/motion.ts'
+import { createMarkdownEditorField } from '../markdown/editor.ts'
 import { choiceField, type Choice } from './choice-field.ts'
 import { tagsField, type TagsField } from '../tags/tags-field.ts'
 
@@ -153,6 +154,15 @@ export function mayLeaveWriteView(host: HTMLElement): boolean {
   return view === null || view.dispatchEvent(new CustomEvent(LEAVING, { cancelable: true }))
 }
 
+/** True while an open write view in `host` holds edits that differ from its opening values, without showing a refusal message. */
+export function hasUnsavedWriteChanges(host: HTMLElement): boolean {
+  if (host.inert) return false
+  const view = host.querySelector<HTMLElement>('.write-view')
+  const form = view?.querySelector<HTMLFormElement>('.write-form') ?? null
+  return view !== null && form !== null && view.dataset.opened !== undefined
+    && JSON.stringify(formValues(form)) !== view.dataset.opened
+}
+
 /** The values of the open write form, or undefined while the pane is reading. */
 export function pendingValues(host: HTMLElement): Record<string, string> | undefined {
   const form = host.querySelector<HTMLFormElement>('.write-view .write-form')
@@ -229,6 +239,7 @@ function openWriteView(host: HTMLElement, key: string, { approveLabel, fields, q
    * selection would drop what the person typed. Only Cancel, Escape and the view's own stored write leave it then.
    */
   const opened = JSON.stringify(formValues(form))
+  view.dataset.opened = opened
   const refusal = errorLine()
   /**
    * Answers whether the view may be left now. A no says why on the line above the fields, again each time
@@ -279,11 +290,14 @@ function openWriteView(host: HTMLElement, key: string, { approveLabel, fields, q
   host.querySelector('.tabs')!.replaceChildren()
   host.querySelector('.body')!.replaceChildren(view)
   // The first field takes the focus. A write without fields puts it on the approving button, so Enter approves.
-  ;(view.querySelector<HTMLElement>('.write-form :is(input:not([type="hidden"]), textarea, select)') ?? approval.approveButton).focus()
+  const firstInput = view.querySelector<HTMLElement>(
+    '.write-form :is(input:not([type="hidden"]):not([type="file"]):not(.md-popover-input), textarea, select)',
+  )
+  ;(firstInput ?? approval.approveButton).focus()
 }
 
-function textControl(field: ValueField): HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
-  if (field.options === undefined) return document.createElement(field.multiline ? 'textarea' : 'input')
+function textControl(field: ValueField): HTMLInputElement | HTMLSelectElement {
+  if (field.options === undefined) return document.createElement('input')
   const select = document.createElement('select')
   for (const option of field.options) select.add(new Option(option.title, option.id))
   return select
@@ -292,6 +306,14 @@ function textControl(field: ValueField): HTMLInputElement | HTMLTextAreaElement 
 function fieldControl(field: WriteField): HTMLElement {
   if (isTagsField(field)) return tagsField(field)
   if (field.choices !== undefined) return choiceField(field.name, field.label, field.value, field.choices)
+  if (field.options === undefined && field.multiline) {
+    return createMarkdownEditorField({
+      name: field.name,
+      label: field.label,
+      value: field.value ?? '',
+      required: field.required === true,
+    }).element
+  }
   const label = document.createElement('label')
   label.textContent = field.label
   const input = textControl(field)

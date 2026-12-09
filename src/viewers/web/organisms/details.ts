@@ -30,10 +30,8 @@ import { isWriteViewOpen, paintWriteEntries, type WriteEntry } from './write-vie
 import { tagRow } from '../tags/tag-row.ts'
 import type { PaneWrites, ParentOption } from './writes.ts'
 import { relationshipCard, relationshipPairCard, type RelationshipPairData } from './relationship-card.ts'
-import {
-  parentOfElements,
-  relationshipPairs,
-} from '../../relationship-text.ts'
+import { parentOfElements, relationshipPairs } from '../../relationship-text.ts'
+import { markdownBlock } from '../markdown/render-markdown.ts'
 
 export interface InspectedChild {
   id: string
@@ -363,7 +361,7 @@ export function paintDetails(host: HTMLElement, inspected: Inspected, options: D
         body.append(repositoryRow(inspected.projectKey, inspected.projectTitle, inspected.domainTitle))
       }
       if (inspected.description !== '') body.append(paragraph('description', inspected.description))
-      if (inspected.overview !== '') body.append(paragraph('overview', inspected.overview))
+      if (inspected.overview !== '') body.append(markdownBlock(inspected.overview))
       if (inspected.group !== undefined) body.append(groupRow(inspected.group, onSelect))
       if (inspected.tags.length > 0) body.append(tagRow(inspected.tags, options.focusTags, options.onToggleTag))
     },

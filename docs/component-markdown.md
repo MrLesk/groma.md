@@ -450,9 +450,13 @@ from distinct stored file interactions and are not written into Code references.
 
 ## Markdown body
 
-Consecutive prose paragraphs at the start of a C4 concept body form its long
-groma.md `overview`. The overview may be empty, which is useful for a concept
-created from scan evidence. A named section ends the leading overview.
+Markdown before the first level-two section (`## ...`) of a C4 concept body
+forms its long groma.md `overview`, including prose, inline formatting, links,
+images from `assets/`, lists, blockquotes, tables, `###` through `######`
+subheadings, and fenced code blocks. The overview may be empty, which is useful
+for a concept created from scan evidence. A level-two section ends the leading
+overview. Uploaded images and PDFs live in `<groma-root>/assets/`, which C4
+concept loading ignores.
 
 These level-two sections are supported:
 

@@ -3,6 +3,7 @@ import { sourceIndex } from '../../../source-index.ts'
 import { updateTaskSummary, updateTaskText } from './updates.ts'
 import { kindGlyph } from '../../atoms/kind.ts'
 import { showIdOnHover } from '../atoms/text.ts'
+import { markdownBlock } from '../markdown/render-markdown.ts'
 import { fileDiffRow, leaveFileDiff, paintFileDiff } from '../source/diff-view.ts'
 import type { TaskFileDiff } from '../../source/diff.ts'
 import type { TaskDiffPayload } from '../../source/diff.ts'
@@ -92,9 +93,7 @@ function checklistRows(items: readonly { text: string; checked: boolean }[]): HT
 
 function textSection(body: Element, label: string, text: string): void {
   if (text === '') return
-  const content = document.createElement('p')
-  content.className = 'task-text'
-  content.textContent = text
+  const content = markdownBlock(text, 'task-text')
   const title = heading(label)
   title.dataset.taskKey = `${label}-heading`
   content.dataset.taskKey = label
@@ -130,11 +129,9 @@ export function paintTaskSummary(
     body.append(status)
   }
   if (details !== undefined && details.description !== '') {
-    const paragraph = document.createElement('p')
-    paragraph.className = 'description'
-    paragraph.dataset.taskKey = 'description'
-    paragraph.textContent = details.description
-    body.append(paragraph)
+    const description = markdownBlock(details.description, 'description')
+    description.dataset.taskKey = 'description'
+    body.append(description)
   }
   if (details !== undefined) {
     section(
@@ -189,8 +186,7 @@ export function paintTaskSummary(
     const meta = document.createElement('div')
     meta.className = 'ghost'
     meta.textContent = `${comment.author} · ${comment.createdAt}`
-    const text = document.createElement('div')
-    text.textContent = comment.body
+    const text = markdownBlock(comment.body, 'task-comment-body')
     row.append(meta, text)
     return row
   }))
@@ -206,7 +202,7 @@ export const taskDiffCss = `
   #details .criterion-mark { display: inline-block; }
   #details .task-diff-source { color: var(--muted); display: grid; font-size: 9px; gap: 4px; margin: 12px 0; }
   #details .task-diff-source code { color: inherit; font-family: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #details .task-text { line-height: 1.65; margin: 0; white-space: pre-wrap; }
-  #details .task-comment { line-height: 1.65; margin-bottom: 12px; white-space: pre-wrap; }
+  #details .task-text { line-height: 1.65; margin: 0; }
+  #details .task-comment { line-height: 1.65; margin-bottom: 12px; }
   #details.diff-open .task-diff-source { border-bottom: 1px solid var(--hairline); margin: 0; padding: 12px 22px; }
 `

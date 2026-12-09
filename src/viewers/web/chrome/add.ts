@@ -1,5 +1,7 @@
 import type { AddInput } from '../../../authoring.ts'
 import { approvalBar } from '../atoms/write-form.ts'
+import { readSavedEditorMode } from '../markdown/context.ts'
+import { createMarkdownEditorField } from '../markdown/editor.ts'
 
 export const addDialogCss = `
   /* Hidden while creation controls are unfinished. */
@@ -11,7 +13,7 @@ export const addDialogCss = `
   #add:hover { color: var(--ink); background: var(--hover); }
   body.hierarchy-collapsed #add, body[data-revision] #add { display: none; }
   .verb-dialog {
-    width: min(420px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
     margin: auto;
     padding: 0;
     color: var(--ink);
@@ -22,7 +24,7 @@ export const addDialogCss = `
     backdrop-filter: blur(18px);
   }
   .verb-dialog::backdrop { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-  .verb-dialog form { display: grid; gap: 12px; padding: 20px; }
+  .verb-dialog form { display: grid; gap: 12px; max-height: calc(100dvh - 32px); overflow-y: auto; padding: 20px; }
   .verb-dialog h1 { margin: 0; font-size: 18px; line-height: 1.3; }
 `
 
@@ -34,8 +36,7 @@ export function createAddControl(button: HTMLElement, add: (input: AddInput) => 
   dialog.innerHTML = '<form class="write-form"><h1>Add</h1>'
     + '<label>What<select name="thing"><option value="actor">Person</option><option value="external">External system</option><option value="draft">Draft</option></select></label>'
     + '<label>Name<input name="name" required></label>'
-    + '<label class="technology" hidden>Technology<input name="technology"></label>'
-    + '<label>Overview<textarea name="overview" required></textarea></label></form>'
+    + '<label class="technology" hidden>Technology<input name="technology"></label></form>'
   document.body.append(dialog)
 
   const form = dialog.querySelector('form')!
@@ -43,7 +44,8 @@ export function createAddControl(button: HTMLElement, add: (input: AddInput) => 
   const name = form.elements.namedItem('name') as HTMLInputElement
   const technology = form.elements.namedItem('technology') as HTMLInputElement
   const technologyField = form.querySelector<HTMLElement>('.technology')!
-  const overview = form.elements.namedItem('overview') as HTMLTextAreaElement
+  const overviewEditor = createMarkdownEditorField({ name: 'overview', label: 'Overview', required: true })
+  form.append(overviewEditor.element)
   const approval = approvalBar('Add')
   form.append(approval.bar)
 
@@ -57,13 +59,15 @@ export function createAddControl(button: HTMLElement, add: (input: AddInput) => 
     const outcome = await approval.approve(() => add({
       thing: thing.value,
       name: name.value,
-      overview: overview.value,
+      overview: overviewEditor.getValue(),
       ...(thing.value === 'external' && technology.value !== '' ? { technology: technology.value } : {}),
     }))
     if (outcome === 'stored') dialog.close()
   })
   button.addEventListener('click', () => {
     form.reset()
+    overviewEditor.setValue('')
+    overviewEditor.setMode(readSavedEditorMode())
     approval.clear()
     showFields()
     dialog.showModal()

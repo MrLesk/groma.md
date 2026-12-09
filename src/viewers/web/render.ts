@@ -32,7 +32,8 @@ import { paintRelationship } from './organisms/relationship-details.ts'
 import { paintSelection } from './organisms/selection-details.ts'
 import { detailsTabAfterSelection, detailsTabAfterWork, type DetailsTab, inspectSelection, paintDetails } from './organisms/details.ts'
 import { createHierarchy } from './organisms/hierarchy.ts'
-import { mayLeaveWriteView } from './organisms/write-view.ts'
+import { hasUnsavedWriteChanges, mayLeaveWriteView } from './organisms/write-view.ts'
+import { bindMarkdownDetailsSession } from './markdown/details-history.ts'
 import { createPins } from './work/pins.ts'
 import { createTip } from './organisms/tip.ts'
 import { createProjectEditor } from './project/editor.ts'
@@ -57,17 +58,11 @@ let currentPins = boot.pins
 let mapMeta = { generation: boot.generation, timings: boot.timings }
 const opened = readView(location, world, work.items, boot.revisions, readSavedTheme(localStorage, boot.themes), boot.comparison, readSavedMapControls(localStorage), boot.themes)
 saveMapControls(opened, localStorage)
-const changes = createComparisonControl(document.body, select, () => {
-  repaintScene(false)
-  paintViewState()
-})
+const changes = createComparisonControl(document.body, select, () => { repaintScene(false); paintViewState() })
 changes.update(world, boot.comparison, boot.revision?.id, undefined)
 const mapMotion = createMapMotion(sheet)
 mapMotion.choose(opened.mapView, 0, false)
-const filterC4 = bindC4Filter(document.getElementById('c4-filter')!, opened.hiddenFilters, () => {
-  repaintScene(false)
-  rememberMapControls()
-})
+const filterC4 = bindC4Filter(document.getElementById('c4-filter')!, opened.hiddenFilters, () => { repaintScene(false); rememberMapControls() })
 const debug = createMapDebugPanel(document.body, () => ({ ...mapMeta, world, sheet }))
 /** A person's gesture changes it only after mayLeaveWriteView(detailsHost) agrees. */
 let selection = opened.selection
@@ -90,10 +85,7 @@ const tip = createTip(host)
 const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, false), tip)
 const island = createWorkIsland(host, { toggleTask: id => toggleTask(id), showStatuses: pins.show, paintTaskHighlights: paintMapState }, tip)
 const hierarchy = createHierarchy(treeHost, select)
-const tagFocus = bindTagFocus(world, opened.tagFocus, { map, pins, hierarchy, flowList }, () => {
-  paintViewState()
-  focusOpened(selection.kind)
-})
+const tagFocus = bindTagFocus(world, opened.tagFocus, { map, pins, hierarchy, flowList }, () => { paintViewState(); focusOpened(selection.kind) })
 const themeControl = bindThemeControl(document.getElementById('theme') as HTMLDetailsElement, opened.theme, boot.themes, syncUrl)
 let hudVisible = opened.hudVisible
 shell.setHud(hudVisible)
@@ -110,12 +102,8 @@ const revisionControl = createRevisionControl({
   applyRevision: payload => applyWorld(payload, true), applyWorld, applyWork,
 })
 const authoring = createAuthoring(host, map, data, {
-  live: () => revisionControl.live,
-  world: () => world,
-  repaint: () => paintViewState(),
-  deselect,
-  select: id => select(id, false, 'map'),
-  showStoredWorld: () => revisionControl.showStoredWorld(),
+  live: () => revisionControl.live, world: () => world, repaint: () => paintViewState(),
+  deselect, select: id => select(id, false, 'map'), showStoredWorld: () => revisionControl.showStoredWorld(),
 })
 const source = createSourceControl({
   host: detailsHost, initialFile: opened.file, initialLine: opened.line,
@@ -129,6 +117,23 @@ const review = createProjectReview({ world: () => world, revision: () => revisio
 const taskDiff = createTaskDiffControl({
   host: detailsHost, world: () => world, readDetails: data.readTask, readDiff: data.readTaskDiff,
   repaint: paintViewState, select,
+})
+const markdownSession = bindMarkdownDetailsSession({
+  detailsHost, getWorld: () => world, getTasks: () => work.items, uploadAsset: data.uploadAsset,
+  hasUnsavedWrite: () => hasUnsavedWriteChanges(detailsHost), mayLeaveWrite: () => mayLeaveWriteView(detailsHost),
+  isFileReaderOpen: () => source.file !== undefined,
+  captureState: () => ({ selection, detailsTab, activeFlows: [...activeFlows], activeTaskIds: [...activeTaskIds] }),
+  restoreState(state) {
+    source.clear()
+    ;({ selection, detailsTab, activeFlows, activeTaskIds } = state)
+    paintViewState()
+    focusOpened(selection.kind)
+  },
+  navigateTarget(target) {
+    if (target.kind === 'task') applyTaskSelection(openWorkSelection(activeTaskIds, target.id))
+    else if (target.kind === 'flow') { activeFlows = [{ id: target.id }]; activeTaskIds = []; showFlows() }
+    else select(target.representationId, false, 'panel')
+  },
 })
 const viewport = (): MapFrame => measureFrame(hosts, hudVisible)
 emptyState.paint(world, project, !revisionControl.live) // Before the first fit; a published view hides the page's notice.
@@ -149,14 +154,12 @@ function workItem(id: string | undefined): WorkItem | undefined { return id === 
 
 function syncUrl(): void {
   const query = writeView({
-    ...currentMapControls(),
+    ...currentMapControls(), selection, flows: activeFlows, tab: detailsTab, tagFocus: tagFocus.focus,
+    theme: themeControl.mode, hudVisible,
     ...(revisionControl.selected === undefined ? {} : { revision: revisionControl.selected }),
     ...(revisionControl.from === undefined ? {} : { from: revisionControl.from }),
     ...(source.file === undefined ? {} : { file: source.file }),
     ...(source.line === undefined ? {} : { line: source.line }),
-    selection, flows: activeFlows, tab: detailsTab, tagFocus: tagFocus.focus,
-    theme: themeControl.mode,
-    hudVisible,
     ...(opened.inset === undefined ? {} : { inset: opened.inset }),
     ...(opened.embed === undefined ? {} : { embed: opened.embed }),
   }, world, work.items, location.pathname, revisionControl.comparison, boot.themes)
@@ -164,10 +167,7 @@ function syncUrl(): void {
 }
 
 function currentMapControls() { return { mapView: mapMotion.view, hiddenFilters: filterC4.hidden } }
-function rememberMapControls(): void {
-  saveMapControls(currentMapControls(), localStorage)
-  syncUrl()
-}
+function rememberMapControls(): void { saveMapControls(currentMapControls(), localStorage); syncUrl() }
 /** Applies comparison marks, highlights and task activation from the current selection, flows and active tasks. */
 function paintMapState(): void {
   const task = selection.kind === 'task' ? workItem(selection.id) : undefined
@@ -201,6 +201,7 @@ function paintDetailsState(task: WorkItem | undefined): void {
   const selected = worldElement(selectedId)
   const paintedReader = source.paint(selected) || taskDiff.paint(task)
   paintFlowReturn(detailsHost, activeFlow, selection.kind === 'flow', world, select, showFlows, source.file !== undefined)
+  markdownSession.paintReturnButton()
   if (paintedReader) return
   const flow = world.flows.find(item => item.id === selectedId)
   if (selection.kind === 'flow' && flow !== undefined && activeFlow !== undefined) {
@@ -235,8 +236,8 @@ function paintDetailsState(task: WorkItem | undefined): void {
 }
 
 function select(id: string, additive = false, origin: 'panel' | 'map' = 'panel'): void {
-  if (!isKnownArchitecture(id, world, sheet.zones)) return
-  if (!mayLeaveWriteView(detailsHost)) return
+  if (!isKnownArchitecture(id, world, sheet.zones) || !mayLeaveWriteView(detailsHost)) return
+  markdownSession.clearHistory()
   source.clear()
   const next = origin === 'map' ? selectMapArchitecture(selection, id, additive, world)
     : selectArchitecture(selection, id, additive, world.groups)
@@ -260,6 +261,7 @@ function focusArchitecture(ids: readonly string[]): void {
 
 function applyTaskSelection(next: ReturnType<typeof toggleWorkSelection>, focus = true): void {
   if (!mayLeaveWriteView(detailsHost)) return
+  markdownSession.clearHistory()
   activeFlows = []
   activeTaskIds = next.active
   source.clear()
@@ -277,6 +279,7 @@ function toggleTask(id: string, focus = true): void {
 
 function deselect(): void {
   if (!mayLeaveWriteView(detailsHost)) return
+  markdownSession.clearHistory()
   authoring.cancel()
   source.clear()
   selection = noSelection
@@ -298,6 +301,7 @@ const searchControl = createSearchSession({
   apply(next, commitUrl) {
     // An accepted result is a new selection. A refused one leaves the map as it was before the search previewed it.
     if (commitUrl && !mayLeaveWriteView(detailsHost)) { paintMapState(); return }
+    if (commitUrl) markdownSession.clearHistory()
     const previousId = primarySelection(selection)
     ;({ selection, detailsTab } = next)
     if (commitUrl && previousId !== primarySelection(selection)) {
@@ -326,23 +330,16 @@ function selectFlowStep(step: number | undefined): void {
 
 function toggleFlow(flow: FlowRef, returnTo?: string): void {
   if (!mayLeaveWriteView(detailsHost)) return
+  markdownSession.clearHistory()
   activeFlows = toggleFlowActivation(activeFlows, flow, returnTo)
   activeTaskIds = []
   showFlows()
 }
 
 bindMapPointer(host, map, {
-  orbiting: () => mapMotion.view === 'layers',
-  hold: camera.hold,
-  zoom: camera.zoomAt,
-  pan: camera.panBy,
-  glide: camera.glide,
-  orbit(dx, dy) {
-    camera.touched = true
-    mapAnimator.orbit(dx, dy)
-  },
-  select: (id, additive) => select(id, additive, 'map'),
-  deselect,
+  orbiting: () => mapMotion.view === 'layers', hold: camera.hold, zoom: camera.zoomAt, pan: camera.panBy, glide: camera.glide,
+  orbit(dx, dy) { camera.touched = true; mapAnimator.orbit(dx, dy) },
+  select: (id, additive) => select(id, additive, 'map'), deselect,
   editProject: () => { if (revisionControl.live && project !== undefined) projectEditor?.open(project) },
 })
 map.svg.addEventListener('keydown', event => {
@@ -354,9 +351,7 @@ map.svg.addEventListener('keydown', event => {
 function toggleHud(): void {
   hudVisible = !hudVisible
   if (!hudVisible) tagFocus.close()
-  shell.setHud(hudVisible)
-  camera.refit()
-  syncUrl()
+  shell.setHud(hudVisible); camera.refit(); syncUrl()
 }
 
 /** Frames what a view shows: all that its focused tags select; without tags its task, flow step or selection, or the whole sheet when it names none. */
@@ -372,6 +367,7 @@ function focusOpened(kind: Selection['kind']): void {
 function openView(search: string): void {
   const next = readView({ search, pathname: location.pathname }, world, work.items, boot.revisions, themeControl.mode, revisionControl.comparison, currentMapControls(), boot.themes)
   if (next.hudVisible !== hudVisible) toggleHud()
+  markdownSession.clearHistory()
   source.clear()
   selection = next.selection
   activeFlows = next.flows
@@ -443,6 +439,7 @@ function applyWorld(payload: WebPayload, reset = false): void {
   // A settling sheet is followed from where the camera is; an instant change flies to the new fit.
   const settle = () => mapMotion.morphing ? camera.frame(fitted, 0) : camera.navigate(fitted)
   if (reset) {
+    markdownSession.clearHistory()
     authoring.cancel()
     source.clear()
     hierarchy.reset()
@@ -463,6 +460,7 @@ function applyWorld(payload: WebPayload, reset = false): void {
     selection = retainLiveSelection(selection, world, sheet.zones, work.items)
   }
   taskDiff.invalidate()
+  markdownSession.refreshRecords()
   paintWorld()
   searchControl.update(world.elements, world.groups, work.items)
 }
@@ -470,6 +468,7 @@ function applyWorld(payload: WebPayload, reset = false): void {
 function applyWork(payload: WebWorkPayload): void {
   work = payload.work
   currentPins = payload.pins
+  markdownSession.refreshRecords()
   const selected = worldElement(primarySelection(selection))
   const hasTasks = selected?.kind === 'component'
     && elementWorkGroups(work, selected.representationId, world).length > 0

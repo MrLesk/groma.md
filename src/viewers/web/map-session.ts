@@ -2,6 +2,7 @@ import { EMPTY_WORK_SNAPSHOT } from '@groma/work-source'
 import type { WorkSource } from '@groma/work-source'
 
 import { watchArchitecture } from '../../architecture-watch.ts'
+import { assetGetResponse, assetUploadResponse } from '../../assets.ts'
 import { writes } from '../../authoring.ts'
 import { EditConflict } from '../../authoring-conflict.ts'
 import { GromaBusyError } from '../../groma-filesystem.ts'
@@ -403,6 +404,7 @@ export async function createWebMapSession(
     ['/edit', request => writeResponse(request, writes.edit)],
     ['/remove', request => writeResponse(request, writes.remove)],
     ['/accept', request => writeResponse(request, writes.accept)],
+    ['/api/assets', request => assetUploadResponse(repositoryRoot, request)],
   ])
   if (scannerSession !== undefined) {
     routes.set('/plugin-settings', async (_request, url) => {
@@ -422,6 +424,10 @@ export async function createWebMapSession(
     if (request.method === 'POST' && options.readOnly) return new Response('This map is read-only because plugins are missing.', { status: 403 })
     const write = request.method === 'POST' ? writeRoutes.get(path) : undefined
     if (write !== undefined) return write(request)
+    if (request.method === 'GET' && path.startsWith('/assets/')) {
+      const subroots = superTree?.architectureProjects.map(project => project.root) ?? []
+      return assetGetResponse(repositoryRoot, path.slice('/assets/'.length), subroots)
+    }
     const route = routes.get(path)
     if (route !== undefined) return route(request, url)
     const cover = path.match(/^\/cover-(.+)\.png$/)

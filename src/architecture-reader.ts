@@ -82,6 +82,7 @@ async function listMarkdownFiles(
     const entryPath = path.posix.join(directory, entry.name)
 
     if (entry.isDirectory()) {
+      if (entryPath === 'assets') continue
       files.push(...await listMarkdownFiles(
         filesystem,
         entryPath,

@@ -33,6 +33,20 @@ groma:
       file: src/viewers/web/organisms/commands.ts
     - scanner: typescript
       file: src/viewers/web/organisms/write-view.ts
+    - scanner: typescript
+      file: src/viewers/web/markdown/editor.ts
+    - scanner: typescript
+      file: src/viewers/web/markdown/toolbar.ts
+    - scanner: typescript
+      file: src/viewers/web/markdown/codemirror-setup.ts
+    - scanner: typescript
+      file: src/viewers/web/markdown/commands.ts
+    - scanner: typescript
+      file: src/viewers/web/markdown/html-to-markdown.ts
+      symbol: htmlToMarkdown
+    - scanner: typescript
+      file: src/viewers/web/markdown/styles.ts
+      symbol: markdownCss
   color: blue
   icon: form
 description: Handles browser creation dialogs, map gestures, and shared write views

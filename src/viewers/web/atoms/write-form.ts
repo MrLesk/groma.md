@@ -1,3 +1,5 @@
+import { markdownCss } from '../markdown/styles.ts'
+
 /*
  * The write form: how every form that writes looks and is approved in the web map, in a pane or in a
  * dialog. Such a form carries the class `write-form`, which gives its fields one look, and ends with the
@@ -41,6 +43,7 @@ export const writeFormCss = `
   @media (prefers-reduced-motion: reduce) {
     .approval-bar button, .write-form > * { transition: none; }
   }
+  ${markdownCss}
 `
 
 /**

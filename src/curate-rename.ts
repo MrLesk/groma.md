@@ -48,6 +48,7 @@ export function withMovedLinks(
   destinationFilename = sourceFilename,
 ): string {
   const moved = (href: string): string | undefined => {
+    if (href.startsWith('assets/') || href.startsWith('./assets/')) return undefined
     const resolved = relationshipTargetFilename(sourceFilename, href)
     if (resolved === null) return undefined
     const destination = moves.get(resolved) ?? (sourceFilename !== destinationFilename ? resolved : undefined)

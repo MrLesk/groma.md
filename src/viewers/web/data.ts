@@ -1,4 +1,5 @@
 import type { PluginSettings, PluginSettingsAction } from '../../plugins/settings-model.ts'
+import type { SavedAsset } from '../../assets.ts'
 import type { AcceptInput, AddInput, DraftInput, EditArchitectureInput, RemoveInput } from '../../authoring.ts'
 import type { WorkItemDetails } from '../../types.ts'
 import { PUBLISHED_EVENT, PUBLISHED_VERSION_EVENT } from './payload.ts'
@@ -24,6 +25,7 @@ export interface WebDataSource {
   remove?(input: RemoveInput): Promise<void>
   edit?(input: EditArchitectureInput): Promise<void>
   accept?(input: AcceptInput): Promise<void>
+  uploadAsset?(file: File): Promise<SavedAsset>
   subscribe(handlers: {
     world(payload: WebPayload): void
     work(payload: WebWorkPayload): void
@@ -77,7 +79,7 @@ function selected(path: string, values: Record<string, string | undefined>): str
  */
 
 /** The writers of a live map. Without them the map offers no write controls, as for a published one. */
-const liveWriters: Pick<WebDataSource, 'readPluginSettings' | 'changePluginSettings' | 'draft' | 'add' | 'remove' | 'edit' | 'accept'> = {
+const liveWriters: Pick<WebDataSource, 'readPluginSettings' | 'changePluginSettings' | 'draft' | 'add' | 'remove' | 'edit' | 'accept' | 'uploadAsset'> = {
   readPluginSettings: checkUpdates => responseJson(checkUpdates ? 'plugin-settings?updates' : 'plugin-settings'),
   async changePluginSettings(action) {
     const response = await fetch('plugin-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
@@ -89,6 +91,13 @@ const liveWriters: Pick<WebDataSource, 'readPluginSettings' | 'changePluginSetti
   remove: input => send('remove', input),
   edit: input => send('edit', input),
   accept: input => send('accept', input),
+  async uploadAsset(file) {
+    const form = new FormData()
+    form.set('file', file)
+    const response = await fetch('api/assets', { method: 'POST', body: form })
+    if (!response.ok) throw new Error(await response.text())
+    return response.json() as Promise<SavedAsset>
+  },
 }
 
 function liveDataSource(readOnly: boolean): WebDataSource {

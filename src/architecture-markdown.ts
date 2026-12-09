@@ -28,6 +28,13 @@ export function collectNodes(
   return collected
 }
 
+/** Everything in a record's Markdown body above its first level-two section (`## ...`) outside fenced code. */
+export function leadingSectionSource(body: string): string {
+  const lines = body.replaceAll('\r\n', '\n').split('\n')
+  const firstSection = sectionOfEachLine(lines).findIndex(section => section !== undefined)
+  return (firstSection === -1 ? lines : lines.slice(0, firstSection)).join('\n').trim()
+}
+
 export function elementOverview(
   document: ArchitectureDocument,
   invalid: InvalidMarkdown,
@@ -39,15 +46,7 @@ export function elementOverview(
       'body must not duplicate title with a level-one heading',
     )
   }
-  const paragraphs: string[] = []
-  for (const node of document.nodes) {
-    if (!Array.isArray(node) || node[0] !== 'p') break
-    const paragraph = nodeText(node).trim()
-    if (paragraph.length === 0) break
-    paragraphs.push(paragraph)
-  }
-  const overview = paragraphs.join('\n\n')
-  return overview
+  return leadingSectionSource(document.body)
 }
 
 export function tableHeaderNames(table: MarkdownElement): string[] {

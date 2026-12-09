@@ -2,6 +2,7 @@ import { parseMarkdown, parseFrontmatter } from 'comark'
 import { renderFrontmatter } from 'comark/render'
 
 import { GromaFileSystem } from './groma-filesystem.ts'
+import { sectionOfEachLine } from './architecture-markdown.ts'
 import { buildArchitectureModel, tagsOf } from './architecture-model.ts'
 import { requireText } from './naming.ts'
 import { parseTags } from './tags.ts'
@@ -157,23 +158,15 @@ export function withDescription(
   return sourceWithFrontmatter(next, content)
 }
 
-const nonProseBlock = '(?: {0,3}(?:#{1,6}[ \\t]|[-+*][ \\t]+'
-  + '|\\d+[.)][ \\t]+|>[ \\t]?|```|~~~|\\|[ \\t]|<)| {4}\\S)'
-
-function leadingProseEnd(content: string, start: number): number {
-  const body = content.slice(start)
-  if (new RegExp(`^${nonProseBlock}`).test(body)) return start
-  const boundary = body.search(new RegExp(`\n[ \t]*\n(?=${nonProseBlock})`))
-  return boundary === -1 ? content.length : start + boundary
-}
-
 export function replaceLeadProse(source: string, prose: string): string {
   const { content, frontmatterText } = documentParts(source)
-  const bodyStart = content.search(/\S/)
-  const start = bodyStart === -1 ? content.length : bodyStart
-  const end = leadingProseEnd(content, start)
-  const suffix = content.slice(end).trimStart()
-  return `---\n${frontmatterText}\n---\n\n${prose.trim()}`
+  const lines = content.split('\n')
+  const firstSection = sectionOfEachLine(lines).findIndex(section => section !== undefined)
+  const rawSuffix = firstSection === -1 ? '' : lines.slice(firstSection).join('\n').trimStart()
+  const suffix = rawSuffix === '' || rawSuffix.endsWith('\n') ? rawSuffix : `${rawSuffix}\n`
+  const trimmed = prose.trim()
+  if (trimmed === '') return `---\n${frontmatterText}\n---\n${suffix === '' ? '' : `\n${suffix}`}`
+  return `---\n${frontmatterText}\n---\n\n${trimmed}`
     + `${suffix === '' ? '\n' : `\n\n${suffix}`}`
 }
 

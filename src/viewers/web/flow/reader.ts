@@ -2,6 +2,7 @@ import type { ArchitectureFlow, ArchitectureGraph } from '../../../types.ts'
 import { paragraph, showIdOnHover } from '../atoms/text.ts'
 import { chromeButton } from '../atoms/button.ts'
 import type { FlowRef } from '../../flows.ts'
+import { markdownBlock } from '../markdown/render-markdown.ts'
 import { flowEditEntry } from '../organisms/commands.ts'
 import { isWriteViewOpen, paintWriteEntries } from '../organisms/write-view.ts'
 import type { FlowWrites } from '../organisms/writes.ts'
@@ -51,7 +52,7 @@ export function paintFlowDetails(
   const body = host.querySelector('.body')!
   body.replaceChildren()
   if (flow.description) body.append(paragraph('description', flow.description))
-  for (const prose of flow.overview.split('\n\n')) body.append(paragraph('overview', prose))
+  if (flow.overview) body.append(markdownBlock(flow.overview))
   if (flow.tags?.length) body.append(tagRow(flow.tags, focusTags, onToggleTag))
   const controls = document.createElement('div')
   controls.className = 'flow-controls'

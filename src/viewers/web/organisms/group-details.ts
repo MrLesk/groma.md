@@ -1,5 +1,6 @@
 import type { AnnotatedGroup, ArchitectureGraph } from '../../../types.ts'
 import { heading, paintPaneTitle, paragraph } from '../atoms/text.ts'
+import { markdownBlock } from '../markdown/render-markdown.ts'
 import { tagRow } from '../tags/tag-row.ts'
 import { groupEditEntry } from './commands.ts'
 import { elementLinks } from './details.ts'
@@ -25,9 +26,7 @@ export function paintGroup(
   const body = host.querySelector('.body')!
   body.replaceChildren()
   if (group.description) body.append(paragraph('description', group.description))
-  if (group.overview) {
-    for (const prose of group.overview.split('\n\n')) body.append(paragraph('overview', prose))
-  }
+  if (group.overview) body.append(markdownBlock(group.overview))
   if (group.tags?.length) body.append(tagRow(group.tags, focusTags, onToggleTag))
   const members = world.elements.filter(element => element.group === group.id)
   if (members.length > 0) {

@@ -19,6 +19,8 @@ groma:
       file: src/groma-filesystem.ts
     - scanner: typescript
       file: src/element-links.ts
+    - scanner: typescript
+      file: src/assets.ts
   color: blue
   icon: document
 description: Reads and writes OKF architecture Markdown under a shared project lock
