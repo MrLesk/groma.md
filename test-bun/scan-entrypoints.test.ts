@@ -5,7 +5,8 @@ import path from 'node:path'
 import { createScanObservation, parseScanObservation } from '@groma/scanner'
 import { combineObservations, relocateObservation } from '../plugins/scanners/observations.ts'
 import { loadArchitecture } from '../src/architecture-reader.ts'
-import { loadAnnotatedArchitecture, reconcileScanObservations } from '../src/core.ts'
+import { acceptGhost, loadAnnotatedArchitecture, reconcileScanObservations } from '../src/core.ts'
+import { draftElement } from '../src/draft.ts'
 import { editArchitecture } from '../src/edit.ts'
 import { addFlow } from '../src/flow-authoring.ts'
 import { addRelation } from '../src/relation.ts'
@@ -136,5 +137,33 @@ test.concurrent('distinct entries in one compilation unit stay distinct from an 
       expect(owner(after, 'library').parent).toBe('existing')
       expect(after.elements.find(element => element.id === owner(after, 'shared').parent)?.kind).toBe('system')
     } finally { await rm(root, { recursive: true, force: true }) }
+  }
+})
+
+test.concurrent('entry placement matches an empty draft container of the same name without creating a duplicate', async () => {
+  const root = await repository()
+  try {
+    await draftElement(root, { kind: 'system', name: 'Workspace', overview: 'Planned workspace.' })
+    await draftElement(root, { kind: 'container', name: 'Service', parent: 'workspace', overview: 'Planned service.' })
+    const summary = await reconcileScanObservations(root, [observation()])
+    expect(summary.matched).toBe(1)
+
+    const matched = await loadAnnotatedArchitecture(root)
+    const containers = matched.elements.filter(element => element.kind === 'container')
+    expect(containers).toHaveLength(2)
+    const drafted = containers.find(element => element.id === 'service')!
+    expect(drafted.origin).toBe('draft')
+    expect(drafted.overview).toBe('Planned service.')
+    expect(owner(matched, 'a/main').parent).toBe('service')
+    expect(owner(matched, 'a/handler').parent).toBe('service')
+    expect(owner(matched, 'b/main').parent).not.toBe('service')
+
+    expect(await acceptGhost(root, 'service')).toBe('accepted')
+    expect(await acceptGhost(root, 'workspace')).toBe('accepted')
+    const accepted = await loadAnnotatedArchitecture(root)
+    expect(accepted.elements.find(element => element.id === 'service')?.origin).toBe('observed')
+    expect(accepted.elements.find(element => element.id === 'workspace')?.origin).toBe('observed')
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })

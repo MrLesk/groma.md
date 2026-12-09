@@ -25,7 +25,7 @@ source code ──scan──▶ groma|.groma/*.md ──view──▶ maps
    - groma edit — retitle, rename an id, update meaning, technology or tags, link a part to a draft, group scan evidence, move an empty scanned component or a container with its meaning, combine empty scan records including systems, detach files from a component, or change the project record.
    - groma add relation, groma edit relation, groma remove relation — author or reword a file interaction, or remove a draft interaction. A current interaction can be removed only when one of its endpoints is a virtual component.
    - groma remove — take away a person, an external, a ghost, a virtual component or empty boundary, a draft nothing belongs to, a draft relation, or a group.
-5. groma accept <id> — accept a ghost only if a scan has matched it. The file stays where it is; only its status changes.
+5. groma accept <id> — accept a ghost once it has evidence (scanned code on a component, or a scanned or stable descendant inside a container or system). The file stays where it is; only its status changes.
 6. groma lint — report architecture issues from current scanner evidence. The first rule checks for possible duplicate logic. Saved architecture stays unchanged. Exit code 1 means findings or a scanner failure; 0 means no findings in the available evidence.
 
 ## Rules of engagement

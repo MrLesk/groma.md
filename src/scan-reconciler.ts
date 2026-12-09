@@ -173,9 +173,7 @@ function refreshedReference(
   reference: CodeReference,
   evidence: ScanFile,
 ): CodeReference {
-  const exact = evidence.symbols.find(symbol => {
-    return symbol.id === reference.symbol || symbol.name === reference.symbol
-  })
+  const exact = evidence.symbols.find(symbol => symbol.id === reference.symbol || symbol.name === reference.symbol)
   const symbol = exact ?? (evidence.symbols.length === 1 ? evidence.symbols[0] : undefined)
   return {
     scanner: reference.scanner,
@@ -430,11 +428,13 @@ function observationPlacements(world: World, observation: ScanObservation): Map<
 async function placeEntries(repositoryRoot: string, world: World, observations: ScanObservation[], summary: ScanSummary, pending: WorldRecord[]): Promise<void> {
   const parents = new Map<string, string>()
   const newIds = new Set(pending.map(record => record.id))
-  for (const placement of entryPointPlacements(world, observations)) {
+  const findContainer = (name: string, system: WorldRecord) => existingChild(world, 'container', name, system)
+  for (const placement of entryPointPlacements(world, observations, findContainer)) {
     const container = placement.container ?? await createRecord(repositoryRoot, world, {
       kind: 'container', name: placement.name, parent: placement.system,
     })
-    if (!placement.container) summary.created += 1
+    if (placement.matchedDraft) summary.matched += 1
+    else if (!placement.container) summary.created += 1
     for (const component of placement.components) {
       if (!newIds.has(component.id)) { parents.set(component.id, container.id); continue }
       component.parent = container.id

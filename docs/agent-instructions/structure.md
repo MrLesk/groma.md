@@ -46,7 +46,7 @@ flat plate. The terminal draws a stable component and its details say `virtual`.
 | `groma add external <name> --overview <markdown>` | the name of a new outside system; `--technology` is optional |
 | `groma add component <name> --parent <container-id> --overview <prose>` | a virtual component in an internal container, with optional `--description` and `--technology` |
 | `groma draft <system\|container\|component> <name> --overview <markdown>` | a new name; containers and components also require `--parent <id>`, which a system refuses |
-| `groma accept <id>` | a ghost element ID; scans first when no scan has matched it yet |
+| `groma accept <id>` | a ghost element ID (a draft component with scanned code, or a draft container/system holding scanned or stable descendants); scans first when needed |
 | `groma remove <id>` | an actor, external system, ghost, unused draft, virtual component, or empty system/container |
 
 A group ID is the container's ID followed by the kebab-case group name, such as

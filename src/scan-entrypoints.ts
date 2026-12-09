@@ -11,6 +11,7 @@ export interface EntryPlacement {
   name: string
   system: WorldRecord
   container?: WorldRecord
+  matchedDraft?: boolean
   components: WorldRecord[]
 }
 
@@ -51,13 +52,48 @@ function system(world: World, record: WorldRecord): WorldRecord | undefined {
   return owner?.kind === 'container' ? parent(world, owner) : owner
 }
 
+function emptyDraftContainer(
+  world: World,
+  boundary: WorldRecord,
+  name: string,
+  claimed: Set<string>,
+  findContainer?: (name: string, system: WorldRecord) => WorldRecord | undefined,
+): WorldRecord | undefined {
+  const candidate = findContainer?.(name, boundary)
+  if (candidate?.status !== 'draft' || claimed.has(candidate.id)) return undefined
+  for (const record of world.byId.values()) {
+    if (record.parent === candidate.id) return undefined
+  }
+  claimed.add(candidate.id)
+  return candidate
+}
+
+function resolveEntryContainer(
+  world: World,
+  boundary: WorldRecord,
+  name: string,
+  anchor: WorldRecord,
+  claimedDrafts: Set<string>,
+  findContainer?: (name: string, system: WorldRecord) => WorldRecord | undefined,
+): { container?: WorldRecord; matchedDraft?: boolean } {
+  const current = anchor.kind === 'container' ? anchor : parent(world, anchor)
+  if (current?.kind === 'container') return { container: current }
+  const draft = emptyDraftContainer(world, boundary, name, claimedDrafts, findContainer)
+  return draft === undefined ? {} : { container: draft, matchedDraft: true }
+}
+
 /**
  * Groma's application default: positive execution evidence establishes a boundary; roots and imports
  * alone do not. A whole component must belong to one entry's source unit. Existing containers win.
  */
-export function entryPointPlacements(world: World, observations: readonly ScanObservation[]): EntryPlacement[] {
+export function entryPointPlacements(
+  world: World,
+  observations: readonly ScanObservation[],
+  findContainer?: (name: string, system: WorldRecord) => WorldRecord | undefined,
+): EntryPlacement[] {
   const entries = combinedEntries(observations)
   const membership = memberships(entries)
+  const claimedDrafts = new Set<string>()
   const placements: EntryPlacement[] = []
   for (const entry of entries) {
     const owners = [...new Set([...entry.files].flatMap(file => world.byCodeFile.get(file) ?? []))]
@@ -67,12 +103,17 @@ export function entryPointPlacements(world: World, observations: readonly ScanOb
     // An entry file is stronger identity evidence than a helper already owned by another application.
     const anchor = world.byCodeFile.get(entry.file)
     if (!anchor) continue
-    const container = anchor.kind === 'container' ? anchor : parent(world, anchor)
     const components = owners.filter(owner => owner.kind === 'component' && owner.parent === boundary.id
       && owner.code.every(reference => membership.get(reference.file)?.size === 1
         && membership.get(reference.file)?.has(entry)))
     if (components.length === 0) continue
-    placements.push({ name: [...entry.names].sort()[0]!, system: boundary, container: container?.kind === 'container' ? container : undefined, components })
+    const name = [...entry.names].sort()[0]!
+    placements.push({
+      name,
+      system: boundary,
+      ...resolveEntryContainer(world, boundary, name, anchor, claimedDrafts, findContainer),
+      components,
+    })
   }
   return placements
 }

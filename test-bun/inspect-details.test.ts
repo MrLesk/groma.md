@@ -138,3 +138,36 @@ test.concurrent('the details pane offers Remove only where the verb would succee
   expect(removable('vault')).toBe(false)
   expect(removable('shop')).toBe(false)
 })
+
+test.concurrent('the details pane marks draft containers and systems as matched once a descendant is scanned or stable', () => {
+  const fixture: ArchitectureWorld = {
+    bounds: { x: 0, y: 0, width: 40, height: 20 },
+    groups: [],
+    flows: [],
+    elements: [
+      element('payments', 'system', null, ['web-app', 'empty-worker'], { origin: 'draft' }),
+      element('web-app', 'container', 'payments', ['page'], { origin: 'draft' }),
+      element('page', 'component', 'web-app', [], {
+        origin: 'draft',
+        code: [{ scanner: 'typescript', file: 'src/app/page.tsx' }],
+      }),
+      element('empty-worker', 'container', 'payments', ['planned-job'], { origin: 'draft' }),
+      element('planned-job', 'component', 'empty-worker', [], { origin: 'draft' }),
+      element('ops-system', 'system', null, ['ops-console'], { origin: 'draft' }),
+      element('ops-console', 'container', 'ops-system', ['manual-step'], { origin: 'draft' }),
+      element('manual-step', 'component', 'ops-console', [], { origin: 'virtual' }),
+    ],
+    relationships: [],
+  }
+  const matched = (id: string) =>
+    inspectDetails(fixture.elements.find(candidate => candidate.id === id)!, fixture).matchedGhost
+
+  expect(matched('payments')).toBe(true)
+  expect(matched('web-app')).toBe(true)
+  expect(matched('page')).toBe(true)
+  expect(matched('empty-worker')).toBe(false)
+  expect(matched('planned-job')).toBe(false)
+  expect(matched('ops-system')).toBe(true)
+  expect(matched('ops-console')).toBe(true)
+  expect(matched('manual-step')).toBe(false)
+})

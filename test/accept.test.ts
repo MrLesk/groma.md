@@ -144,3 +144,105 @@ test('a scan match leaves the ghost a draft until accept', { concurrency: true }
   assert.equal(accepted.origin, 'observed')
   assert.deepEqual(accepted.code, matched.code)
 })
+
+test('acceptGhost accepts draft containers and systems once a descendant has scanned code or stable status', { concurrency: true }, async t => {
+  const draftSystemPath = 'groma/systems/payments/system.md'
+  const draftContainerPath = 'groma/systems/payments/containers/web-app/container.md'
+  const draftChildPath = 'groma/systems/payments/containers/web-app/components/page.md'
+  const draftSystem = `---
+type: C4 System
+title: Payments
+status: draft
+groma:
+  id: payments
+  draft: next
+---
+
+Handles checkout payments.
+`
+  const draftContainer = `---
+type: C4 Container
+title: Web app
+status: draft
+groma:
+  id: web-app
+  parent: payments
+  draft: next
+---
+
+Serves checkout pages.
+`
+  const unmatchedChild = `---
+type: C4 Component
+title: Page
+status: draft
+groma:
+  id: page
+  parent: web-app
+---
+
+Renders the checkout page.
+`
+  const root = await createWorld(t, {
+    [draftSystemPath]: draftSystem,
+    [draftContainerPath]: draftContainer,
+    [draftChildPath]: unmatchedChild,
+  })
+
+  assert.equal(await acceptGhost(root, 'web-app'), 'unmatched')
+  assert.equal(await acceptGhost(root, 'payments'), 'unmatched')
+
+  await writeTree(root, {
+    [draftChildPath]: `---
+type: C4 Component
+title: Page
+status: draft
+groma:
+  id: page
+  parent: web-app
+  code:
+    - scanner: typescript
+      file: src/app/page.tsx
+---
+
+Renders the checkout page.
+`,
+  })
+
+  assert.equal(await acceptGhost(root, 'payments'), 'accepted')
+  assert.equal(await acceptGhost(root, 'web-app'), 'accepted')
+
+  const elements = (await loadAnnotatedArchitecture(root)).elements
+  const payments = elements.find(element => element.id === 'payments')!
+  const webApp = elements.find(element => element.id === 'web-app')!
+  assert.equal(payments.origin, 'observed')
+  assert.equal(payments.draft, 'next')
+  assert.equal(webApp.origin, 'observed')
+  assert.equal(webApp.draft, 'next')
+
+  const virtualRoot = await createWorld(t, {
+    'groma/systems/shop/containers/ops/container.md': `---
+type: C4 Container
+title: Ops
+status: draft
+groma:
+  id: ops
+  parent: shop
+---
+
+Coordinates manual release approvals.
+`,
+    'groma/systems/shop/containers/ops/components/approval.md': `---
+type: C4 Component
+title: Approval
+status: stable
+groma:
+  id: approval
+  parent: ops
+---
+
+Approves production releases manually.
+`,
+  })
+  assert.equal(await acceptGhost(virtualRoot, 'ops'), 'accepted')
+})

@@ -12,6 +12,7 @@ import { changeBadge, comparisonReasons, comparisonOverview, comparisonTechnolog
 import type { ElementWorkGroup } from '../../../work/pins.ts'
 import type { Zone } from '../../../sheet/types.ts'
 import { findingsForOwner } from '../../../architecture-findings.ts'
+import { isMatchedGhost } from '../../../origin.ts'
 import { removalBlocker } from '../../../removable.ts'
 import { carriedTags, knownTags } from '../../../tags.ts'
 import { flowsThrough } from '../../flows.ts'
@@ -128,10 +129,6 @@ export function detailsTabs(
   ]
 }
 
-function isMatchedGhost(element: AnnotatedElement): boolean {
-  return element.origin === 'draft' && element.code.length > 0
-}
-
 function supergraphFacts(element: AnnotatedElement) {
   return {
     ...(element.linkedProject === undefined ? {} : { linkedProject: element.linkedProject }),
@@ -188,7 +185,7 @@ export function inspectDetails(
     files: element.code,
     findings: findingsForOwner(world.findings ?? [], element.id),
     removable: removalBlocker(world, element.id) === undefined,
-    matchedGhost: isMatchedGhost(element),
+    matchedGhost: isMatchedGhost(element, world.elements),
     movable: element.movable === true,
     takesComponents: element.kind === 'container',
     parent: element.parent,

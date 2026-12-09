@@ -176,9 +176,10 @@ operation before opening a map.
      --title <text> --description <text> --overview <markdown>` merges the
      given fields into `groma/project.md`. The web map's project pencil posts
      the same input.
-5. `groma accept <id>`: accept that ghost, only if a scan has matched it.
-   groma.md may scan first if needed. No match: the command fails and the
-   ghost stays a draft. A scan never accepts a ghost on its own. The file
+5. `groma accept <id>`: accept that ghost once it has evidence (scanned code
+   on a component, or a scanned or stable descendant inside a container or
+   system). groma.md may scan first if needed. No match: the command fails and
+   the ghost stays a draft. A scan never accepts a ghost on its own. The file
    stays where it is; only its status changes.
 
 An architect who only wants to see the repo uses 1 and 3. A builder adding
@@ -272,7 +273,8 @@ Core applies the batch like this:
    A scan never matches a virtual component. A new file of the same name gets
    its own owner and the virtual component keeps its ID.
 4. Positive execution-entry evidence lets core create an application container
-   and place its unambiguous components. Later scans can complete unidentified
+   (or reuse an empty draft container of that name) and place its unambiguous
+   components. Later scans can complete unidentified
    placement while preserving IDs, source ownership, authored meaning and links.
    Existing container assignments win; shared or uncertain sources remain under
    their known system.
@@ -299,9 +301,11 @@ file layouts, or other implementation detail unless a requirement forces it.
 Parents resolve in the one tree. A drafted component may name a stable
 container as `parent`.
 
-`groma accept <id>` succeeds only when a scan has matched that ID: either
-a scan you already ran, or a scan groma.md runs as part of accept. No match:
-accept fails and the ghost stays a ghost.
+`groma accept <id>` succeeds only when that ghost has evidence: scanned `code`
+on a draft component, or at least one scanned or stable descendant under a
+draft container or system (either from a scan or curation you already ran, or a
+scan groma.md runs as part of accept). No match: accept fails and the ghost
+stays a ghost.
 
 On success, groma.md changes the document's `status` to `stable` in the same
 file and keeps its tag. Implementation still happens in source. Accept does
