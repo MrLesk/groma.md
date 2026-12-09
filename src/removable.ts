@@ -1,11 +1,36 @@
-import type { ArchitectureGraph, RelationshipConnection } from './types.ts'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+
+import type { ArchitectureElement, ArchitectureGraph, RelationshipConnection } from './types.ts'
+
+/** Whether a repository has source files checked out on disk rather than an architecture-only bundle. */
+export function hasCheckedOutSourceTree(
+  rootDir: string,
+  elements: readonly Pick<ArchitectureElement, 'code'>[],
+): boolean {
+  return elements.some(element => element.code.some(reference => existsSync(path.join(rootDir, reference.file))))
+}
+
+/** An endpoint is stale when it has no owner, or when source files are checked out and its file is missing on disk. */
+export function isStaleRelationshipEndpoint(
+  rootDir: string,
+  checkedOutSources: boolean,
+  isElement: boolean,
+  hasOwner: boolean,
+  diskEndpoint: string,
+): boolean {
+  if (isElement) return false
+  if (!hasOwner) return true
+  return checkedOutSources && !existsSync(path.join(rootDir, diskEndpoint))
+}
 
 /**
  * Why a relationship row cannot be removed right now, or undefined when the verb would succeed.
  *
  * - A flow that steps through the relationship keeps it.
  * - A planned row is a proposal a person may withdraw.
- * - A current row between source files stays: the next scan would derive it again.
+ * - A row whose file endpoint has no owner or is missing from a checked-out source tree is stale, so a person may remove it.
+ * - A current row between live owned source files stays: the next scan would derive it again.
  * - A current row with a virtual component at one end has no source behind it, so a person removes it.
  *   That is also what frees the component for removal.
  */
@@ -13,10 +38,13 @@ export function relationshipRemovalBlocker(
   row: RelationshipConnection,
   hasVirtualEnd: boolean,
   flowIds: readonly string[],
+  hasStaleEnd = false,
 ): string | undefined {
   if (flowIds.length > 0) return `cannot remove relationship: used by flows ${flowIds.join(', ')}`
   const planned = row.authored && row.status === 'draft'
-  if (!planned && !hasVirtualEnd) return 'only draft relationships and relationships with a virtual component can be removed'
+  if (!planned && !hasVirtualEnd && !hasStaleEnd) {
+    return 'only draft relationships, stale relationships, and relationships with a virtual component can be removed'
+  }
   return undefined
 }
 

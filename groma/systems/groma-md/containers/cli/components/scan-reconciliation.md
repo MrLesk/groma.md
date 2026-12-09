@@ -20,6 +20,8 @@ groma:
       symbol: sourceUnitGroups
     - scanner: typescript
       file: src/scan-entrypoints.ts
+    - scanner: typescript
+      file: src/scan-renames.ts
   color: violet
   icon: layers
 description: Folds successful scanner results into stored ownership and records

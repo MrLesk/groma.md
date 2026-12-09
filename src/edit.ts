@@ -1,3 +1,4 @@
+import { leadingSectionSource } from './architecture-markdown.ts'
 import {
   buildArchitectureModel,
   draftRecordOf,
@@ -26,7 +27,6 @@ import { editFlow, stepsSection } from './flow-authoring.ts'
 import { requireGromaMapping } from './okf-profile.ts'
 import type { ArchitectureDocument, ArchitectureElement, ArchitectureModel, ArchitectureRecords } from './types.ts'
 import { checkEdit, type EditValues } from './authoring-conflict.ts'
-import { resolveFlows } from './flow-model.ts'
 
 /** One edit of a record, or the same tag and appearance changes on several elements. */
 export interface EditArchitectureInput extends MeaningChanges {
@@ -36,6 +36,10 @@ export interface EditArchitectureInput extends MeaningChanges {
   original?: EditValues
   /** The target id of the relationship from id to edit instead of the element itself. */
   relation?: string
+  /** Replacement source endpoint when repointing an authored relationship. */
+  newSource?: string
+  /** Replacement target endpoint when repointing an authored relationship. */
+  newTarget?: string
   /** The id of the group this component joins. */
   group?: string
   /** Takes this component out of its group. */
@@ -140,13 +144,16 @@ async function elementMeaning(
 }
 
 export function assertValidRelationEdit(input: EditArchitectureInput): void {
-  if (input.title !== undefined || input.overview !== undefined || input.project !== undefined || hasTagChange(input) || hasAppearance(input)
-    || input.draft !== undefined || isStructural(input)) {
-    throw new Error('only --description and --technology are valid on a relation')
+  const hasElementField = [input.title, input.overview, input.steps, input.project, input.draft].some(value => value !== undefined)
+  if (hasElementField || hasTagChange(input) || hasAppearance(input) || isStructural(input)) {
+    throw new Error('only --description, --technology, --new-source and --new-target are valid on a relation')
   }
 }
 
 export function assertValidFlowEdit(input: EditArchitectureInput): void {
+  if (input.newSource !== undefined || input.newTarget !== undefined) {
+    throw new Error('--new-source and --new-target are only valid on a relation')
+  }
   if (input.newId !== undefined) throw new Error('--id renames systems, containers, and components')
   if (input.project !== undefined) throw new Error('--project is only valid on an external system')
   if (hasAppearance(input)) throw new Error('--color and --icon are valid only on actors, systems, containers, components, and groups')
@@ -159,7 +166,13 @@ export function assertValidFlowEdit(input: EditArchitectureInput): void {
 function editRelationRow(repositoryRoot: string, input: EditArchitectureInput, target: string): Promise<string> {
   assertValidRelationEdit(input)
   return editRelation(repositoryRoot, {
-    source: input.id, target, description: input.description, technology: input.technology, original: input.original,
+    source: input.id,
+    target,
+    newSource: input.newSource,
+    newTarget: input.newTarget,
+    description: input.description,
+    technology: input.technology,
+    original: input.original,
   })
 }
 
@@ -206,13 +219,20 @@ export async function editArchitecture(
 ): Promise<string | StructuralResult> {
   if (input.alsoIds !== undefined) return editSeveralElements(repositoryRoot, input, input.alsoIds)
   if (input.relation !== undefined) return editRelationRow(repositoryRoot, input, input.relation)
+  if (input.newSource !== undefined || input.newTarget !== undefined) {
+    throw new Error('--new-source and --new-target are only valid on a relation')
+  }
   if (input.id === 'project') return editProject(repositoryRoot, input)
   const records = await loadArchitecture(repositoryRoot)
   const model = buildArchitectureModel(records.documents)
   const flow = records.flows.find(document => requireGromaMapping(document.frontmatter, document.sourceFilename).id === input.id)
   if (flow !== undefined) {
     assertValidFlowEdit(input)
-    checkEdit(input.original, resolveFlows([flow], model)[0]!, input)
+    checkEdit(input.original, {
+      title: String(flow.frontmatter.title ?? ''),
+      description: typeof flow.frontmatter.description === 'string' ? flow.frontmatter.description : undefined,
+      overview: leadingSectionSource(flow.body),
+    }, input)
     return editFlow(repositoryRoot, records, flow, input)
   }
   const element = model.elements.find(candidate => candidate.id === input.id)

@@ -16,8 +16,8 @@ import {
   editSuperprojectFlow,
   hasSuperprojectFlow,
   removeSuperprojectFlow,
-  writeSuperprojectRelation,
-} from './supergraph-links.ts'
+} from './supergraph-flows.ts'
+import { writeSuperprojectRelation } from './supergraph-links.ts'
 
 export interface AcceptInput {
   id: string
@@ -83,7 +83,13 @@ async function editInRepository(repositoryRoot: string, input: EditArchitectureI
       if (input.relation !== undefined) {
         assertValidRelationEdit(input)
         return writeSuperprojectRelation(superCtx.tree, superCtx.linkIndex, 'edit', {
-          source: input.id, target: input.relation, description: input.description, technology: input.technology, original: input.original,
+          source: input.id,
+          target: input.relation,
+          newSource: input.newSource,
+          newTarget: input.newTarget,
+          description: input.description,
+          technology: input.technology,
+          original: input.original,
         }, superCtx.model.flows)
       }
       assertValidFlowEdit(input)

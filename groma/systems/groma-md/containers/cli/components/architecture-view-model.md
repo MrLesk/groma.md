@@ -25,6 +25,8 @@ groma:
       file: src/supergraph-id.ts
     - scanner: typescript
       file: src/supergraph-links.ts
+    - scanner: typescript
+      file: src/supergraph-flows.ts
   color: blue
   icon: eye
 description: Prepares element details and display order for the viewers

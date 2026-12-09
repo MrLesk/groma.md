@@ -3,9 +3,7 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
 import { prepareArchitectureFindings, rememberArchitectureFindings } from './architecture-findings.ts'
-import { buildArchitectureModel, otherRecordIds } from './architecture-model.ts'
-import { storedConnections } from './relationship-markdown.ts'
-import { loadArchitecture } from './architecture-reader.ts'
+import { otherRecordIds } from './architecture-model.ts'
 import { architectureElementPath, isExternalPath } from './architecture-path.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { renderArchitectureDocument, upsertCode, writeDocument } from './markdown-emitter.ts'
@@ -13,6 +11,7 @@ import { isReservedId, kebabCase } from './naming.ts'
 import { componentNames, sourceStem } from './scan-component-naming.ts'
 import { entryPointPlacements } from './scan-entrypoints.ts'
 import { completeContainerPlacement } from './curate.ts'
+import { prepareScanArchitecture } from './scan-renames.ts'
 import { sourceUnitGroups } from './scan-source-units.ts'
 import { loadProjectProfile } from './project-profile.ts'
 import { c4Kind, requireGromaMapping } from './okf-profile.ts'
@@ -148,19 +147,9 @@ function reserveRecord(
 }
 
 async function writeRecord(repositoryRoot: string, record: WorldRecord): Promise<void> {
-  await writeDocument(
-    repositoryRoot,
-    record.sourceFilename,
-    renderArchitectureDocument({
-      id: record.id,
-      kind: record.kind,
-      parent: record.parent,
-      name: record.title,
-      overview: '',
-      status: 'stable',
-      code: record.code,
-    }),
-  )
+  await writeDocument(repositoryRoot, record.sourceFilename, renderArchitectureDocument({
+    id: record.id, kind: record.kind, parent: record.parent, name: record.title, overview: '', status: 'stable', code: record.code,
+  }))
 }
 
 async function createRecord(repositoryRoot: string, world: World, input: RecordInput): Promise<WorldRecord> {
@@ -275,9 +264,7 @@ async function attachReference(
   record: WorldRecord,
   reference: CodeReference,
 ): Promise<void> {
-  record.code = [...record.code, reference].sort((left, right) => {
-    return `${left.file}\0${left.scanner}`.localeCompare(`${right.file}\0${right.scanner}`)
-  })
+  record.code = [...record.code, reference].sort((left, right) => `${left.file}\0${left.scanner}`.localeCompare(`${right.file}\0${right.scanner}`))
   world.byCodeFile.set(reference.file, record)
   await upsertCode(repositoryRoot, record.sourceFilename, record.code)
 }
@@ -458,16 +445,7 @@ export async function reconcileScanObservations(
   return GromaFileSystem.open(repositoryRoot).withAccess(async () => {
     const summary: ScanSummary = { created: 0, refreshed: 0, matched: 0 }
     if (!observations.length) return summary
-    const records = await loadArchitecture(repositoryRoot)
-    const model = buildArchitectureModel(records.documents)
-    const connections = storedConnections(records.documents, model.elements, (_code, file, message) => {
-      throw new Error(`${file}: ${message}`)
-    })
-    const active = new Set(observations.map(observation => observation.scanner.id))
-    // Derived technology lists the contributing scanner IDs. Incomplete evidence cannot replace that pair.
-    const retained = connections.filter(row => !row.authored && row.technology.split(', ').some(id => !active.has(id)))
-    const protectedFiles = new Set([...retained, ...connections.filter(row => row.authored)]
-      .flatMap(row => [row.source, row.target]))
+    const { records, protectedFiles } = await prepareScanArchitecture(repositoryRoot, observations)
     const world = indexWorld(records)
     const findingsJob = prepareArchitectureFindings(observations)
     try {

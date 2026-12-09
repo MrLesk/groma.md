@@ -8,9 +8,9 @@ import { GromaFileSystem } from './groma-filesystem.ts'
 import { gromaInitialization } from './initialize.ts'
 import { directoryIdentity, resolveProjectTree, type MountedProject, type ProjectTree } from './project-discovery.ts'
 import { loadProjectProfile } from './project-profile.ts'
+import { loadSuperprojectFlows } from './supergraph-flows.ts'
 import {
   buildSuperprojectLinkIndex,
-  loadSuperprojectFlows,
   loadSuperprojectRelationships,
   type ResolvedSuperprojectConnection,
   type SuperprojectLinkIndex,
@@ -326,6 +326,7 @@ function composeSliceFlowsAndGroups(
 async function composeSupergraph(
   tree: ProjectTree,
   onFilesystemAccess?: FilesystemAccessHandler,
+  options?: { skipBrokenFlows?: boolean },
 ): Promise<{ slices: LoadedSlice[]; linkIndex: SuperprojectLinkIndex; model: AnnotatedArchitectureModel }> {
   const rootIdentity = await directoryIdentity(tree.root)
   const canonicalTreeRoot = rootIdentity?.canonicalRoot ?? tree.root
@@ -351,7 +352,9 @@ async function composeSupergraph(
   const elements = composeSupergraphElements(slices, suppressed, linked)
   const relationships = composeSupergraphRelationships(slices, suppressed, superConnections)
   const { flows: sliceFlows, groups, drafts } = composeSliceFlowsAndGroups(slices, suppressed, relationships)
-  const superFlows = await loadSuperprojectFlows(tree.root, linkIndex, relationships, onFilesystemAccess)
+  const superFlows = await loadSuperprojectFlows(tree.root, linkIndex, relationships, onFilesystemAccess, {
+    skipBroken: options?.skipBrokenFlows,
+  })
   return {
     slices,
     linkIndex,
@@ -383,7 +386,7 @@ export async function loadSuperprojectAuthoringContext(tree: ProjectTree): Promi
   linkIndex: SuperprojectLinkIndex
   model: AnnotatedArchitectureModel
 }> {
-  const { linkIndex, model } = await composeSupergraph(tree)
+  const { linkIndex, model } = await composeSupergraph(tree, undefined, { skipBrokenFlows: true })
   return { linkIndex, model }
 }
 

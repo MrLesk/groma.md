@@ -430,8 +430,10 @@ output prints the name.
 
 Multiple scanners may contribute references to one element. Code references
 appear in details; they are not C4 concepts or another viewer level. Later scans
-may refresh supported symbols but preserve curated file membership, unowned
-metadata, and authored Markdown. The exact source path has one owner across
+may refresh supported symbols, follow unambiguous 1-to-1 Git file renames in
+place across `groma.code` and stored relationships, and remove deleted source
+files once their owning scanner runs, while preserving curated file membership,
+unowned metadata, and authored Markdown. The exact source path has one owner across
 scanners. Separate scanner contributions do not create duplicate owners. Core
 compares overlapping source-unit declarations to associate explicitly related
 files on a fresh scan or attach new unowned members to an existing component.
@@ -527,11 +529,14 @@ that file an owner, it transfers the row into the new owner document and the
 relationship joins the map again. Incoming rows stay with their own source;
 their target file links continue to resolve through current ownership. An empty
 former owner cannot be removed while it holds these waiting rows; scan first
-to place them, then remove the empty component.
+to place live files, or repoint or remove stale rows when the file was deleted,
+then remove the empty component.
 
 `groma add relation <source> <target> --description <text>
 --technology <text>` declares a current interaction. `groma edit relation`
-changes its text. The web Edit view addresses the displayed endpoint pair.
+changes its text, and `--new-source <endpoint>` or `--new-target <endpoint>`
+repoints its endpoints when a file was split or moved outside Git rename
+detection. The web Edit view addresses the displayed endpoint pair.
 Relationship details distinguish derived interactions from authored rows. Editing
 a derived interaction creates authored text for that exact endpoint pair.
 
@@ -542,9 +547,11 @@ relation <source> <target>` explicitly accepts it. A relationship's status is
 independent of the endpoint statuses.
 Finding a source dependency does not accept a draft interaction.
 
-`groma remove relation <source> <target>` removes a draft row or a current
-row with a virtual component as an endpoint. A flow that uses it blocks removal.
-Other current rows stay: the next scan would derive them again.
+`groma remove relation <source> <target>` removes a draft row, a current
+row whose file endpoint is missing on disk or has no component owner, or a
+current row with a virtual component as an endpoint. A flow that currently
+resolves through it blocks removal. Other current rows between live owned
+source files stay: the next scan would derive them again.
 
 Once a virtual component takes source files through `groma edit <id> --combine`,
 it is named by a file like any component that owns code. The combine is

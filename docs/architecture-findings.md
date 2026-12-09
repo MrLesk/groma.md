@@ -2,15 +2,23 @@
 
 ## CLI check
 
-Run `groma lint` to check for architecture issues. The first rule reports possible
-duplicate logic, with operation names and source file:line locations. It uses
-current evidence from configured, installed scanners and respects project
-exclusions. It does not write architecture records or change scanner selections.
+Run `groma lint` to check for architecture drift and possible duplicate logic:
 
-The command exits with code 1 when it finds issues or a scanner fails, and 0
-otherwise. An empty result applies only to the available scanner evidence;
-it does not mean that every source file was checked. Run `groma plugin list`
-to see which scanners are installed.
+- **Architecture drift** checks the saved Markdown records directly (including
+  `<groma-root>/relationships.md` in superprojects), without requiring installed
+  scanners. It reports stored authored or draft relationships whose file endpoint
+  is missing on disk or has no component owner, plus components still holding
+  waiting detached source relationship rows, with the `groma edit relation` or
+  `groma remove relation` command to resolve them.
+- **Duplicate logic** reports possible duplicate operation bodies, with operation
+  names and source `file:line` locations. It uses current evidence from
+  configured, installed scanners and respects project exclusions.
+
+`groma lint` does not write architecture records or change scanner selections.
+The command exits with code 1 when it finds drift or duplicate issues or a scanner
+fails, and 0 otherwise. An empty duplicate result applies only to the available
+scanner evidence; it does not mean that every source file was checked. Run
+`groma plugin list` to see which scanners are installed.
 
 ## Review findings
 

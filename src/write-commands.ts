@@ -171,6 +171,8 @@ export function registerWriteCommands(program: Command): void {
     .option('--combine <ids...>', 'combine empty sibling systems, containers or components into this one; their containers, components or files move to it')
     .option('--detach <files...>', 'detach these source files from the component')
     .option('--id <new-id>', 'rename this element; its document and the documents under it move with it')
+    .option('--new-source <endpoint>', 'repoint the source file or concept ID of a relation')
+    .option('--new-target <endpoint>', 'repoint the target file or concept ID of a relation')
     .addHelpText('after', `\n${iconNamesHelp()}\n\nAgent guides: groma agent-instructions`)
     .action(async (id: string, ids: string[], options) => {
       try {
@@ -197,6 +199,8 @@ export function registerWriteCommands(program: Command): void {
           combine: options.combine,
           detach: options.detach,
           newId: options.id,
+          newSource: options.newSource,
+          newTarget: options.newTarget,
         })
         printWriteResult(edited)
       } catch (error) {
