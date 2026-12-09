@@ -4,6 +4,7 @@ import { version as typescriptVersion } from 'typescript'
 
 import {
   createScanObservation,
+  type ScanContext,
   type ScanObservation,
 } from '@groma/scanner'
 
@@ -114,8 +115,12 @@ function scopeNames(scopeFiles: string[]): Map<string, string> {
 }
 
 /** The scan reads only `files`: its sources, and the configs, workspace manifests and entry declarations among them. */
-export async function scanTypeScriptSource(repositoryRoot: string, files: readonly string[]): Promise<ScanObservation | undefined> {
-  const graph = await buildImportGraph(repositoryRoot, files)
+export async function scanTypeScriptSource(
+  repositoryRoot: string,
+  files: readonly string[],
+  context?: ScanContext,
+): Promise<ScanObservation | undefined> {
+  const graph = await buildImportGraph(repositoryRoot, files, context)
   if (graph.files.length === 0) return undefined
   const scopeFiles = inferScopeFiles(graph, await packageBins(repositoryRoot, files))
   const placements = placementByFile(graph, scopeFiles)

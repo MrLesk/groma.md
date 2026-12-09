@@ -25,6 +25,8 @@ groma:
       file: plugins/scanners/entry-points/source.ts
     - scanner: typescript
       file: plugins/scanners/workspace-packages.ts
+    - scanner: typescript
+      file: plugins/scanners/worker-process.ts
   color: violet
   icon: blocks
 description: Finds source projects, workspace packages, and JavaScript entry points

@@ -1,9 +1,13 @@
 import { expect, spyOn, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import type { ScannerPlugin } from '@groma/scanner'
 import { API, Program } from 'typescript/async'
 
+import { buildPackage } from '../plugins/scanners/typescript/build.ts'
 import manifest from '../plugins/scanners/typescript/package.json'
 import typescript from '../plugins/scanners/typescript/src/index.ts'
 import { buildImportGraph } from '../plugins/scanners/typescript/src/graph.ts'
@@ -150,6 +154,95 @@ test.concurrent('each project\'s compiler program is released before the next pr
   } finally {
     created.mockRestore()
     released.mockRestore()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('packaged TypeScript scanner bundles standard library declarations and scans @types/bun imports (#251)', async () => {
+  const packaged = await mkdtemp(path.join(os.tmpdir(), 'groma-ts-pkg-'))
+  const root = await monorepo({
+    'package.json': json({ name: 'bun-repro' }),
+    'tsconfig.json': json({
+      compilerOptions: { strict: true, module: 'ESNext', moduleResolution: 'Bundler', types: [] },
+      include: ['src'],
+    }),
+    'src/a.ts': "import type { ServerWebSocket } from 'bun'\nexport const handle = (ws: ServerWebSocket<number>) => ws\n",
+  })
+  try {
+    const repoModules = path.resolve(import.meta.dir, '../node_modules')
+    await mkdir(path.join(root, 'node_modules/@types'), { recursive: true })
+    await symlink(path.join(repoModules, '@types/bun'), path.join(root, 'node_modules/@types/bun'))
+    if (existsSync(path.join(repoModules, 'bun-types'))) {
+      await symlink(path.join(repoModules, 'bun-types'), path.join(root, 'node_modules/bun-types'))
+    }
+    await buildPackage(packaged)
+    const distDir = path.join(packaged, 'dist', `${process.platform}-${process.arch}`)
+    expect(existsSync(path.join(distDir, 'lib.es5.d.ts'))).toBe(true)
+    expect(existsSync(path.join(distDir, 'lib.esnext.d.ts'))).toBe(true)
+
+    const builtScanner = (await import(pathToFileURL(path.join(packaged, 'src/index.js')).href)).default as ScannerPlugin
+    const breadcrumbs: string[] = []
+    const observation = await builtScanner.scan(root, {}, await typescriptFiles(root), {
+      reportProgress: detail => breadcrumbs.push(detail),
+    })
+    expect(observation?.files.map(file => file.file)).toEqual(['src/a.ts'])
+    expect(breadcrumbs).toEqual(['tsconfig.json'])
+  } finally {
+    await rm(packaged, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('compiler errors skip hanging program.dispose() and wedged disposals respawn the worker for later projects', async () => {
+  const fastConfig = json({ compilerOptions: { noLib: true, types: [], module: 'ESNext', moduleResolution: 'Bundler' }, include: ['src'] })
+  const root = await monorepo({
+    'packages/first/tsconfig.json': fastConfig,
+    'packages/first/src/index.ts': 'export function first(): number { return 1 }\n',
+    'packages/second/tsconfig.json': fastConfig,
+    'packages/second/src/index.ts': 'export function second(): number { return 2 }\n',
+  })
+  const marker = path.basename(root)
+  const originalGetSourceFile = Program.prototype.getSourceFile
+  const originalDispose = Program.prototype.dispose
+  const taintedPrograms = new WeakSet<Program>()
+  let failNext = true
+  let hangNextDispose = false
+
+  const getSourceSpy = spyOn(Program.prototype, 'getSourceFile').mockImplementation(async function (this: Program, file: string) {
+    if (file.includes(marker)) {
+      if (failNext) {
+        taintedPrograms.add(this)
+        throw new Error('panic: simulated tsgo checker failure')
+      }
+      if (hangNextDispose && file.includes('packages/first')) {
+        taintedPrograms.add(this)
+      }
+    }
+    return originalGetSourceFile.call(this, file)
+  })
+  const disposeSpy = spyOn(Program.prototype, 'dispose').mockImplementation(function (this: Program) {
+    if (taintedPrograms.has(this)) return new Promise<void>(() => {})
+    return originalDispose.call(this)
+  })
+
+  try {
+    const files = await typescriptFiles(root)
+    await expect(scanTypeScriptSource(root, files)).rejects.toThrow('panic: simulated tsgo checker failure')
+
+    failNext = false
+    hangNextDispose = true
+    const breadcrumbs: string[] = []
+    const observation = await scanTypeScriptSource(root, files, {
+      reportProgress: detail => breadcrumbs.push(detail),
+    })
+    expect(observation?.files.map(file => file.file).sort()).toEqual([
+      'packages/first/src/index.ts',
+      'packages/second/src/index.ts',
+    ])
+    expect(breadcrumbs.sort()).toEqual(['packages/first/tsconfig.json', 'packages/second/tsconfig.json'])
+  } finally {
+    getSourceSpy.mockRestore()
+    disposeSpy.mockRestore()
     await rm(root, { recursive: true, force: true })
   }
 })

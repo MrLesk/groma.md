@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import type { ScanDiagnostic, ScanHttpEndpoint, ScanHttpRequest, ScanSymbol, ScanOperation, ScanInvocation } from '@groma/scanner'
+import type { ScanContext, ScanDiagnostic, ScanHttpEndpoint, ScanHttpRequest, ScanSymbol, ScanOperation, ScanInvocation } from '@groma/scanner'
 
 import { typeScriptSources } from './files.ts'
 import { displayName, kebabCase } from './naming.ts'
@@ -58,10 +58,14 @@ export async function packageName(repositoryRoot: string, files: readonly string
 }
 
 /** The graph of the TypeScript sources among `files`, compiled with the configs and workspace manifests among them. */
-export async function buildImportGraph(repositoryRoot: string, files: readonly string[]): Promise<ImportGraph> {
+export async function buildImportGraph(
+  repositoryRoot: string,
+  files: readonly string[],
+  context?: ScanContext,
+): Promise<ImportGraph> {
   const paths = typeScriptSources(files)
   const sources = new Set(paths)
-  const { files: analyses, operations, invocations, httpEndpoints, httpRequests, entries, diagnostics, buildOutputs } = await analyzeSourceFiles(repositoryRoot, paths, files)
+  const { files: analyses, operations, invocations, httpEndpoints, httpRequests, entries, diagnostics, buildOutputs } = await analyzeSourceFiles(repositoryRoot, paths, files, context)
   const nodes = new Map<string, ImportGraphNode>()
   for (const analysis of analyses) {
     const node = nodes.get(analysis.file) ?? { file: analysis.file, imports: [], importedBy: [], symbols: [] }

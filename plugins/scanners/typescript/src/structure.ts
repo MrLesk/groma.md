@@ -4,7 +4,7 @@ import { SyntaxKind } from 'typescript/ast'
 
 import type { CodeFile, SourceReference } from '@groma/scanner'
 import { outlineSource } from '../../typescript-outline.ts'
-import { compilerApi } from './compiler.ts'
+import { closeCompilerApi, compilerApi } from './compiler.ts'
 
 /**
  * Outline each referenced file under the shared TypeScript-family rules. The program parses only those files: an outline
@@ -29,6 +29,6 @@ export async function readCodeStructure(
     }
     return files
   } finally {
-    await api.close()
+    await closeCompilerApi(api)
   }
 }

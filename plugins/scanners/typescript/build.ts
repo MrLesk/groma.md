@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,9 +14,9 @@ export async function buildPackage(destination: string): Promise<void> {
   const worker = path.join(path.dirname(compilerRequire.resolve(`@typescript/typescript-${platform}/package.json`)), 'lib')
   const output = path.join(destination, 'dist', platform)
   await mkdir(output, { recursive: true })
-  for (const file of [process.platform === 'win32' ? 'tsc.exe' : 'tsc', 'lib.d.ts']) {
-    await cp(path.join(worker, file), path.join(output, file))
-  }
+  const executable = process.platform === 'win32' ? 'tsc.exe' : 'tsc'
+  const assets = (await readdir(worker)).filter(file => file === executable || file.endsWith('.d.ts'))
+  await Promise.all(assets.map(file => cp(path.join(worker, file), path.join(output, file))))
   const result = await Bun.build({
     entrypoints: [path.join(root, 'src/index.ts')], outdir: path.join(destination, 'src'),
     target: 'bun', format: 'esm', naming: 'index.js',

@@ -21,11 +21,13 @@ export function projectScanner(scanner: ScannerPlugin,
       if (!projects.length) throw new Error(`${scanner.id}: No supported project declaration was found.`)
       for (const project of projects) await scanner.checkReadiness?.(project, settings, within(root, project, files).files)
     },
-    scan: async (root, settings, files) => {
+    scan: async (root, settings, files, context) => {
       const parts = []
       for (const project of await select(root, settings, files)) {
+        context?.signal?.throwIfAborted()
         const local = within(root, project, files)
-        const observation = await scanner.scan(project, settings, local.files)
+        context?.reportProgress?.(local.key || '.')
+        const observation = await scanner.scan(project, settings, local.files, context)
         if (observation) parts.push({ key: local.key, observation: relocateObservation(observation, local.key) })
       }
       return combineObservations(parts)

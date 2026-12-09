@@ -1,20 +1,20 @@
 diff --git a/dist/api/async/client.js b/dist/api/async/client.js
-index c655734e307730a687a3946cd5197fe8fcff7d4d..fa0b49419d2081239deb2b656a18a208dbb06980 100644
+index cbe9e4e3f84972c674a9eafa8d5a50f54d28ae83..c3071f5e3b02de1993667d908b4602b26e30d66a 100644
 --- a/dist/api/async/client.js
 +++ b/dist/api/async/client.js
-@@ -60,6 +60,7 @@ export class Client {
-             }
+@@ -68,6 +68,7 @@ class RpcClient {
              this.process = spawn(resolveExePath(options), args, {
                  stdio: ["pipe", "pipe", "inherit"],
+                 windowsHide: true,
 +                env: options.env,
              });
              this.process.once("error", error => {
-                 reject(new Error(`Failed to start tsgo process: ${error.message}`));
+                 reject(new Error(`Failed to start tsc process: ${error.message}`));
 diff --git a/dist/api/options.d.ts b/dist/api/options.d.ts
-index 83509855262e069c5a849d2d59c098f6a8e2f3fe..32ab75b8b1999f2ac0a4dcc311f5603e9d4a2978 100644
+index f1638656b5f14b03c3a3aa136ce3c3ce40ec5407..bca8ab1712b145714a1053a59dd6b67fc4966cd1 100644
 --- a/dist/api/options.d.ts
 +++ b/dist/api/options.d.ts
-@@ -13,6 +13,8 @@ export interface ClientSpawnOptions {
+@@ -15,6 +15,8 @@ export interface ClientSpawnOptions {
      tsserverPath?: string | undefined;
      /** Current working directory */
      cwd?: string | undefined;

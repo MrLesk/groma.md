@@ -26,17 +26,21 @@ export interface ScannerRegistry {
   readonly scannerIds: readonly string[]
   /** Whether files Git ignores stay out of every scan. */
   readonly useGitignore: boolean
-  collectObservations(repositoryRoot: string, changedFiles?: readonly string[], onScan?: (event: ScanEvent) => void): Promise<ScanBatch>
+  collectObservations(
+    repositoryRoot: string,
+    changedFiles?: readonly string[],
+    onScan?: (event: ScanEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<ScanBatch>
   watchesFile(relativePath: string): boolean
   /** In scanner id order, the scanners whose listing reads this file before their exclusions, and those whose listing failed. */
   readersOfFile(repositoryRoot: string, file: string): Promise<FileReaders>
 }
 
-/** One scanner invocation starts once and ends on success or failure; skipped scanners emit neither. */
-export interface ScanEvent {
-  scanner: string
-  type: 'start' | 'end'
-}
+/** One scanner invocation starts once, may report progress details, and ends on success or failure; skipped scanners emit none. */
+export type ScanEvent =
+  | { scanner: string; type: 'start' | 'end' }
+  | { scanner: string; type: 'progress'; detail: string }
 
 export interface FileReaders {
   readers: string[]
@@ -165,6 +169,48 @@ function firstLine(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).split('\n')[0]!
 }
 
+async function runSelectedScanner(
+  root: string,
+  listing: readonly string[],
+  scanner: ConfiguredPlugin,
+  onScan: ((event: ScanEvent) => void) | undefined,
+  signal: AbortSignal | undefined,
+): Promise<ScanObservation | undefined> {
+  const { plugin, settings = {}, excluded } = scanner
+  if (allExcluded(listing, scanner)) return undefined
+  signal?.throwIfAborted()
+  try {
+    onScan?.({ scanner: plugin.id, type: 'start' })
+    const result = await plugin.scan(root, settings, selectedFiles(listing, scanner), {
+      signal,
+      reportProgress(detail) {
+        const trimmed = detail.trim()
+        if (trimmed) onScan?.({ scanner: plugin.id, type: 'progress', detail: trimmed })
+      },
+    })
+    return result && excludeEvidence(result, excluded)
+  } finally {
+    onScan?.({ scanner: plugin.id, type: 'end' })
+  }
+}
+
+function collectScanFailures(
+  selected: readonly ConfiguredPlugin[],
+  results: readonly PromiseSettledResult<void>[],
+  observations: Map<ConfiguredPlugin, ScanObservation>,
+  signal: AbortSignal | undefined,
+): ScannerFailure[] {
+  if (signal?.aborted) return []
+  const failures: ScannerFailure[] = []
+  for (const [index, result] of results.entries()) {
+    if (result.status !== 'rejected') continue
+    const scanner = selected[index]!
+    observations.delete(scanner)
+    failures.push(new ScannerFailure(scanner.plugin.id, result.reason))
+  }
+  return failures
+}
+
 /**
  * One source session retains complete evidence between selective rescans. Each scanner reads, is triggered by and
  * reports only the files of its selection.
@@ -192,7 +238,7 @@ export function createScannerRegistry(scanners: readonly ConfiguredPlugin[], use
     watchesFile(relativePath) {
       return scanners.some(scanner => reads(scanner)(relativePath))
     },
-    async collectObservations(root, changedFiles, onScan) {
+    async collectObservations(root, changedFiles, onScan, signal) {
       for (const scanner of scanners) {
         if (!changedFiles || changedFiles.some(reads(scanner))) pending.add(scanner)
       }
@@ -201,28 +247,12 @@ export function createScannerRegistry(scanners: readonly ConfiguredPlugin[], use
       const listing = selected.length ? await repositoryListing(root, useGitignore) : []
       // Every scanner finishes before a failure surfaces, so none keeps a child process in the repository.
       const results = await Promise.allSettled(selected.map(async scanner => {
-        const { plugin, settings = {}, excluded } = scanner
-        let result: ScanObservation | undefined
-        if (!allExcluded(listing, scanner)) {
-          try {
-            onScan?.({ scanner: plugin.id, type: 'start' })
-            result = await plugin.scan(root, settings, selectedFiles(listing, scanner))
-          } finally {
-            onScan?.({ scanner: plugin.id, type: 'end' })
-          }
-        }
-        const observation = result && excludeEvidence(result, excluded)
+        const observation = await runSelectedScanner(root, listing, scanner, onScan, signal)
         if (observation) observations.set(scanner, observation)
         else observations.delete(scanner)
         pending.delete(scanner)
       }))
-      const failures: ScannerFailure[] = []
-      for (const [index, result] of results.entries()) {
-        if (result.status !== 'rejected') continue
-        const scanner = selected[index]!
-        observations.delete(scanner)
-        failures.push(new ScannerFailure(scanner.plugin.id, result.reason))
-      }
+      const failures = collectScanFailures(selected, results, observations, signal)
       return {
         observations: scanners.map(scanner => observations.get(scanner)).filter(observation => observation !== undefined),
         failures,

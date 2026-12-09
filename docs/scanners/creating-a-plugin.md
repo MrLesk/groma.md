@@ -106,8 +106,11 @@ describes how the lists combine with the global list and `useGitignore`.
 
 groma.md lists the repository once, keeps the files the scanner's `include` list
 names, drops those the global and then the scanner's own exclusions name, and,
-while `useGitignore` holds, those Git ignores. `scan(repositoryRoot, settings, files)`
-receives the rest as repository-relative paths with `/` separators. The scanner
+while `useGitignore` holds, those Git ignores. `scan(repositoryRoot, settings, files, context)`
+receives the rest as repository-relative paths with `/` separators, plus an optional
+`ScanContext` (`{ signal?: AbortSignal; reportProgress?(detail: string): void }`) so
+multi-project or worker-backed scanners can report the current project or manifest
+during long scans and tear down child workers promptly when `signal` aborts. The scanner
 reads nothing else: it never runs Git, walks the disk or globs for inputs, and a
 file that a manifest or setting names, such as a configured input, a path
 dependency or a command, is read only when it is among `files`. A build file the

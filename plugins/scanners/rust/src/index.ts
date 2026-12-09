@@ -1,11 +1,13 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import { combineObservations } from '../../observations.ts'
+import { bindAbortTeardown, terminateChildProcess } from '../../worker-process.ts'
 import {
   parseScanObservation,
   type CodeFile,
+  type ScanContext,
   type ScanObservation,
   type ScannerPlugin,
   type ScannerSettings,
@@ -21,6 +23,7 @@ const executable = fileURLToPath(new URL(
 interface WorkerRunOptions {
   cwd: string
   timeoutSeconds?: number
+  signal?: AbortSignal
 }
 
 interface WorkerTermination {
@@ -30,16 +33,6 @@ interface WorkerTermination {
   signal: NodeJS.Signals | null
   elapsedSeconds: string
   stderr: string
-}
-
-function stopWorker(child: ChildProcess): void {
-  if (child.exitCode !== null || child.signalCode !== null) return
-  if (process.platform === 'win32' && child.pid !== undefined) {
-    const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
-    killer.once('error', () => { child.kill('SIGKILL') })
-    return
-  }
-  child.kill('SIGKILL')
 }
 
 function workerFailureMessage(outcome: WorkerTermination): string {
@@ -73,6 +66,7 @@ export async function scanRustSource(
   settings: ScannerSettings,
   files: readonly string[],
   worker = executable,
+  signal?: AbortSignal,
 ): Promise<ScanObservation> {
   const root = path.resolve(repositoryRoot)
   const timeoutSeconds = rustTimeoutSeconds(settings)
@@ -83,9 +77,11 @@ export async function scanRustSource(
     const output = await runWorker(worker, [], { ...input, files: sources }, {
       cwd: path.dirname(input.manifest),
       timeoutSeconds,
+      signal,
     })
     return parseScanObservation(output)
   } catch (error) {
+    if (signal?.aborted) throw error
     const detail = error instanceof Error ? error.message : String(error)
     throw new Error(`RUST_ANALYSIS_FAILED (${selectedManifest}): No observation was produced. ${detail}`)
   }
@@ -129,21 +125,34 @@ function runWorker(worker: string, args: string[], input: unknown, options: Work
       ? undefined
       : setTimeout(() => {
         timedOut = true
-        stopWorker(child)
+        void terminateChildProcess(child, 0)
       }, options.timeoutSeconds * 1000)
+
+    const unbindAbort = bindAbortTeardown(options.signal, () => {
+      void terminateChildProcess(child, 0)
+    })
+    const cleanup = () => {
+      clearTimeout(timer)
+      unbindAbort()
+    }
 
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')
     child.stdout.on('data', (chunk: string) => { stdout += chunk })
     child.stderr.on('data', (chunk: string) => { stderr += chunk })
     child.on('error', error => {
-      clearTimeout(timer)
+      cleanup()
       reject(error)
     })
     child.stdin.on('error', () => { /* Early worker termination is reported on close. */ })
     child.stdin.end(JSON.stringify(input))
     child.on('close', (code, exitSignal) => {
-      clearTimeout(timer)
+      cleanup()
+      if (options.signal?.aborted) {
+        const reason = options.signal.reason
+        reject(reason instanceof Error ? reason : new Error(String(reason ?? 'Rust scan aborted')))
+        return
+      }
       if (!timedOut && code === 0 && exitSignal === null) {
         resolve(stdout)
         return
@@ -174,11 +183,14 @@ const scanner = {
   },
   // Each file is parsed alone, so the outline needs no Cargo project.
   readCodeStructure: (root, references, settings = {}) => readRustCodeStructure(root, references, settings),
-  scan: async (root, settings, files) => {
+  scan: async (root, settings, files, context?: ScanContext) => {
     const parts = []
     for (const manifest of await rustProjects(root, settings, files)) {
-      const observation = await scanRustSource(root, { ...settings, manifest }, files)
-      parts.push({ key: path.relative(root, manifest).split(path.sep).join('/'), observation })
+      context?.signal?.throwIfAborted()
+      const key = path.relative(root, manifest).split(path.sep).join('/')
+      context?.reportProgress?.(key)
+      const observation = await scanRustSource(root, { ...settings, manifest }, files, executable, context?.signal)
+      parts.push({ key, observation })
     }
     return combineObservations(parts)
   },

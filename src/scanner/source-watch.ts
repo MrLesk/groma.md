@@ -101,6 +101,7 @@ export async function watchObservations(
   registry: ScannerRegistry,
   options: {
     scan?: boolean
+    signal?: AbortSignal
     onScan?: (event: ScanEvent) => void
     watchesFile?: (file: string) => boolean
     onObservations: (batch: ScanBatch, files: string[]) => void | Promise<void>
@@ -113,24 +114,26 @@ export async function watchObservations(
   let running = false
   let closed = false
   let active = Promise.resolve()
+  const stop = new AbortController()
+  const signal = options.signal ? AbortSignal.any([stop.signal, options.signal]) : stop.signal
 
   function launch(): void {
     active = run()
   }
 
   async function run(): Promise<void> {
-    if (closed) return
+    if (signal.aborted) return
     running = true
     const files = [...changed]
     changed.clear()
     try {
-      const observations = await registry.collectObservations(root, files, options.onScan)
-      if (!closed) await options.onObservations(observations, files)
+      const observations = await registry.collectObservations(root, files, options.onScan, signal)
+      if (!signal.aborted) await options.onObservations(observations, files)
     } catch (error) {
-      if (!closed) await options.onError?.(error)
+      if (!signal.aborted) await options.onError?.(error)
     } finally {
       running = false
-      if (changed.size && !closed && timer === undefined) launch()
+      if (changed.size && !signal.aborted && timer === undefined) launch()
     }
   }
 
@@ -138,12 +141,12 @@ export async function watchObservations(
     clearTimeout(timer)
     timer = setTimeout(() => {
       timer = undefined
-      if (!running && !closed) launch()
+      if (!running && !signal.aborted) launch()
     }, SETTLE_MS)
   }
 
   const watcher = await subscribeSources(root, skippedRoots(registry.useGitignore), (error, files) => {
-    if (closed) return
+    if (signal.aborted) return
     if (error) {
       options.onError?.(error)
       return
@@ -165,6 +168,7 @@ export async function watchObservations(
       if (closed) return
       closed = true
       clearTimeout(timer)
+      stop.abort()
       await watcher.unsubscribe()
       await active
     },
