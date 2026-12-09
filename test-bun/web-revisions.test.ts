@@ -88,3 +88,88 @@ test.concurrent('web history includes source-only commits and reads the selected
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test.concurrent('superproject history expands submodule gitlinks and stays disabled for untracked sibling mounts', async () => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), 'groma-super-revisions-'))
+  const runGit = (cwd: string, ...args: string[]) => execFileSync(
+    'git',
+    ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'protocol.file.allow=always', ...args],
+    { cwd, encoding: 'utf8' },
+  ).trim()
+  let subSession: Awaited<ReturnType<typeof createWebMapSession>> | undefined
+  let looseSession: Awaited<ReturnType<typeof createWebMapSession>> | undefined
+  const stubWork = {
+    async read() { return EMPTY_WORK_SNAPSHOT },
+    async readItem() { throw new Error('No task') },
+    watch() { return { close() {} } },
+  }
+  try {
+    const apiOrigin = path.join(workspace, 'api-origin')
+    await cp(path.resolve(import.meta.dir, '../test/fixtures/source-view'), apiOrigin, { recursive: true })
+    runGit(apiOrigin, 'init', '--quiet')
+    runGit(apiOrigin, 'config', 'core.autocrlf', 'false')
+    const initialSource = await readFile(path.join(apiOrigin, 'src/orders.ts'), 'utf8')
+    runGit(apiOrigin, 'add', '.')
+    runGit(apiOrigin, 'commit', '--quiet', '-m', 'Initial api service')
+
+    const superRoot = path.join(workspace, 'super')
+    await cp(path.resolve(import.meta.dir, '../test/fixtures/source-view'), superRoot, { recursive: true })
+    runGit(superRoot, 'init', '--quiet')
+    runGit(superRoot, 'config', 'core.autocrlf', 'false')
+    runGit(superRoot, 'submodule', 'add', '--quiet', apiOrigin, 'services/api')
+    await writeFile(
+      path.join(superRoot, 'groma/config.json'),
+      `${JSON.stringify({ projects: ['./services/api'] }, null, 2)}\n`,
+    )
+    runGit(superRoot, 'add', '.')
+    runGit(superRoot, 'commit', '--quiet', '-m', 'Mount api submodule')
+    const firstSuper = runGit(superRoot, 'rev-parse', 'HEAD')
+
+    const bumpedSource = 'export const ordersVersion = 2\n'
+    const checkedOutApi = path.join(superRoot, 'services/api')
+    await writeFile(path.join(checkedOutApi, 'src/orders.ts'), bumpedSource)
+    runGit(checkedOutApi, 'add', '.')
+    runGit(checkedOutApi, 'commit', '--quiet', '-m', 'Orders v2 in submodule')
+    runGit(superRoot, 'add', 'services/api')
+    runGit(superRoot, 'commit', '--quiet', '-m', 'Bump api submodule gitlink')
+    const secondSuper = runGit(superRoot, 'rev-parse', 'HEAD')
+
+    const tuiRevisions = await listGromaRevisions(superRoot)
+    expect(tuiRevisions.map(item => item.id)).toEqual([secondSuper, firstSuper])
+    expect(tuiRevisions.every(item => item.compatible)).toBe(true)
+
+    subSession = await createWebMapSession(superRoot, { scan: false, workSource: stubWork })
+    const request = (url: string) => subSession!.fetch(new Request(`http://localhost${url}`))
+    const revisions = await (await request('/revisions.json')).json() as WebRevision[]
+    expect(revisions.map(item => item.id)).toEqual([secondSuper, firstSuper])
+
+    const apiQuery = new URLSearchParams({ element: 'api::orders', file: 'api/src/orders.ts' })
+    const sourceBefore = await (await request(`/source.json?${apiQuery}&revision=${firstSuper}`)).json()
+    const sourceAfter = await (await request(`/source.json?${apiQuery}&revision=${secondSuper}`)).json()
+    expect(sourceBefore.source).toBe(initialSource)
+    expect(sourceAfter.source).toBe(bumpedSource)
+    expect((await request(`/code.json?element=api::orders&revision=${secondSuper}`)).status).toBe(200)
+
+    const diffPayload = await (await request(`/world.json?from=${firstSuper}&revision=${secondSuper}`)).json() as WebPayload
+    expect(diffPayload.comparison?.components['api::orders']?.status).toBe('modified')
+
+    // A loose superproject referencing an untracked sibling repository keeps root history disabled.
+    const looseRoot = path.join(workspace, 'loose-hub')
+    await cp(path.resolve(import.meta.dir, '../test/fixtures/source-view'), looseRoot, { recursive: true })
+    await writeFile(
+      path.join(looseRoot, 'groma/config.json'),
+      `${JSON.stringify({ projects: ['../api-origin'] }, null, 2)}\n`,
+    )
+    runGit(looseRoot, 'init', '--quiet')
+    runGit(looseRoot, 'add', '.')
+    runGit(looseRoot, 'commit', '--quiet', '-m', 'Loose polyrepo hub')
+    expect(await listGromaRevisions(looseRoot)).toEqual([])
+    looseSession = await createWebMapSession(looseRoot, { scan: false, workSource: stubWork })
+    const looseRevisions = await (await looseSession.fetch(new Request('http://localhost/revisions.json'))).json()
+    expect(looseRevisions).toEqual([])
+  } finally {
+    await subSession?.close()
+    await looseSession?.close()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})

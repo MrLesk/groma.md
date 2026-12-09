@@ -15,6 +15,8 @@ groma:
       file: src/history/comparison.ts
     - scanner: typescript
       file: src/history/snapshots.ts
+    - scanner: typescript
+      file: src/history/supergraph-history.ts
   color: blue
   icon: history
 description: Loads Git snapshots of architecture without changing working files

@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { loadAnnotatedArchitecture } from '../core.ts'
-import { loadProjectProfile } from '../project-profile.ts'
+import type { ProjectTree } from '../project-discovery.ts'
+import { loadEffectiveProjectProfile } from '../project-profile.ts'
+import { superprojectTreeIfConfigured } from '../supergraph.ts'
 import type { GitRevision } from './revisions.ts'
 import { withGitRevision } from './revisions.ts'
 import { compareArchitecture, ownedFiles, type SourceTexts } from './comparison.ts'
@@ -12,15 +14,28 @@ export function atRevision<T>(root: string, revision: GitRevision | null, read: 
 }
 
 export async function readSnapshot(root: string) {
-  const [world, project] = await Promise.all([loadAnnotatedArchitecture(root), loadProjectProfile(root)])
+  const [world, project] = await Promise.all([loadAnnotatedArchitecture(root), loadEffectiveProjectProfile(root)])
   if (project === undefined) throw new Error('No Groma architecture in this revision')
   return { world, project }
 }
 
-/** Missing files are meaningful deletions; other read failures remain visible. */
+function resolveSnapshotFilePath(snapshotRoot: string, tree: ProjectTree | undefined, file: string): string {
+  if (tree !== undefined) {
+    const slash = file.indexOf('/')
+    if (slash > 0) {
+      const key = file.slice(0, slash)
+      const slice = tree.architectureProjects.find(project => project.key === key)
+      if (slice !== undefined) return path.join(slice.root, file.slice(slash + 1))
+    }
+  }
+  return path.join(snapshotRoot, file)
+}
+
+/** Missing files are meaningful deletions; slice-prefixed supergraph paths resolve to their mounted slice root. */
 export async function readSourceTexts(root: string, files: string[]): Promise<SourceTexts> {
+  const tree = await superprojectTreeIfConfigured(root)
   return Object.fromEntries(await Promise.all(files.map(async file => {
-    try { return [file, await readFile(path.join(root, file), 'utf8')] }
+    try { return [file, await readFile(resolveSnapshotFilePath(root, tree, file), 'utf8')] }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [file, undefined]
       throw error

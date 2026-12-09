@@ -35,10 +35,10 @@ groma init "Shop" --directory groma
 `groma scan` updates Markdown from this repo and prints `ok`. A viewer
 shows the world. `groma view` opens the terminal map (text without a
 TTY). `groma web` serves the isometric web map in the browser and pins
-live Backlog work on the element each task touched last. In a folder that lists
-[several projects](viewers/web/index.md#several-projects), it serves all of them. `groma export
+live Backlog work on the element each task touched last. In a superproject that lists
+[mounted projects](viewers/web/index.md#multi-repository-superprojects-and-linked-external-systems), it composes them on one map. `groma export
 <directory>` writes a read-only static working-tree snapshot without tasks.
-Use `--revision <commit>` for one commit, add `--from <commit>` for comparison,
+Use `--revision <commit>` (or `<project>=<commit>` tuples on a superproject) for one snapshot, add `--from <commit>` for comparison,
 or pass `--include-filter` and `--exclude-filter` to publish a tag-selected subset.
 On a TTY, `groma instructions` opens the local guide screen. A named guide or
 non-interactive use prints the human guide as plain text. Agent operating rules

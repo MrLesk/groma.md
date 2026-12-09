@@ -1,4 +1,11 @@
 import type { StructuralResult } from '../../curate.ts'
+import {
+  localSliceGraph,
+  readElementOutlineAtRevision,
+  resolveSliceRoot,
+  resolveSupergraphSliceRevision,
+  stripSlicePrefix,
+} from '../../history/supergraph-history.ts'
 import type { ProjectTree } from '../../project-discovery.ts'
 import { splitSupergraphId } from '../../supergraph.ts'
 import { hasSuperprojectFlow } from '../../supergraph-links.ts'
@@ -6,45 +13,8 @@ import type { ArchitectureGraph, WorkItem, WorkSnapshot } from '../../types.ts'
 import type { WebPayload } from './payload.ts'
 import { readTaskDiff } from '../source/diff.ts'
 import { readSource, type SourcePayload } from '../source/read.ts'
-import { readCodeStructure, type CodeFile } from '../source/structure.ts'
 
-function resolveSliceRoot(tree: ProjectTree | undefined, fallbackRoot: string, sliceKey: string | undefined): string {
-  if (tree === undefined || sliceKey === undefined || sliceKey === 'root') return fallbackRoot
-  return tree.architectureProjects.find(project => project.key === sliceKey)?.root ?? fallbackRoot
-}
-
-function stripSlicePrefix(sliceKey: string | undefined, file: string): string {
-  if (sliceKey === undefined) return file
-  const prefix = `${sliceKey}/`
-  return file.startsWith(prefix) ? file.slice(prefix.length) : file
-}
-
-function localElementWorld(world: ArchitectureGraph, elementId: string, sliceKey: string | undefined): ArchitectureGraph {
-  if (sliceKey === undefined) return world
-  return {
-    ...world,
-    elements: world.elements.map(item => item.representationId !== elementId ? item : {
-      ...item,
-      code: item.code.map(ref => ({ ...ref, file: stripSlicePrefix(sliceKey, ref.file) })),
-    }),
-  }
-}
-
-export async function readElementCodeStructure(
-  repositoryRoot: string,
-  tree: ProjectTree | undefined,
-  world: ArchitectureGraph,
-  revision: string | null,
-  elementId: string,
-): Promise<readonly CodeFile[] | undefined> {
-  const { projectKey } = splitSupergraphId(elementId)
-  const targetRoot = resolveSliceRoot(tree, repositoryRoot, projectKey)
-  const files = await readCodeStructure(targetRoot, localElementWorld(world, elementId, projectKey), revision, elementId)
-  if (files === undefined || projectKey === undefined || tree === undefined) return files
-  return files.map(entry => ({ ...entry, file: `${projectKey}/${entry.file}` }))
-}
-
-export async function readElementSource(
+async function readElementSource(
   repositoryRoot: string,
   tree: ProjectTree | undefined,
   world: ArchitectureGraph,
@@ -57,16 +27,12 @@ export async function readElementSource(
     ? tree.architectureProjects.find(item => item.key === file.slice(0, fileSlash))?.key
     : undefined
   const sliceKey = fileKey ?? splitSupergraphId(elementId).projectKey
-  const targetRoot = resolveSliceRoot(tree, repositoryRoot, sliceKey)
+  const resolved = await resolveSupergraphSliceRevision(repositoryRoot, tree, revision, sliceKey)
   const localFile = stripSlicePrefix(sliceKey, file)
-  const localWorld: ArchitectureGraph = sliceKey === undefined ? world : {
-    ...world,
-    elements: world.elements.map(item => ({
-      ...item,
-      code: item.code.map(ref => ({ ...ref, file: stripSlicePrefix(sliceKey, ref.file) })),
-    })),
-  }
-  return readSource(targetRoot, localWorld, revision, elementId, localFile)
+  return readSource(resolved.targetRoot, localSliceGraph(world, sliceKey), resolved.revision, elementId, localFile, {
+    isolateGitEnv: resolved.isolateGitEnv,
+    subPathPrefix: resolved.subPathPrefix,
+  })
 }
 
 export async function readSupergraphTaskDiff(
@@ -128,7 +94,7 @@ export async function sourceSelectionResponse(
   applyComparisonCodeSelection(selected, element, file, reads)
   if (reads === 'code') {
     try {
-      const structure = await readElementCodeStructure(repositoryRoot, tree, selected.world, selected.revision?.id ?? null, element)
+      const structure = await readElementOutlineAtRevision(repositoryRoot, tree, selected.world, selected.revision?.id ?? null, element)
       return structure === undefined ? new Response('Component not found', { status: 404 }) : Response.json(structure)
     } catch (error) {
       return new Response(error instanceof Error ? error.message : String(error), { status: 500 })

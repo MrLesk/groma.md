@@ -15,6 +15,7 @@ export async function readSource(
   revision: string | null,
   elementId: string,
   file: string,
+  options: { isolateGitEnv?: boolean; subPathPrefix?: string } = {},
 ): Promise<SourcePayload | undefined> {
   const element = world.elements.find(candidate => (
     candidate.kind === 'component'
@@ -25,11 +26,14 @@ export async function readSource(
     ?? world.elements.flatMap(candidate => candidate.code).find(candidate => candidate.file === file)
   if (reference === undefined) return undefined
 
+  const relativeFile = options.subPathPrefix === undefined
+    ? reference.file
+    : `${options.subPathPrefix}/${reference.file}`
   const load = async (root: string): Promise<SourcePayload> => {
-    const source = await readFile(path.join(root, reference.file), 'utf8')
+    const source = await readFile(path.join(root, relativeFile), 'utf8')
     return { source }
   }
   return revision === null
     ? load(repositoryRoot)
-    : withGitRevision(repositoryRoot, revision, load)
+    : withGitRevision(repositoryRoot, revision, load, options.isolateGitEnv === true)
 }

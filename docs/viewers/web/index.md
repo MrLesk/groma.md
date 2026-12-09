@@ -67,7 +67,7 @@ A superproject lists relative repository paths under `projects` in `<groma-root>
 Superprojects compose recursively across nested levels:
 
 - Opening `groma web` in a superproject serves one combined C4 map across all mounted repositories at `/` without starting language compiler sessions on startup.
-- The header project switcher navigates between `All projects` (`/`) and any mounted subproject or leaf repository (`/projects/<key>/`), where single-repository scanning and Git history live.
+- The header project switcher navigates between `All projects` (`/`) and any mounted subproject or leaf repository (`/projects/<key>/`), where single-repository scanning and per-repository Git history live. When the superproject root is a Git repository and every mounted `projects` entry is tracked inside its Git tree (as subdirectories or submodule gitlinks), Time Machine is also enabled at `/` and expands submodule gitlinks automatically; for loose sibling checkouts, `/` stays live-only.
 - An external system (`externals/<id>.md`) can declare `groma.project: "../shop-be"` (or `../shop-be#orders`). When opened standalone, its details pane offers switching into that project at `/linked/<id>/`. When both repositories are mounted in the same superproject, Groma hides that external placeholder and its coarse external-system edges so internal `C4 System` and `C4 Container` elements never become route endpoints.
 - Cross-repository relationships and multi-repository flows live in the superproject's own `<groma-root>/relationships.md` (linking exact source files, virtual components, actors, or unmounted external systems) and `<groma-root>/flows/<id>.md` (linking component documents across mounted repositories).
 
@@ -106,9 +106,24 @@ groma export ./site --from "$BASE_SHA" --revision "$HEAD_SHA"
 The site opens the comparison from the older commit to the newer one, whichever
 order `--from` and `--revision` name. Closing the comparison opens the newer
 commit, and the revision picker offers the two exported commits.
-`web/export.ts` packages the shared history comparison, map layout, source
-contents, and outlines; `web/data.ts` selects those bundled views through the
-same read boundary used by the live viewer.
+
+On a superproject whose mounted repositories are Git submodules, a single bare
+commit on `--revision` and `--from` expands every submodule gitlink automatically.
+For superprojects mounting independent repositories (or previewing changes in a
+subset of repositories), pass repeatable or comma-separated `<project>=<commit>`
+tuples (with optional `root=<commit>` when the superproject hub itself is in Git;
+omitted Git-backed projects default to `HEAD`, and comparison runs from `--from`
+to `--revision` in the order given):
+
+```sh
+groma export ./site \
+  --from shop-fe=v1.2.0,shop-be=v2.4.0 \
+  --revision shop-fe=v1.3.0,shop-be=v2.5.0
+```
+
+`web/export.ts` and `history/supergraph-history.ts` package the shared history
+comparison, map layout, source contents, and outlines; `web/data.ts` selects
+those bundled views through the same read boundary used by the live viewer.
 
 ### Filtered exports
 

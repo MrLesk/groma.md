@@ -14,7 +14,11 @@ import { workSourceSession } from '../../work/sources.ts'
 import { ownedFiles } from '../../history/comparison.ts'
 import { readComparison } from '../../history/snapshots.ts'
 import { measuredSheetScene } from '../../sheet/scene.ts'
-import { listGitRevisions, withGitRevision } from '../../history/revisions.ts'
+import {
+  listGitRevisions,
+  trackedSuperprojectHistoryPaths,
+  withGitRevision,
+} from '../../history/revisions.ts'
 import { renderPage } from './page.ts'
 import { loadThemes } from '../../themes/configured.ts'
 import type { WebMapPayload, WebPayload, WebRevision, WebWorkPayload } from './payload.ts'
@@ -93,12 +97,15 @@ export async function createWebMapSession(
 
   /** History is read once when requested; opening the current map does not need snapshots. */
   function readRevisions(): Promise<WebRevision[]> {
-    if (superTree !== undefined) return Promise.resolve([])
-    revisionRead ??= listGitRevisions(repositoryRoot).then(next => {
+    revisionRead ??= (async () => {
+      if (superTree !== undefined && (await trackedSuperprojectHistoryPaths(repositoryRoot, superTree)) === undefined) {
+        return []
+      }
+      const next = await listGitRevisions(repositoryRoot)
       revisions = next
       map = { ...map, revisions }
       return revisions
-    })
+    })()
     return revisionRead
   }
 

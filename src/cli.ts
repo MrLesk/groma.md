@@ -160,11 +160,15 @@ async function initializeProject(
 
 interface ExportCommandOptions {
   url?: string
-  revision?: string
-  from?: string
+  revision?: string[]
+  from?: string[]
   /** Comma-separated tags, as typed. */
   includeFilter?: string
   excludeFilter?: string
+}
+
+function collectRepeatableOption(value: string, previous: string[] = []): string[] {
+  return [...previous, value]
 }
 
 async function exportWeb(directory: string, options: ExportCommandOptions): Promise<void> {
@@ -307,8 +311,8 @@ program
   .description('Export the browser map as a read-only static site')
   .argument('<directory>', 'output directory')
   .option('--url <url>', 'public URL of the exported directory, for social previews')
-  .option('--revision <commit>', 'export this commit instead of the working tree')
-  .option('--from <commit>', 'compare this starting commit with --revision')
+  .option('--revision <commit>', 'export this commit or <project>=<commit> tuple instead of the working tree', collectRepeatableOption)
+  .option('--from <commit>', 'compare this starting commit or <project>=<commit> tuple with --revision', collectRepeatableOption)
   .option('--include-filter <tags>', 'export the elements these comma-separated tags light, including group members, flow step ends and their parents')
   .option('--exclude-filter <tags>', 'omit elements matching these comma-separated tags and groups or flows that carry them')
   .addOption(new Option('--watch').hideHelp())
