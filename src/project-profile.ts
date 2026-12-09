@@ -1,6 +1,8 @@
 import path from 'node:path'
-import { parseMarkdown, parseFrontmatter } from 'comark'
+import { parseFrontmatter } from 'comark'
 import { renderFrontmatter } from 'comark/render'
+
+import { parseArchitectureMarkdown } from './architecture-markdown.ts'
 
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { gromaInitialization } from './initialize.ts'
@@ -41,7 +43,7 @@ export async function parseProjectProfile(
   source: string,
   sourceFilename = 'project.md',
 ): Promise<ProjectProfile> {
-  const { frontmatter, nodes } = await parseMarkdown(source)
+  const { frontmatter, nodes } = await parseArchitectureMarkdown(source)
   const { content } = parseFrontmatter(source)
   const metadata = requireProjectMetadata(frontmatter, sourceFilename)
   const overview = requireProjectOverview(nodes, content, sourceFilename)

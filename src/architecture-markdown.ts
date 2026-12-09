@@ -1,10 +1,30 @@
 import path from 'node:path'
 
+import { createMarkdownParser } from 'comark'
+import frontmatter from 'comark/plugins/frontmatter'
+import taskList from 'comark/plugins/task-list'
+
 import type {
   ArchitectureDocument,
   MarkdownElement,
   MarkdownNode,
 } from './types.ts'
+
+/**
+ * Parses OKF architecture Markdown as standard CommonMark + GFM tables and task lists,
+ * without Comark's raw-HTML or MDC component capture swallowing angle-bracket generics or `::` lines.
+ */
+export const parseArchitectureMarkdown = createMarkdownParser({
+  registerDefaultPlugins: false,
+  autoClose: false,
+  plugins: [frontmatter(), taskList()],
+})
+
+/** Normalizes Windows backslashes and leading `./` on repository-relative CLI or API file paths. */
+export function normalizeRepositoryPath(value: string): string {
+  const posix = value.trim().replaceAll('\\', '/').replace(/^(?:\.\/)+/, '')
+  return posix === '' ? value.trim() : path.posix.normalize(posix)
+}
 
 type InvalidMarkdown = (code: string, sourceFilename: string, message: string) => never
 
@@ -61,7 +81,7 @@ export function relationshipTargetFilename(sourceFilename: string, href: unknown
   if (typeof href !== 'string') return null
   let decodedHref: string
   try {
-    decodedHref = decodeURIComponent(href.split('#', 1)[0])
+    decodedHref = decodeURIComponent(href.split('#', 1)[0]!).replaceAll('\\', '/')
   } catch {
     return null
   }

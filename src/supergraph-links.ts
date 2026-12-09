@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import { renderFrontmatter } from 'comark/render'
 
-import { inlineLinkTarget } from './architecture-markdown.ts'
+import { inlineLinkTarget, normalizeRepositoryPath } from './architecture-markdown.ts'
 import { ArchitectureModelError } from './architecture-model.ts'
 import { checkEdit, type EditValues } from './authoring-conflict.ts'
 import { elementLink, withElementLinks } from './element-links.ts'
@@ -219,7 +219,7 @@ function canonicalEndpoint(
   role: 'source' | 'target',
   index: SuperprojectLinkIndex,
 ): { stored: string; owner: ArchitectureElement; namedElement?: ArchitectureElement } {
-  const cleaned = rawInput.trim().replace(/^\.\//, '')
+  const cleaned = normalizeRepositoryPath(rawInput)
   const diskCandidate = index.displayToDiskFile.get(cleaned) ?? cleaned
   const fileOwner = index.ownerByDiskFile.get(diskCandidate)
   if (fileOwner !== undefined) return { stored: diskCandidate, owner: fileOwner }

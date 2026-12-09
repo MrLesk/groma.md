@@ -54,7 +54,7 @@ export function withElementLinks(
   elements: readonly LinkedElement[],
 ): string {
   const byDocument = new Map(elements.map(element => [element.sourceFilename, element]))
-  const lines = source.split('\n')
+  const lines = source.replaceAll('\r\n', '\n').split('\n')
   const sectionOf = sectionOfEachLine(lines)
   return lines.map((line, index) => {
     if (!sections.has(sectionOf[index] ?? '')) return line

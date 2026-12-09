@@ -258,6 +258,8 @@ test.concurrent('sanitized Markdown renderer auto-links C4 and Backlog IDs, norm
     const html = await renderMarkdownHtml([
       'Coordinates orders with @shop and TASK-694 while editing `orders` in src/orders.ts.',
       '',
+      'Returns Task<CommandResult> to callers.',
+      '',
       'Explicit link: [Orders](../systems/shop/containers/api/components/orders.md "orders")',
       '',
       '![Diagram](../../assets/arch.png)',
@@ -273,8 +275,9 @@ test.concurrent('sanitized Markdown renderer auto-links C4 and Backlog IDs, norm
     expect(html).toContain('href="?component=orders" data-nav-kind="component" data-nav-id="orders"')
     expect(html).toContain('href="?system=shop" data-nav-kind="system" data-nav-id="shop"')
     expect(html).toContain('href="?task=TASK-694" data-nav-kind="task" data-nav-id="TASK-694"')
-    // Code spans and file paths like src/orders.ts are not auto-linked
+    // Code spans and file paths like src/orders.ts are not auto-linked, and <Type> generics stay intact
     expect(html).toContain('<code>orders</code> in src/orders.ts.')
+    expect(html).toContain('Returns Task&lt;CommandResult&gt; to callers.')
     // Relative asset paths normalize to bundle-root assets/...
     expect(html).toContain('src="assets/arch.png"')
     // Callouts render without unsafe attributes and scripts/javascript URLs are sanitized

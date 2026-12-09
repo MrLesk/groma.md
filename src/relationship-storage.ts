@@ -1,9 +1,8 @@
-import { parseMarkdown, parseFrontmatter } from 'comark'
 import { markdownHref, sectionOfEachLine } from './architecture-markdown.ts'
 import { buildArchitectureModel } from './architecture-model.ts'
 import { elementLink, type LinkedElement } from './element-links.ts'
 import { sourceIndex } from './source-index.ts'
-import { readDocument, writeDocument } from './markdown-emitter.ts'
+import { parsedDocument, readDocument, writeDocument } from './markdown-emitter.ts'
 import type { StoredRelationship } from './relationship-markdown.ts'
 import type { ArchitectureDocument, CodeReference } from './types.ts'
 
@@ -27,7 +26,7 @@ export const relationshipSections: ReadonlySet<string> = new Set([AUTHORED, DRAF
 
 /** These sections belong to relationship storage; all other prose and sections stay untouched. */
 export function withoutRelationshipSections(source: string): string {
-  const lines = source.split('\n')
+  const lines = source.replaceAll('\r\n', '\n').split('\n')
   const sections = sectionOfEachLine(lines)
   const remaining = lines.filter((_line, index) => !relationshipSections.has(sections[index] ?? '')).join('\n').trimEnd()
   return `${remaining}\n`
@@ -102,9 +101,7 @@ export async function saveRelationships(
   const replacements = new Map<string, ArchitectureDocument>()
   for (const [filename, rows] of changedRelationshipDocuments(before, after)) {
     const source = withStoredRelationships(await readDocument(repositoryRoot, filename), filename, rows, elementsById)
-    const tree = await parseMarkdown(source)
-    replacements.set(filename, { sourceFilename: filename, body: parseFrontmatter(source).content,
-      nodes: tree.nodes, frontmatter: tree.frontmatter } as ArchitectureDocument)
+    replacements.set(filename, await parsedDocument(filename, source))
     writes.set(filename, source)
   }
   if (!writes.size) return

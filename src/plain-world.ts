@@ -1,3 +1,4 @@
+import { normalizeRepositoryPath } from './architecture-markdown.ts'
 import { draftRecordOf } from './architecture-model.ts'
 import { sourceIndex } from './source-index.ts'
 import { annotateArchitecture } from './core.ts'
@@ -277,9 +278,10 @@ export function fileConnections(
 async function fileAnswer(
   repositoryRoot: string,
   world: ArchitectureGraph,
-  file: string,
+  rawFile: string,
   window: ListWindow,
 ): Promise<PlainRecordResult> {
+  const file = normalizeRepositoryPath(rawFile)
   const owner = sourceIndex(world.elements).owner(file)
   if (owner === undefined) return { ok: false, message: await missingOwnerReason(repositoryRoot, file) }
   const { incoming, outgoing } = fileConnections(world, file)

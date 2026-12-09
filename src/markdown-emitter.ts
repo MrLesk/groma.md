@@ -1,8 +1,8 @@
-import { parseMarkdown, parseFrontmatter } from 'comark'
+import { parseFrontmatter } from 'comark'
 import { renderFrontmatter } from 'comark/render'
 
 import { GromaFileSystem } from './groma-filesystem.ts'
-import { sectionOfEachLine } from './architecture-markdown.ts'
+import { parseArchitectureMarkdown, sectionOfEachLine } from './architecture-markdown.ts'
 import { buildArchitectureModel, tagsOf } from './architecture-model.ts'
 import { requireText } from './naming.ts'
 import { parseTags } from './tags.ts'
@@ -11,7 +11,7 @@ import type { ArchitectureDocument, C4Kind, CodeReference, ElementStatus } from 
 
 /** The document the reader would produce from this text, for validating a write before it reaches the file. */
 export async function parsedDocument(sourceFilename: string, source: string): Promise<ArchitectureDocument> {
-  const tree = await parseMarkdown(source)
+  const tree = await parseArchitectureMarkdown(source)
   return { sourceFilename, body: parseFrontmatter(source).content, nodes: tree.nodes, frontmatter: tree.frontmatter } as ArchitectureDocument
 }
 

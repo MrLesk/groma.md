@@ -1,6 +1,8 @@
 import path from 'node:path'
 
-import { parseMarkdown, parseFrontmatter } from 'comark'
+import { parseFrontmatter } from 'comark'
+
+import { parseArchitectureMarkdown } from './architecture-markdown.ts'
 
 import {
   FLOW_TYPE,
@@ -118,9 +120,9 @@ async function parseDocument(
     throw new ArchitectureReadError(sourceFilename, 'read', error)
   }
 
-  let tree: Awaited<ReturnType<typeof parseMarkdown>>
+  let tree: Awaited<ReturnType<typeof parseArchitectureMarkdown>>
   try {
-    tree = await parseMarkdown(source)
+    tree = await parseArchitectureMarkdown(source)
   } catch (error) {
     throw new ArchitectureReadError(sourceFilename, 'parse', error)
   }

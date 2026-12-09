@@ -1,6 +1,7 @@
 import { createHtmlRenderer } from '@comark/html'
 import type { ComarkPlugin, ElementNode, Node } from 'comark'
 import security from 'comark/plugins/security'
+import taskList from 'comark/plugins/task-list'
 
 import {
   lookupRecordMap,
@@ -36,12 +37,29 @@ function normalizeAssetUrl(raw: unknown): string | undefined {
   return match ? `assets/${match[1]}${match[2] ?? ''}` : undefined
 }
 
+function extractPlainCallout(element: ElementNode): string {
+  const pattern = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*\r?\n?/i
+  const first = element[2]
+  if (typeof first === 'string') {
+    const match = first.match(pattern)
+    if (!match) return ''
+    element[2] = first.slice(match[0].length)
+    return match[1]!.toLowerCase()
+  }
+  if (Array.isArray(first) && first[0] === 'p' && typeof first[2] === 'string') {
+    const match = first[2].match(pattern)
+    if (!match) return ''
+    first[2] = first[2].slice(match[0].length)
+    return match[1]!.toLowerCase()
+  }
+  return ''
+}
+
 function upgradeCallout(element: ElementNode): void {
   const props = element[1] as Record<string, unknown>
-  const callout = typeof props.as === 'string' ? props.as.toLowerCase() : ''
+  const callout = extractPlainCallout(element)
   const title = CALLOUT_TITLES[callout]
   if (title === undefined) return
-  delete props.as
   props.class = `md-callout md-callout-${callout}`
   element.splice(2, 0, ['div', { class: 'md-callout-title' }, title])
 }
@@ -149,7 +167,10 @@ function gromaAstPlugin(getLookup: () => ReadonlyMap<string, MarkdownRecordTarge
 let activeLookupRef: ReadonlyMap<string, MarkdownRecordTarget> = new Map()
 
 const sharedRenderer = createHtmlRenderer({
+  registerDefaultPlugins: false,
+  autoClose: false,
   plugins: [
+    taskList(),
     gromaAstPlugin(() => activeLookupRef),
     security({
       allowedTags: ALLOWED_TAGS,

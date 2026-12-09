@@ -52,7 +52,11 @@ function endpoint(
   if (resolved === null || resolved.startsWith(`${architectureRoot}/`)) {
     invalid('UNKNOWN_RELATIONSHIP_TARGET', filename, `endpoint "${resolved}" names no architecture concept`)
   }
-  return { value: resolved! }
+  const isSuperprojectRoot = filename === `${architectureRoot}/relationships.md`
+  if (!isSuperprojectRoot && (resolved === '.' || resolved === '..' || resolved.startsWith('../'))) {
+    invalid('INVALID_RELATIONSHIP', filename, `endpoint "${resolved}" lies outside the repository`)
+  }
+  return { value: resolved }
 }
 
 function readRow(
@@ -76,28 +80,27 @@ function readRow(
   return { source: source.value, target: target.value, description, technology, status, authored }
 }
 
-function sectionStatus(id: unknown): ElementStatus | undefined {
-  if (id === 'relationships' || id === 'derived-relationships') return 'stable'
-  if (id === 'draft-relationships') return 'draft'
+function sectionHeading(title: string): { status: ElementStatus; authored: boolean } | undefined {
+  if (title === 'Relationships') return { status: 'stable', authored: true }
+  if (title === 'Derived relationships') return { status: 'stable', authored: false }
+  if (title === 'Draft relationships') return { status: 'draft', authored: true }
   return undefined
 }
 
 function rows(document: ArchitectureDocument, invalid: Invalid): { row: MarkdownElement; status: ElementStatus; authored: boolean }[] {
-  let status: ElementStatus | undefined
-  let authored = true
+  let section: { status: ElementStatus; authored: boolean } | undefined
   const result: { row: MarkdownElement; status: ElementStatus; authored: boolean }[] = []
   for (const node of document.nodes) {
     if (!Array.isArray(node)) continue
     if (node[0] === 'h2') {
-      status = sectionStatus(node[1]?.id)
-      authored = node[1]?.id !== 'derived-relationships'
+      section = sectionHeading(nodeText(node).trim())
     }
-    if (node[0] !== 'table' || status === undefined) continue
+    if (node[0] !== 'table' || section === undefined) continue
     if (tableHeaderNames(node).join('|') !== columns.join('|')) {
       invalid('INVALID_RELATIONSHIP', document.sourceFilename, `relationship table must use columns "${columns.join(' | ')}"`)
     }
     result.push(...collectNodes(node, 'tbody').flatMap(body => collectNodes(body, 'tr'))
-      .map(row => ({ row, status: status!, authored })))
+      .map(row => ({ row, ...section! })))
   }
   return result
 }

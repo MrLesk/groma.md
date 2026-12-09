@@ -1,3 +1,4 @@
+import { normalizeRepositoryPath } from './architecture-markdown.ts'
 import { buildArchitectureModel } from './architecture-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { resolveFlows } from './flow-model.ts'
@@ -34,15 +35,19 @@ interface Ends {
 
 type Sentence = Pick<RelationshipConnection, 'description' | 'technology' | 'status'>
 
-async function loadEnds(repositoryRoot: string, input: RelationEnds): Promise<Ends> {
+async function loadEnds(repositoryRoot: string, rawInput: RelationEnds): Promise<Ends> {
+  const input = {
+    source: normalizeRepositoryPath(rawInput.source),
+    target: normalizeRepositoryPath(rawInput.target),
+  }
   const records = await loadArchitecture(repositoryRoot)
   const { documents } = records
   const model = buildArchitectureModel(documents)
   const index = sourceIndex(model.elements)
   const source = index.owner(input.source) ?? index.resolve(input.source)
-  if (!source) throw new Error(`unknown source "${input.source}"`)
+  if (!source) throw new Error(`unknown source "${rawInput.source}"`)
   const target = index.owner(input.target) ?? index.resolve(input.target)
-  if (!target) throw new Error(`unknown target "${input.target}"`)
+  if (!target) throw new Error(`unknown target "${rawInput.target}"`)
   // An endpoint that is not an owned source file names its element by ID.
   const namedSource = index.byFile.has(input.source) ? undefined : source
   const namedTarget = index.byFile.has(input.target) ? undefined : target
@@ -79,7 +84,7 @@ export async function addRelation(repositoryRoot: string, input: RelationInput, 
   const description = requireText(input.description, '--description')
   const technology = requireText(input.technology, '--technology')
   const ends = await loadEnds(repositoryRoot, input)
-  if (ends.row?.authored) throw new Error(`${input.source} already relates to ${input.target}; use groma edit relation`)
+  if (ends.row?.authored) throw new Error(`${ends.input.source} already relates to ${ends.input.target}; use groma edit relation`)
   return writeRow(repositoryRoot, ends, { drop: status === 'stable' ? ends.row : undefined, add: { description, technology, status } })
 }
 

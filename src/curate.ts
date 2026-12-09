@@ -1,5 +1,6 @@
 import { parseFrontmatter } from 'comark'
 
+import { normalizeRepositoryPath } from './architecture-markdown.ts'
 import { architectureElementPath } from './architecture-path.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { buildArchitectureModel, expectedParentKinds } from './architecture-model.ts'
@@ -156,7 +157,7 @@ function detachedSource(
   files: string[] | undefined,
 ): string {
   if (files === undefined || files.length === 0) return source
-  const detached = new Set(files)
+  const detached = new Set(files.map(normalizeRepositoryPath))
   const unowned = [...detached].filter(file => !target.code.some(reference => reference.file === file))
   if (unowned.length > 0) throw new Error(`"${target.id}" does not own ${unowned.join(', ')}`)
   return withGromaCode(source, target.code.filter(reference => !detached.has(reference.file)))
