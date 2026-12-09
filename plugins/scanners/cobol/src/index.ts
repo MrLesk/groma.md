@@ -35,7 +35,6 @@ async function execute(root: string, args: string[], input = ''): Promise<string
   }
   const child = Bun.spawn([runtime, ...args], {
     cwd: root, stdin: new TextEncoder().encode(input), stdout: 'pipe', stderr: 'pipe',
-    timeout: 120000, killSignal: 'SIGKILL',
   })
   const [output, error, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   if (code !== 0) throw new Error(error.trim() || `cobol: worker exited ${code}; no observation was produced.`)

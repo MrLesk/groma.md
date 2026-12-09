@@ -11,10 +11,10 @@ const isSource = (file: string) => file.endsWith('.py')
 function run(workerData: { root: string; files?: readonly string[]; references?: readonly SourceReference[] }): Promise<string> {
   return new Promise((resolve, reject) => {
     const thread = new Worker(worker, { workerData })
-    const timeout = setTimeout(() => { void thread.terminate(); reject(new Error('PYTHON_SCAN_FAILED: Source analysis exceeded 120 seconds.')) }, 120000)
-    thread.once('message', (result: string) => { clearTimeout(timeout); void thread.terminate(); resolve(result) })
-    thread.once('error', error => { clearTimeout(timeout); void thread.terminate(); reject(new Error(`PYTHON_SCAN_FAILED: ${error instanceof Error ? error.message : String(error)}`)) })
-    thread.once('exit', code => { clearTimeout(timeout); if (code !== 0) reject(new Error(`PYTHON_SCAN_FAILED: Worker exited with code ${code}.`)) })
+    let settled = false
+    thread.once('message', (result: string) => { settled = true; void thread.terminate(); resolve(result) })
+    thread.once('error', error => { settled = true; void thread.terminate(); reject(new Error(`PYTHON_SCAN_FAILED: ${error instanceof Error ? error.message : String(error)}`)) })
+    thread.once('exit', code => { if (!settled && code !== 0) reject(new Error(`PYTHON_SCAN_FAILED: Worker exited with code ${code}.`)) })
   })
 }
 

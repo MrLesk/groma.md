@@ -13,11 +13,11 @@ export interface GoScanOptions {
 export function run(command: string, args: string[], root: string,
   { env = process.env, input }: { env?: NodeJS.ProcessEnv; input?: string } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile(command, args, { cwd: root, env, encoding: 'utf8', timeout: 120000,
-      killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+    const child = execFile(command, args, { cwd: root, env, encoding: 'utf8', maxBuffer: Infinity }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || stdout.trim() || error.message, { cause: error }))
       else resolve(stdout)
     })
+    child.stdin?.on('error', () => { /* execFile reports early process termination. */ })
     if (input !== undefined) child.stdin?.end(input)
   })
 }

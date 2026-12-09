@@ -48,6 +48,14 @@ function manifestAt(root: string, settings: ScannerSettings): string {
   return path.resolve(root, settings.manifest)
 }
 
+export function rustTimeoutSeconds(settings: ScannerSettings = {}): number | undefined {
+  if (settings.timeoutSeconds === undefined) return undefined
+  if (!Number.isSafeInteger(settings.timeoutSeconds) || Number(settings.timeoutSeconds) < 1) {
+    throw new Error('RUST_PROJECT_SELECTION: settings.timeoutSeconds must be a positive integer.')
+  }
+  return Number(settings.timeoutSeconds)
+}
+
 async function read(file: string): Promise<Manifest> {
   return Bun.TOML.parse(await readFile(file, 'utf8')) as Manifest
 }

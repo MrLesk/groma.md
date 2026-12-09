@@ -5,9 +5,10 @@ export function javaCommand(): string {
   return process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', executable) : executable
 }
 
-export async function run(command: string, args: string[], root: string, input = '', timeout = 120000): Promise<string> {
+export async function run(command: string, args: string[], root: string, input = '', timeout?: number): Promise<string> {
   const child = Bun.spawn([command, ...args], {
-    cwd: root, stdin: new TextEncoder().encode(input), stdout: 'pipe', stderr: 'pipe', timeout, killSignal: 'SIGKILL',
+    cwd: root, stdin: new TextEncoder().encode(input), stdout: 'pipe', stderr: 'pipe',
+    ...(timeout === undefined ? {} : { timeout, killSignal: 'SIGKILL' as const }),
   })
   const [stdout, stderr, code] = await Promise.all([
     new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
@@ -17,10 +18,11 @@ export async function run(command: string, args: string[], root: string, input =
 }
 
 /** The Java host worker owns this wait; Groma's main thread keeps serving and running other scanners. */
-export function runCompiler(command: string, args: string[], root: string, input: string, timeout = 120000): string {
+export function runCompiler(command: string, args: string[], root: string, input: string, timeout?: number): string {
   const child = Bun.spawnSync([command, ...args], {
     cwd: root, stdin: new TextEncoder().encode(input), stdout: 'pipe', stderr: 'pipe',
-    timeout, killSignal: 'SIGKILL', maxBuffer: Infinity,
+    maxBuffer: Infinity,
+    ...(timeout === undefined ? {} : { timeout, killSignal: 'SIGKILL' as const }),
   })
   const stdout = child.stdout.toString()
   if (child.exitCode !== 0) throw new Error(child.stderr.toString().trim() || stdout.trim() || `${command} exited ${child.exitCode}`)
