@@ -9,8 +9,6 @@ groma:
   parent: cli
   code:
     - scanner: typescript
-      file: src/scanner/modules/settings.ts
-    - scanner: typescript
       file: src/scanner/modules/setup.ts
     - scanner: typescript
       file: src/plugins/settings.ts

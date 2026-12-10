@@ -7,7 +7,7 @@ status: Done
 assignee:
   - '@antigravity'
 created_date: '2026-12-09T21:48:26Z'
-updated_date: '2026-12-09T22:37:06Z'
+updated_date: '2026-12-10T21:42:55Z'
 labels: []
 dependencies: []
 references:
@@ -40,6 +40,7 @@ modified_files:
   - groma/systems/groma-md/containers/cli/components/scan-reconciliation.md
   - groma/systems/groma-md/containers/cli/components/architecture-view-model.md
   - groma/systems/groma-md/containers/cli/components/lint-command.md
+  - groma/systems/groma-md/containers/cli/components/plugin-settings.md
 type: feature
 ordinal: 732000
 ---
