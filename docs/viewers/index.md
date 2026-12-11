@@ -42,9 +42,10 @@ onto the cached map instead of composing another sheet. A failed Backlog read
 leaves the map available. A project whose `config.json` lists no work source, or
 whose work source is missing on this computer, such as Backlog.md without its CLI,
 shows empty work.
-The Backlog CLI must support `task list --json --watch`. If it rejects the
-required options, groma.md reports upgrade guidance in its terminal output:
-`npm install -g backlog.md`. It does not install updates or read Backlog storage.
+Standalone Groma needs a Backlog CLI that supports
+`task list --json --project . --watch` and `task view <id> --json --project .`.
+If the CLI rejects a required option, Groma suggests running
+`npm install -g backlog.md` in the terminal. It does not install updates or read Backlog storage.
 Selection never changes world geometry. The web starts fitted to the whole map;
 the TUI starts on a readable root island. Routes stay on the map. One authored
 relationship is one route; on the TUI, relationships that promote to the

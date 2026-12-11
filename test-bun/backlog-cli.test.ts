@@ -13,7 +13,17 @@ async function fixture(root: string, unsupported: string) {
       console.error("error: unknown option '${unsupported}'"); process.exit(1);
     }
     if (args[0] === 'config') { console.log('To Do'); process.exit(0) }
-    const snapshot = id => ({ tasks: [{ id, title: id, status: 'To Do', assignees: [], references: [], modifiedFiles: [], acceptanceCriteriaCount: 0, acceptanceCriteriaCompleted: 0, updatedAt: null }] });
+    const local = args.some((arg, i) => arg === '--project' && args[i + 1] === '.');
+    if (args[1] === 'view') {
+      if (!local) { console.error('Task exists in multiple projects'); process.exit(1) }
+      const task = { id: args[2], description: 'Parent task', acceptanceCriteria: [], definitionOfDone: [], comments: [] };
+      console.log(JSON.stringify({ task }));
+      process.exit(0);
+    }
+    const snapshot = id => {
+      const task = { id, title: id, status: 'To Do', assignees: [], references: [], modifiedFiles: [], acceptanceCriteriaCount: 0, acceptanceCriteriaCompleted: 0, updatedAt: null };
+      return { tasks: local ? [task] : [task, { ...task, title: 'Child task' }] };
+    };
     console.log(JSON.stringify(snapshot('first')));
     if (args.includes('--watch')) {
       setTimeout(() => console.log(JSON.stringify(snapshot('second'))), 20);
@@ -32,8 +42,8 @@ async function probe(unsupported: string) {
     await writeFile(probeFile, `
       import { createBacklogPlugin } from ${JSON.stringify(adapter)};
       const source = createBacklogPlugin(() => ${JSON.stringify(command)}).create(${JSON.stringify(root)});
-      let readError;
-      try { await source.read() } catch (error) { readError = error.message }
+      let initial, readError;
+      try { initial = await source.read() } catch (error) { readError = error.message }
       const finished = Promise.withResolvers();
       const timer = setTimeout(() => finished.reject(new Error('No watch result')), 3000);
       const errors = [];
@@ -43,7 +53,8 @@ async function probe(unsupported: string) {
       try {
         await finished.promise;
         const work = errors.length ? undefined : await source.read();
-        console.log(JSON.stringify({ readError, errors, updates, work }));
+        const detail = work && await source.readItem(work.items[0].id);
+        console.log(JSON.stringify({ initial, readError, errors, updates, work, detail }));
       } finally { clearTimeout(timer); await watcher.close() }
     `)
     const child = Bun.spawn([process.execPath, probeFile], { cwd: root, stdout: 'pipe', stderr: 'pipe' })
@@ -53,21 +64,23 @@ async function probe(unsupported: string) {
   } finally { await rm(root, { recursive: true, force: true }) }
 }
 
-for (const option of ['--json', '--watch']) {
+for (const option of ['--json', '--watch', '--project']) {
   test.skipIf(process.platform === 'win32').concurrent(`Backlog rejecting ${option} produces upgrade guidance`, async () => {
     const result = await probe(option)
     expect(result.errors).toHaveLength(1)
     expect(result.errors[0]).toContain('npm install -g backlog.md')
     expect(result.updates).toBe(0)
-    if (option === '--json') expect(result.readError).toContain('npm install -g backlog.md')
-    else expect(result.readError).toBeUndefined()
+    if (option === '--watch') expect(result.readError).toBeUndefined()
+    else expect(result.readError).toContain('npm install -g backlog.md')
   })
 }
 
-test.skipIf(process.platform === 'win32').concurrent('supported Backlog watch snapshots replace task state', async () => {
+test.skipIf(process.platform === 'win32').concurrent('Backlog reads, watch replacements and task details stay in the current project', async () => {
   const result = await probe('')
   expect(result.errors).toEqual([])
   expect(result.readError).toBeUndefined()
   expect(result.updates).toBe(2)
+  expect(result.initial.items.map((item: { id: string }) => item.id)).toEqual(['first'])
   expect(result.work.items.map((item: { id: string }) => item.id)).toEqual(['second'])
+  expect(result.detail).toMatchObject({ id: 'second', description: 'Parent task' })
 })

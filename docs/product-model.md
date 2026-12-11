@@ -387,16 +387,21 @@ as drafts are accepted.
 
 Work comes only from the work source that `config.json` lists; a project
 without one shows no tasks, even when the `backlog` CLI is installed. The
-Backlog.md work-source plugin ships inside groma.md and reads through the global
-`backlog` CLI:
-the configured statuses and
-default status plus one `task list --json` summary containing every configured
-task, including terminal history. It reads `task view <id> --json` only for the
-task whose full details a developer opens. The last configured status is
-terminal. groma.md never reads or watches Backlog storage directly. Web and terminal
-share live updates from the Backlog work source: `task list --json --watch`
-provides complete replacement lists, and the plugin notifies its host after
-each complete JSON response. Closing the subscription stops the CLI process.
+Backlog.md work-source plugin ships inside groma.md. In standalone Groma it
+uses the global `backlog` CLI in each project directory. Groma already combines
+the projects, so `--project .` keeps each read local and avoids counting
+descendant tasks again.
+
+The plugin reads the configured statuses and default status. The last status
+is terminal. `backlog task list --json --project .` includes the project's
+terminal history. When a developer opens a task, the plugin runs
+`backlog task view <id> --json --project .` in the owning project.
+Web and terminal share live updates from
+`backlog task list --json --project . --watch`. Each complete JSON response
+replaces the project's list and the plugin notifies its host. Closing the
+subscription stops the CLI process. Groma never reads or watches Backlog
+storage directly.
+
 A task touches
 every element whose `groma.code` maps one of its modified files, newest file first,
 then every element referenced by exact `id` or exact repository-relative source

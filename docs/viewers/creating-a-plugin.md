@@ -77,10 +77,12 @@ missing on this computer, such as Backlog.md without its CLI, the host uses an
 empty work source so architecture remains fully available.
 
 The Backlog plugin reads only through the CLI and does not inspect or watch
-Backlog storage. Each subscription starts `backlog task list --json --watch`.
+Backlog storage. Each subscription starts
+`backlog task list --json --project . --watch` in its project directory.
 The plugin reads complete successive JSON objects, replaces its task list, and
 notifies the host. Work reads use the latest streamed list and CLI workflow
-configuration; selected task details still come from `task view --json`.
+configuration. Selected task details come from
+`backlog task view <id> --json --project .` in the same project.
 Closing the subscription stops and awaits the CLI process. Watch errors are
 reported without restarting the command.
 
