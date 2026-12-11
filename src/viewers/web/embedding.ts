@@ -76,7 +76,7 @@ export function bindEmbeddedHost(
       page.parent.postMessage({
         gromaOpenTask: {
           taskId: rawTaskId,
-          ...(projectKey === undefined || projectKey === 'root' ? {} : { projectKey }),
+          ...(projectKey === undefined ? {} : { projectKey }),
         },
       }, page.location.origin)
       return true
