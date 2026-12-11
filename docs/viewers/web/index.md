@@ -557,8 +557,11 @@ its first referenced element) and in the bottom-center **Backlog.md Tasks** bar:
   acceptance criteria, plan, references, and modified-file diffs) in the details
   pane. Multiple tasks can stay active together.
 
-When Backlog embeds the map, selecting a task opens its Backlog panel. If
-projects share a task ID, the map sends the owning project with the local ID.
+When Backlog embeds the map, its task panel takes the place of the details pane
+below the header. Opening a task from a component's **Tasks** tab keeps the
+component in view. Closing the task returns to that tab.
+
+If projects share a task ID, the map sends the owning project with the local ID.
 For example, `root:TASK-1` opens `TASK-1` in the root of the displayed map.
 
 ## URLs, iframe embedding, and live watches

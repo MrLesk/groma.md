@@ -82,7 +82,7 @@ const emptyState = createEmptyState(hosts.emptyHost)
 if (data.add !== undefined) createAddControl(document.getElementById('add')!, data.add)
 const shell = createWebShell(document.body, hierarchyContent, hierarchyToggle, detailsHost, map.svg)
 const tip = createTip(host)
-const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, false), tip)
+const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, 'pin'), tip)
 const island = createWorkIsland(host, { toggleTask: id => toggleTask(id), showStatuses: pins.show, paintTaskHighlights: paintMapState }, tip)
 const hierarchy = createHierarchy(treeHost, select)
 const tagFocus = bindTagFocus(world, opened.tagFocus, { map, pins, hierarchy, flowList }, () => { paintViewState(); focusOpened(selection.kind) })
@@ -230,7 +230,7 @@ function paintDetailsState(task: WorkItem | undefined): void {
       code: detailsTab === 'how' && revisionControl.comparison === undefined ? source.code() : [],
       onSource: source.open,
       workGroups: selected?.kind === 'component' ? elementWorkGroups(work, selected.representationId, world) : [],
-      onTask: toggleTask,
+      onTask: id => toggleTask(id, 'details'),
     }, authoring.paneWrites(selected?.id))
   }
 }
@@ -259,22 +259,26 @@ function focusArchitecture(ids: readonly string[]): void {
   camera.focus(frame => fitArchitecture(scene, world, ids, frame))
 }
 
-function applyTaskSelection(next: ReturnType<typeof toggleWorkSelection>, focus = true): void {
+type TaskOrigin = 'pin' | 'details' | 'navigation'
+function applyTaskSelection(next: ReturnType<typeof toggleWorkSelection>, origin: TaskOrigin = 'navigation'): void {
   if (!mayLeaveWriteView(detailsHost)) return
   markdownSession.clearHistory()
   activeFlows = []
   activeTaskIds = next.active
   source.clear()
   const handledByHost = embedBridge.openTask(next.selected, world, work.items)
-  selection = (handledByHost || next.selected === undefined) ? noSelection : selectTask(next.selected)
+  // Backlog covers the component pane temporarily. Keep its selection and tab for the return.
+  if (!handledByHost) selection = next.selected === undefined ? noSelection : selectTask(next.selected)
+  else if (selection.kind !== 'architecture') selection = noSelection
+  const focus = origin !== 'pin' && !(handledByHost && origin === 'details')
   camera.touched = true
   if (!focus) camera.hold()
   paintViewState()
   if (focus) focusActiveTasks()
 }
 
-function toggleTask(id: string, focus = true): void {
-  applyTaskSelection(toggleWorkSelection(activeTaskIds, selection.kind === 'task' ? selection.id : undefined, id), focus)
+function toggleTask(id: string, origin: TaskOrigin = 'navigation'): void {
+  applyTaskSelection(toggleWorkSelection(activeTaskIds, selection.kind === 'task' ? selection.id : undefined, id), origin)
 }
 
 function deselect(): void {

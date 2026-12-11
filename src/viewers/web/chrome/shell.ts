@@ -127,6 +127,7 @@ export function createWebShell(
 export const detailsPanelCss = `
   /* The dock reserves the normal map frame; its reader expands over that frame. */
   #details-dock { position: absolute; top: 74px; bottom: 12px; right: 12px; width: var(--details-column); z-index: 10; pointer-events: none; }
+  #details-dock[data-backlog-task] #details { display: none; }
   #details {
     --details-width: var(--details-column);
     --details-file-width: calc(var(--chrome-width) - var(--hierarchy-inset) - 36px);
