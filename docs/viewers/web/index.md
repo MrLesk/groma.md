@@ -560,6 +560,8 @@ its first referenced element) and in the bottom-center **Backlog.md Tasks** bar:
 When Backlog embeds the map, its task panel takes the place of the details pane
 below the header. Opening and closing a task keeps the map at the same position
 and zoom. If you opened it from a component's **Tasks** tab, you return to that tab.
+Refreshing the Backlog page in the same tab also keeps the map position and
+zoom. Opening the link in a new tab frames the linked element.
 
 If projects share a task ID, the map sends the owning project with the local ID.
 For example, `root:TASK-1` opens `TASK-1` in the root of the displayed map.

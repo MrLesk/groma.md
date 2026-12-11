@@ -494,6 +494,6 @@ function paintWorld(): void {
   paintViewState()
   source.restore()
 }
-const embedBridge = bindEmbeddedHost(window, { openView, clearTask: () => { activeTaskIds = []; paintViewState() }, setTheme: mode => themeControl.select(mode, false) })
+const embedBridge = bindEmbeddedHost(window, { camera, openView, clearTask: () => { activeTaskIds = []; paintViewState() }, setTheme: mode => themeControl.select(mode, false) })
 paintWorld()
-focusOpened(opened.selection.kind)
+if (!embedBridge.restoredCamera) focusOpened(opened.selection.kind)
