@@ -569,7 +569,11 @@ On a combined map, each task keeps its own project's references and file paths.
 Select an element reference or source file to jump to the element in that project.
 File changes come from that project's Git history. The map sends Backlog the
 owning project and local task ID even when a task has no pin.
-For example, `root:TASK-1` opens `TASK-1` in the root of the displayed map.
+A combined map always includes the owning project in task links, even when
+only one project has that ID. For example, `?task=shop:TASK-1` opens the shop
+task and `?task=root:TASK-1` opens the root task. A link without an owner
+cannot select a task on a combined map. Single-project links use `?task=TASK-1`.
+Pins and chips show the short ID when it identifies just one task.
 
 ## URLs, iframe embedding, and live watches
 

@@ -1,5 +1,6 @@
 import type { SavedAsset } from '../../../assets.ts'
 import type { ArchitectureGraph, C4Kind, WorkItem } from '../../../types.ts'
+import { taskLabelFor } from '../../../supergraph-id.ts'
 import { kindLabel } from '../../atoms/kind.ts'
 
 export type MarkdownEditorMode = 'write' | 'split' | 'preview'
@@ -9,6 +10,7 @@ export type MarkdownTargetKind = C4Kind | 'group' | 'flow' | 'task'
 export interface MarkdownRecordTarget {
   id: string
   representationId: string
+  taskLabel?: string
   kind: MarkdownTargetKind
   title: string
   subtitle: string
@@ -82,10 +84,12 @@ export function buildMarkdownRecords(
       href: recordHref('flow', flow.id),
     })
   }
+  const labelFor = taskLabelFor(tasks)
   for (const task of tasks) {
     records.push({
       id: task.id,
       representationId: task.id,
+      taskLabel: labelFor(task),
       kind: 'task',
       title: task.title,
       subtitle: `Task · ${task.status}`,
@@ -99,10 +103,16 @@ export function lookupRecordMap(records: readonly MarkdownRecordTarget[]): Map<s
   const map = new Map<string, MarkdownRecordTarget>()
   for (const record of records) {
     map.set(record.id, record)
-    if (record.kind === 'task') map.set(record.id.toUpperCase(), record)
+    if (record.kind === 'task') {
+      map.set(record.id.toUpperCase(), record)
+      if (record.taskLabel) map.set(record.taskLabel.toUpperCase(), record)
+    }
   }
   return map
 }
+
+// Read the project and task together. An unknown project must never link by its task suffix.
+export const RECORD_TOKEN = /(?<![A-Za-z0-9_./=:-])(@?(?:[\p{L}\p{N}\p{M}-]+:)?[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9.-]*|@[a-z][a-z0-9-]*|[a-z][a-z0-9]*)(?![A-Za-z0-9_.-])/gu
 
 export function resolveRecordToken(
   rawToken: string,

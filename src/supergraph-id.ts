@@ -1,8 +1,23 @@
+import type { WorkItem } from '@groma/work-source'
+
 export const SUPERGRAPH_SEPARATOR = '::'
 
-/** Repeated task IDs use a single colon on the map. Both Git and Backlog need the local ID. */
+/** Combined maps qualify task IDs with a single colon. Git and Backlog use the local ID. */
 export function localTaskId(id: string, projectKey: string | undefined): string {
   return projectKey && id.startsWith(`${projectKey}:`) ? id.slice(projectKey.length + 1) : id
+}
+
+/** Keep labels and Markdown mentions short only when the local ID identifies one task. */
+export function taskLabelFor(items: readonly WorkItem[]): (item: WorkItem) => string {
+  const counts = new Map<string, number>()
+  for (const item of items) {
+    const local = localTaskId(item.id, item.projectKey)
+    counts.set(local, (counts.get(local) ?? 0) + 1)
+  }
+  return item => {
+    const local = localTaskId(item.id, item.projectKey)
+    return counts.get(local) === 1 ? local : item.id
+  }
 }
 
 export function qualifySupergraphId(projectKey: string, localId: string): string {

@@ -11,9 +11,13 @@ import { loadAnnotatedArchitecture } from '../src/core.ts'
 import { GromaFileSystem } from '../src/groma-filesystem.ts'
 import { renderArchitectureDocument, writeDocument } from '../src/markdown-emitter.ts'
 import { findGromaRoot, resolveProjectTree, selectMountedProject } from '../src/project-discovery.ts'
+import { buildMarkdownRecords, lookupRecordMap } from '../src/viewers/web/markdown/context.ts'
+import { autolinkTextNodes } from '../src/viewers/web/markdown/render-markdown.ts'
+import { noSelection, retainLiveSelection, selectTask } from '../src/viewers/web/selection.ts'
+import { readView, writeView } from '../src/viewers/web/url.ts'
 import type { WebPayload } from '../src/viewers/web/payload.ts'
 import { startWebViewer } from '../src/viewers/web/server.ts'
-import { touchedElements } from '../src/work/pins.ts'
+import { pinsOf, touchedElements } from '../src/work/pins.ts'
 import { createSupergraphWorkSource } from '../src/work/supergraph-work.ts'
 
 async function withWorkspaceFolder<T>(read: (folder: string) => Promise<T>): Promise<T> {
@@ -99,13 +103,60 @@ test.concurrent('config.json projects resolves recursive trees, stops upward dis
   })
 })
 
+test.concurrent('a combined task link and selection stay with the same project as local IDs overlap', async () => {
+  await withWorkspaceFolder(async root => {
+    await writeSuperConfig(root, ['./first', './second'])
+    const world = await loadAnnotatedArchitecture(root)
+    const active = new Set(['first'])
+    const source = await createSupergraphWorkSource(await resolveProjectTree(root), async folder => ({
+      ...EMPTY_WORK_SOURCE,
+      async reconfigure() {},
+      async read() {
+        const project = path.basename(folder)
+        const task = {
+          id: 'TASK-1', title: project, status: 'To Do', assignees: [], updatedAt: '',
+          references: ['app'], modifiedFiles: [], acceptanceCriteriaCount: 0, acceptanceCriteriaCompleted: 0,
+        }
+        return { statuses: ['To Do', 'Done'], defaultStatus: 'To Do', items: active.has(project) ? [task] : [] }
+      },
+    }))
+    const initial = (await source.read()).items
+    const [pin] = pinsOf(initial, world, 'Done')
+    expect(pin).toMatchObject({ taskId: initial[0]!.id, taskLabel: 'TASK-1' })
+    const selected = selectTask(initial[0]!.id)
+    const url = new URL('http://localhost/')
+    url.search = writeView({ ...readView(url, world, initial), selection: selected }, world, initial, url.pathname)
+    const mention = lookupRecordMap(buildMarkdownRecords(world, initial)).get('TASK-1')
+    expect(mention?.representationId).toBe(initial[0]!.id)
+
+    active.add('second')
+    const both = (await source.read()).items
+    expect(pinsOf(both, world, 'Done').map(pin => pin.taskLabel)).toEqual(['first:TASK-1', 'second:TASK-1'])
+    expect(retainLiveSelection(selected, world, [], both)).toEqual(selected)
+    expect(readView(url, world, both).selection).toEqual(selectTask('first:TASK-1'))
+    expect(lookupRecordMap(buildMarkdownRecords(world, both)).has('TASK-1')).toBe(false)
+
+    active.delete('first')
+    const remaining = (await source.read()).items
+    expect(retainLiveSelection(selected, world, [], remaining)).toEqual(noSelection)
+    expect(readView(url, world, remaining).selection).toEqual(noSelection)
+    const lookup = lookupRecordMap(buildMarkdownRecords(world, remaining))
+    expect(autolinkTextNodes('first:TASK-1', lookup)).toEqual(['first:TASK-1'])
+    expect(autolinkTextNodes('second:TASK-1', lookup)).toEqual([
+      ['a', expect.objectContaining({ 'data-nav-id': 'second:TASK-1' }), 'second:TASK-1'],
+    ])
+  })
+})
+
 test.concurrent('combined tasks keep their local references and link only to their own project', async () => {
   await withWorkspaceFolder(async root => {
-    const first = path.join(root, 'first')
-    await cp(path.join(first, 'groma'), path.join(root, 'groma'), { recursive: true })
-    await writeSuperConfig(root, ['./first'])
-    await writes.add(first, { thing: 'actor', name: 'Buyer', overview: 'Buys goods.' })
-    for (const project of [root, first]) {
+    // A folder named "root" must not take the combined map's own project key.
+    const child = path.join(root, 'root')
+    await cp(path.join(root, 'first'), child, { recursive: true })
+    await cp(path.join(child, 'groma'), path.join(root, 'groma'), { recursive: true })
+    await writeSuperConfig(root, ['./root'])
+    await writes.add(child, { thing: 'actor', name: 'Buyer', overview: 'Buys goods.' })
+    for (const project of [root, child]) {
       await addCodeComponent(project, 'web', 'cart', 'Cart', 'src/cart.ts')
     }
     const world = await loadAnnotatedArchitecture(root)
@@ -121,11 +172,12 @@ test.concurrent('combined tasks keep their local references and link only to the
       },
     }))
     const { items } = await source.read()
-    expect(items.map(item => item.id)).toEqual(['root:TASK-1', 'first:TASK-1'])
+    expect(items[0]!.id).toBe('root:TASK-1')
+    expect(items[1]!.id).not.toBe(items[0]!.id)
     expect(touchedElements({ ...items[1]!, references: ['buyer'] }, world)).toEqual(['buyer'])
     for (const item of items) {
       expect(item.references).toEqual(['app', 'src/cart.ts', 'https://example.test/issue'])
-      const prefix = item.id === 'root:TASK-1' ? '' : 'first::'
+      const prefix = item.projectKey === 'root' ? '' : `${item.projectKey}::`
       expect(touchedElements(item, world)).toEqual([`${prefix}app`, `${prefix}cart`])
       expect(touchedElements({ ...item, references: [], modifiedFiles: ['src/cart.ts'] }, world)).toEqual([`${prefix}cart`])
     }

@@ -6,6 +6,7 @@ import taskList from 'comark/plugins/task-list'
 import {
   lookupRecordMap,
   markdownEnvironment,
+  RECORD_TOKEN,
   resolveRecordToken,
   type MarkdownRecordTarget,
 } from './context.ts'
@@ -85,8 +86,6 @@ function upgradeExplicitLink(
   props.title = `${record.subtitle}: ${record.title}`
 }
 
-const CANDIDATE_TOKEN = /(?<![A-Za-z0-9_./=-])(@?[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9.-]*|@[a-z][a-z0-9-]*|[a-z][a-z0-9]*)(?![A-Za-z0-9_.-])/g
-
 export function autolinkTextNodes(
   text: string,
   lookup: ReadonlyMap<string, MarkdownRecordTarget>,
@@ -94,7 +93,7 @@ export function autolinkTextNodes(
   if (lookup.size === 0 || text === '') return [text]
   const out: Node[] = []
   let cursor = 0
-  for (const match of text.matchAll(CANDIDATE_TOKEN)) {
+  for (const match of text.matchAll(RECORD_TOKEN)) {
     const token = match[1]!
     const index = match.index ?? 0
     const record = resolveRecordToken(token, lookup)

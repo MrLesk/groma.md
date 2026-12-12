@@ -94,13 +94,6 @@ function mergeSupergraphSnapshots(
   const activeSlices = slices.filter(slice => slice.snapshot.statuses.length > 0)
   if (activeSlices.length === 0) return { snapshot: EMPTY_WORK_SNAPSHOT, owners }
 
-  const idCounts = new Map<string, number>()
-  for (const slice of activeSlices) {
-    for (const item of slice.snapshot.items) {
-      idCounts.set(item.id, (idCounts.get(item.id) ?? 0) + 1)
-    }
-  }
-
   const statuses: string[] = []
   const seenStatuses = new Set<string>()
   for (const slice of activeSlices) {
@@ -115,8 +108,8 @@ function mergeSupergraphSnapshots(
   const items: WorkItem[] = []
   for (const slice of activeSlices) {
     for (const item of slice.snapshot.items) {
-      const collision = (idCounts.get(item.id) ?? 0) > 1
-      const id = collision ? `${slice.key}:${item.id}` : item.id
+      // Links and open drawers must keep their owner even as other projects add or archive tasks.
+      const id = `${slice.key}:${item.id}`
       owners.set(id, { source: slice.source, rawId: item.id })
       items.push({ ...item, id, projectKey: slice.key })
     }

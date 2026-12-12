@@ -99,7 +99,7 @@ function assignUniqueKeys(nodes: MountedProject[]): void {
     const slug = baseSlug(node)
     counts.set(slug, (counts.get(slug) ?? 0) + 1)
   }
-  const used = new Set<string>()
+  const used = new Set(['root']) // The combined map owns this key.
   for (const node of nodes) {
     const slug = baseSlug(node)
     const parentSlug = kebabCase(path.basename(path.dirname(node.root)))

@@ -1,6 +1,6 @@
 import type { ArchitectureGraph, WorkItem, WorkSnapshot } from '../types.ts'
 import { sourceIndex } from '../source-index.ts'
-import { qualifySupergraphId } from '../supergraph-id.ts'
+import { localTaskId, qualifySupergraphId, taskLabelFor } from '../supergraph-id.ts'
 
 /** Eight hues that read on paper and on dark paper; the brand green stays out of it for the checkmark and the selection. */
 export const PIN_COLOURS = ['#E0685E', '#2F9ED6', '#8B5CF6', '#E8A317', '#1BA39C', '#D6409F', '#6B8E23', '#FF7A1A']
@@ -11,6 +11,7 @@ export interface WorkPin {
   key: string
   assignee: string | null
   taskId: string
+  taskLabel: string
   title: string
   status: string
   /** True for the configured default status: future work shown with draft treatment. */
@@ -28,7 +29,7 @@ export function monogram(assignee: string): string {
   return assignee.replace(/^@/, '').slice(0, 2).toUpperCase()
 }
 
-const taskNumber = (id: string): number => Number.parseFloat(id.replace(/^\D+/, ''))
+const taskNumber = (item: WorkItem): number => Number.parseFloat(localTaskId(item.id, item.projectKey).replace(/^\D+/, ''))
 
 function mapFile(item: WorkItem, file: string): string {
   return item.projectKey && item.projectKey !== 'root' ? `${item.projectKey}/${file}` : file
@@ -95,7 +96,8 @@ export function pinsOf(
   defaultStatus?: string,
 ): WorkPin[] {
   const pins: WorkPin[] = []
-  for (const item of [...items].sort((a, b) => taskNumber(a.id) - taskNumber(b.id))) {
+  const labelFor = taskLabelFor(items)
+  for (const item of [...items].sort((a, b) => taskNumber(a) - taskNumber(b))) {
     const elementId = touchedElements(item, world)[0]
     if (elementId === undefined) continue
     const assignees = item.assignees.length === 0 ? [null] : item.assignees
@@ -104,6 +106,7 @@ export function pinsOf(
         key: `${assignee ?? 'task'} ${item.id}`,
         assignee,
         taskId: item.id,
+        taskLabel: labelFor(item),
         title: item.title,
         status: item.status,
         draft: item.status === defaultStatus,

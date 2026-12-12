@@ -15,7 +15,7 @@ import { tags } from '@lezer/highlight'
 import { GFM } from '@lezer/markdown'
 
 import { insertSnippetSpec, toggleInlineMarkSpec } from './commands.ts'
-import { resolveRecordToken, type MarkdownRecordTarget } from './context.ts'
+import { RECORD_TOKEN, resolveRecordToken, type MarkdownRecordTarget } from './context.ts'
 import { htmlToMarkdown } from './html-to-markdown.ts'
 
 export interface CodeMirrorSetupOptions {
@@ -81,8 +81,6 @@ const QUOTE_LINE = Decoration.line({ class: 'cm-md-quote' })
 const CODE_LINE = Decoration.line({ class: 'cm-md-codeblock' })
 const TABLE_LINE = Decoration.line({ class: 'cm-md-table' })
 const HR_LINE = Decoration.line({ class: 'cm-md-hr' })
-
-const RECORD_TOKEN = /(?<![A-Za-z0-9_./=-])(@?[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9.-]*|@[a-z][a-z0-9-]*|[a-z][a-z0-9]*)(?![A-Za-z0-9_.-])/g
 
 function lineDecorationFor(text: string, inFence: boolean): Decoration | undefined {
   if (inFence) return CODE_LINE

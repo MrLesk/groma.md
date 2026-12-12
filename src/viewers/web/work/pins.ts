@@ -173,7 +173,7 @@ export function createPins(host: HTMLElement, anchorOf: (id: string) => Point | 
     node.querySelector<HTMLElement>('.head')!.dataset.tip = `${pin.assignee ?? 'Unassigned'} · ${pin.title}`
     if (finishing.has(pin.key)) node.classList.remove('arriving')
     fillWorkBadge(node, pin, finishing.get(pin.key))
-    node.querySelector('.task')!.textContent = pin.taskId
+    node.querySelector('.task')!.textContent = pin.taskLabel
   }
   return {
     paint(next) {
