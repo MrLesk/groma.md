@@ -28,6 +28,16 @@ source code ──scan──▶ groma|.groma/*.md ──view──▶ maps
 5. groma accept <id> — accept a ghost once it has evidence (scanned code on a component, or a scanned or stable descendant inside a container or system). The file stays where it is; only its status changes.
 6. groma lint — report architecture issues from current scanner evidence. The first rule checks for possible duplicate logic. Saved architecture stays unchanged. Exit code 1 means findings or a scanner failure; 0 means no findings in the available evidence.
 
+## Backlog tasks
+
+If you use Backlog.md, run \`groma plugin add backlog\` once in each project where you want tasks on the standalone map. Skip this step if setup already added Backlog.
+
+1. Use \`groma view <file>\` to find the component that owns a source file. Check its saved description with \`groma view <id> --plain\`.
+2. Link planned work with \`backlog task create "<title>" --ref <id>\` or \`backlog task edit <task-id> --add-ref <id>\`. You can also use an exact project-relative source path.
+3. Open \`groma web --no-scan\`, select the element and open Tasks. To edit the task alongside the map, use Architecture in \`backlog browser\`.
+
+In a superproject, match the same checkout in \`groma project list\` and \`backlog workspace list\`. Use \`groma --in <project> view <id> --plain\` and \`backlog --project <project> task view <task-id> --plain\`. Use the local element ID in the task.
+
 ## Rules of engagement
 
 - Do not edit files under the selected Groma directory by hand.

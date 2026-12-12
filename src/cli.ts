@@ -269,6 +269,7 @@ program
   .description("This repo's architecture in Git")
   .option('--plain', 'print as plain text')
   .option('--in <project>', 'target a mounted child repository by key or path')
+  .addHelpText('after', '\nLink Backlog tasks to the map with groma agent-instructions backlog.')
   .action(async () => {
     const interactive = process.stdin.isTTY === true
       && process.stdout.isTTY === true
@@ -331,7 +332,7 @@ program
 
 withListWindowOptions(program
   .command('view')
-  .description('Scan this repo and open the terminal map')
+  .description('Open the terminal map or inspect a saved element or source file')
   .argument('[target]', 'element or flow id for complete Markdown, draft id, or exact source file for its owner and file relationships')
   .option('--plain', 'print actors, systems, their relationships and flows; with an element id, that element, its children, and its incoming and outgoing relationships'))
   .action(async (target: string | undefined, options) => {
@@ -389,7 +390,7 @@ program
 
 program
   .command('agent-instructions')
-  .description('Print the agent guide index, or one named guide')
+  .description('Print the agent guide index or a guide such as backlog')
   .argument('[guide]', agentGuideNames.join(', '))
   .action(async (guide: string | undefined) => {
     const selected = await readAgentGuide(guide)

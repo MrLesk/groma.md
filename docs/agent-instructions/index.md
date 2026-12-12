@@ -96,7 +96,7 @@ syntax and operation-specific restrictions belong in these guides and
 | Curating structure | decide which elements exist, where they belong, and which files each owns | `groma agent-instructions structure` |
 | Describing elements | write titles, summaries, responsibilities, or technology, or tag elements, groups, and flows | `groma agent-instructions describe` |
 | Relationships and flows | record how elements interact or walk through a scenario | `groma agent-instructions relationships` |
-| Backlog task links | change repository files for a Backlog task and the `backlog` CLI is available | `groma agent-instructions backlog` |
+| Backlog task links | plan a Backlog task, inspect its architecture references or record changed files | `groma agent-instructions backlog` |
 
 Every command explains its options through `--help`. Run `groma instructions`
 for the human guides.
