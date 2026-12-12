@@ -54,8 +54,9 @@ export function withElementLinks(
   elements: readonly LinkedElement[],
 ): string {
   const byDocument = new Map(elements.map(element => [element.sourceFilename, element]))
-  const lines = source.replaceAll('\r\n', '\n').split('\n')
-  const sectionOf = sectionOfEachLine(lines)
+  // Keep the carriage returns in the text we write, but not when recognizing headings and fences.
+  const lines = source.split('\n')
+  const sectionOf = sectionOfEachLine(lines.map(line => line.trimEnd()))
   return lines.map((line, index) => {
     if (!sections.has(sectionOf[index] ?? '')) return line
     const [ends, rest] = endsAndRest(line)

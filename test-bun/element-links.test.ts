@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { writes } from '../src/authoring.ts'
@@ -56,9 +56,15 @@ test.concurrent('a link groma keeps to an element shows its title and carries it
 test.concurrent('a new title or id reaches every record that links the element', async () => {
   const { root, group } = await shop()
   try {
+    // Both a linked and an unrelated record can have Windows line endings.
+    for (const record of [flow, `${components}/orders.md`]) {
+      const file = path.join(root, record)
+      await writeFile(file, (await readFile(file, 'utf8')).replace(/\r?\n/g, '\r\n'))
+    }
     // The title holds a pipe, a closing bracket and a line break, which would end a table cell, a link text and a row.
     const retitled = await writes.edit(root, { id: 'shopper', title: 'Shopper | EU ]\nonline' }) as StructuralResult
     expect(retitled.changed.toSorted()).toEqual([actor, flow])
+    expect(await readFile(path.join(root, flow), 'utf8')).not.toMatch(/(?<!\r)\n/)
     await writes.edit(root, { id: 'shop', newId: 'store' })
     await writes.edit(root, { id: 'stock', newId: 'inventory', title: 'Inventory' })
 
