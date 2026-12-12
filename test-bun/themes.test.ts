@@ -98,6 +98,8 @@ test.concurrent('ephemeral session theme files serve both uninitialized setup an
     const mapHtml = await (await mapSite.fetch(new Request('http://127.0.0.1:4747/?embed=backlog&theme=backlog-dark'))).text()
     await mapSite.close()
     expect(mapHtml).toContain('data-embed="backlog"')
+    // The map must already use the requested palette while render.js is still loading.
+    expect(mapHtml.match(/<html[^>]*>/)?.[0]).toContain('data-theme="backlog-dark"')
     expect(mapHtml).toContain('[data-theme="backlog-dark"]')
     expect(mapHtml).toContain('#08121B')
     expect(mapHtml).toContain('body[data-embed="backlog"] #theme')

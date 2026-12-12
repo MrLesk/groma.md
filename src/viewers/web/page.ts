@@ -52,6 +52,7 @@ import { searchControl, searchCss } from './search/view.ts'
 import { highlightCss } from './source/highlight.ts'
 import { sourceCss } from './source/view.ts'
 import { sharingMetadata } from './sharing/metadata.ts'
+import { readTheme } from './url.ts'
 import { taskDiffCss } from './task-diff/view.ts'
 import { backlogMarkCss } from './work/backlog-mark.ts'
 import { workBadgeCss } from './work/badge.ts'
@@ -382,10 +383,7 @@ function legend(): string {
   }).join('')
 }
 
-/**
- * One block of variables per enabled theme. The first block holds until the browser script sets data-theme: it is the
- * theme Auto shows on a light system.
- */
+/** Pages without an explicit initial theme use the light palette until the browser resolves Auto. */
 function themeCss(themes: readonly ThemeDefinition[]): string {
   const fallback = shownTheme(AUTO_THEME, themes, false)
   return [`:root { ${cssBlock(fallback)} color-scheme: ${fallback.scheme}; }`,
@@ -478,14 +476,16 @@ export function renderPage(payload: WebBootPayload, url?: URL): string {
   const readOnly = payload.delivery.kind === 'live' && payload.delivery.readOnly
     ? '<span id="read-only" title="Run groma web again to restore the missing plugins.">Read-only: plugins missing</span>' : ''
   const suffix = embedQuerySuffix(url)
-  const embedAttr = url?.searchParams.get('embed') === 'backlog' ? ' data-embed="backlog"' : ''
+  const inBacklog = url?.searchParams.get('embed') === 'backlog'
+  const theme = inBacklog ? readTheme(url, AUTO_THEME, payload.themes) : AUTO_THEME
+  const themeAttr = theme === AUTO_THEME ? '' : ` data-theme="${escaped(theme)}"`
   const switcher = projectSwitcher(payload, url)
   const homeLabel = payload.delivery.kind === 'live' ? (payload.delivery.workspaceLabel ?? 'Projects') : 'Projects'
   const brand = payload.delivery.kind === 'live' && payload.delivery.workspaceUrl !== undefined && switcher === ''
     ? `<a class="header-home" href="${escaped(payload.delivery.workspaceUrl)}${suffix}" title="${escaped(homeLabel)}">${lockup}<span class="header-label">${escaped(homeLabel)}</span></a>` : lockup
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escaped(payload.project?.title ?? 'Groma')}</title>`
+  return `<!doctype html><html${themeAttr}><head><meta charset="utf-8"><title>${escaped(payload.project?.title ?? 'Groma')}</title>`
     + sharingMetadata(payload.project, payload.themes, url)
-    + `<style>${style}${themeCss(payload.themes)}</style></head><body data-delivery="${payload.delivery.kind}"${embedAttr}${chromeInset(url)}>`
+    + `<style>${style}${themeCss(payload.themes)}</style></head><body data-delivery="${payload.delivery.kind}"${inBacklog ? ' data-embed="backlog"' : ''}${chromeInset(url)}>`
     + `<header id="header"><div class="header-context">${brand}${switcher}<span id="stats"></span>${readOnly}${revisionControl(payload, { history: historyIcon, loader: revisionLoader })}</div>`
     + searchControl({ search: searchIcon, close: closeIcon })
     + `<div class="header-actions">${projectReviewControl}<div id="map-controls" class="controls" aria-label="Map controls"><button id="fit" aria-label="Fit map">${fitIcon}<span>Fit</span></button><button id="zoom-out" aria-label="Zoom out"><span class="control-glyph">−</span></button><span id="zoom" aria-live="polite"></span><button id="zoom-in" aria-label="Zoom in"><span class="control-glyph">+</span></button></div><div class="header-utilities">${settingsControl(themeControl(payload.themes))}${helpControl()}${creditsControl(infoIcon, lockup)}</div></div>`

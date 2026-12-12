@@ -439,9 +439,10 @@ controls (**Fit**, `-`, zoom readout, `+`, **Settings**, **Help**, and **Info**)
   **Dark** and **Blueprint** unless the project lists its own. **Auto** follows
   the system appearance. Host integrations can also load ephemeral `*.theme.json`
   files for one `groma web` session via repeatable `--theme-file <path>` flags
-  without changing `config.json`; when embedded with `?embed=backlog`, host
-  theme changes via `?theme=<id>` and `{ gromaTheme }` messages hide the
-  embedded picker and leave `localStorage` unchanged.
+  without changing `config.json`. With `?embed=backlog`, the map uses the
+  enabled theme in `theme=<id>` as soon as it starts loading. Backlog sends
+  later changes through `{ gromaTheme }` messages. Groma hides its theme
+  picker and leaves `localStorage` unchanged.
 
 ### Time machine and revision comparison
 
