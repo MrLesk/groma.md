@@ -7,6 +7,7 @@ import { localTaskId } from '../../supergraph-id.ts'
 import {
   currentGitRevision,
   findGitCommitBySubject,
+  hasGitCommits,
   parentGitRevision,
   readGitText,
 } from '../../history/revisions.ts'
@@ -49,6 +50,9 @@ export async function readTaskDiff(
   tree?: ProjectTree,
 ): Promise<TaskDiffPayload> {
   const repositoryRoot = resolveSliceRoot(tree, root, item.projectKey)
+  if (!await hasGitCommits(repositoryRoot)) {
+    throw new Error('File changes are unavailable until this project has a Git commit.')
+  }
   const localId = localTaskId(item.id, item.projectKey)
   const terminal = work.statuses.at(-1)
   const completed = item.status === terminal

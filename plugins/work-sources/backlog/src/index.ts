@@ -67,7 +67,7 @@ function runBacklog(command: string, arguments_: string[], repositoryRoot: strin
   })
 }
 
-type BacklogTaskSummary = Omit<WorkItem, 'updatedAt'> & { updatedAt: string | null }
+type BacklogTaskSummary = Omit<WorkItem, 'updatedAt'> & { createdAt: string | null; updatedAt: string | null }
 
 /** Backlog emits complete JSON objects, which can span or share stdout chunks. */
 function taskListStream(onTasks: (tasks: BacklogTaskSummary[]) => void): (chunk: string) => void {
@@ -178,7 +178,7 @@ function createBacklogSource(
         modifiedFiles: task.modifiedFiles,
         acceptanceCriteriaCompleted: task.acceptanceCriteriaCompleted,
         acceptanceCriteriaCount: task.acceptanceCriteriaCount,
-        updatedAt: task.updatedAt ?? '',
+        updatedAt: task.updatedAt ?? task.createdAt ?? '',
       }))
       const statuses = statusesText.split(',').map(status => status.trim()).filter(Boolean)
       return { statuses, defaultStatus: defaultStatusText.trim(), items }

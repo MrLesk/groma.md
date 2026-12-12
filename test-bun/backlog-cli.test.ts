@@ -21,7 +21,8 @@ async function fixture(root: string, unsupported: string) {
       process.exit(0);
     }
     const snapshot = id => {
-      const task = { id, title: id, status: 'To Do', assignees: [], references: [], modifiedFiles: [], acceptanceCriteriaCount: 0, acceptanceCriteriaCompleted: 0, updatedAt: null };
+      const task = { id, title: id, status: 'To Do', assignees: [], references: [], modifiedFiles: [], acceptanceCriteriaCount: 0, acceptanceCriteriaCompleted: 0,
+        createdAt: '2026-03-01T10:00:00Z', updatedAt: id === 'first' ? '2026-03-01T11:00:00Z' : null };
       return { tasks: local ? [task] : [task, { ...task, title: 'Child task' }] };
     };
     console.log(JSON.stringify(snapshot('first')));
@@ -82,5 +83,7 @@ test.skipIf(process.platform === 'win32').concurrent('Backlog reads, watch repla
   expect(result.updates).toBe(2)
   expect(result.initial.items.map((item: { id: string }) => item.id)).toEqual(['first'])
   expect(result.work.items.map((item: { id: string }) => item.id)).toEqual(['second'])
+  expect(result.initial.items[0].updatedAt).toBe('2026-03-01T11:00:00Z')
+  expect(result.work.items[0].updatedAt).toBe('2026-03-01T10:00:00Z')
   expect(result.detail).toMatchObject({ id: 'second', description: 'Parent task' })
 })
