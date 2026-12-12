@@ -79,6 +79,24 @@ test.concurrent('the Backlog.md CLI runs only while config.json lists Backlog.md
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test.concurrent('embedded setup uses the host version without a separate Backlog CLI', async () => {
+  const root = await project()
+  try {
+    const result = await withFakeBacklog(root, '', `
+      import { backlogOffer, setUpBacklog } from ${JSON.stringify(path.join(source, 'init-command.ts'))}
+      process.env.GROMA_WORK_URL = 'http://127.0.0.1:6420/api/internal/groma-work'
+      process.env.GROMA_WORK_VERSION = '1.57.4'
+      result.included = (await backlogOffer(root)).installed
+      await setUpBacklog(root, 'Shop')
+      result.sources = (await readGromaConfig(root)).workSources
+      result.ready = (await pluginPresence(root))[0].present
+      process.env.GROMA_WORK_VERSION = '1.53.0'
+      result.older = (await pluginPresence(root))[0].present
+    `, false)
+    expect(result).toEqual({ included: true, sources: [{ id: 'backlog', version: '1.57.4' }], ready: true, older: false })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test.concurrent('a Backlog.md CLI older than the version config.json lists counts as missing', async () => {
   const root = await project()
   try {

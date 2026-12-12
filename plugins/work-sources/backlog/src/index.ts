@@ -13,6 +13,12 @@ type BacklogCommandResolver = () => string | null
 // Groma already opens a separate work source for each mounted project.
 const localTaskOptions = ['--json', '--project', '.']
 
+/** Embedded maps read tasks from the running Backlog server, which may have no CLI on PATH. */
+export function hostedBacklogVersion(): string | undefined {
+  if (!process.env.GROMA_WORK_URL?.trim()) return undefined
+  return process.env.GROMA_WORK_VERSION?.trim() || undefined
+}
+
 function findBacklogCommand(): string | null {
   return Bun.which('backlog')
 }
@@ -215,6 +221,8 @@ export function createBacklogPlugin(
   return {
     id: 'backlog',
     async readiness() {
+      const hosted = hostedBacklogVersion()
+      if (hosted) return { status: 'found', version: hosted }
       const command = resolveCommand()
       if (command === null) return { status: 'missing' }
       // `backlog --version` prints the version alone, such as 1.53.0.

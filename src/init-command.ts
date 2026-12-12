@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { hostedBacklogVersion } from '@groma/work-source-backlog'
 
 import { loadArchitecture } from './architecture-reader.ts'
 import { backlogInitialized, initializeBacklog } from './work/backlog-cli.ts'
@@ -118,7 +119,7 @@ async function initializeGit(repositoryRoot: string): Promise<boolean> {
 
 const defaultDependencies: InitCommandDependencies = {
   addBacklog: async repositoryRoot => { await addPlugin(repositoryRoot, 'backlog') },
-  backlogAvailable: () => Bun.which('backlog') !== null,
+  backlogAvailable: () => hostedBacklogVersion() !== undefined || Bun.which('backlog') !== null,
   backlogInitialized,
   error: message => console.error(message),
   gitInitialized,
@@ -158,6 +159,7 @@ async function initializeSelectedBacklog(
 ): Promise<RepositoryInitResult['backlog']> {
   const config = await readGromaConfig(repositoryRoot)
   if (!config.workSources.some(work => work.id === 'backlog')) return 'unselected'
+  if (hostedBacklogVersion()) return 'unchanged'
   if (!dependencies.backlogAvailable()) return 'unavailable'
   if (await dependencies.backlogInitialized(repositoryRoot)) return 'unchanged'
   return await dependencies.initializeBacklog(repositoryRoot, projectName)

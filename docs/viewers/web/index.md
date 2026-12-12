@@ -9,8 +9,9 @@ then shows **Set up plugins** with one section per kind:
 
 - While `config.json` lists no work source, **Tasks** comes first with Backlog.md:
   checked and locked when its CLI is installed, or offered with **Install**
-  (preselected) when it is missing. It is added to `config.json` and initialized
-  after the scanners.
+  (preselected) when it is missing. When you open the map from Backlog, the
+  running server supplies tasks and its version directly. Setup records that
+  version in `config.json` without installing or initializing Backlog again.
 - **Scanners** has one selection row per scanner with detected versions and
   installation state. Detection paths stay in collapsed, searchable details;
   declarations without a version do not create a warning. Scanner problems appear
