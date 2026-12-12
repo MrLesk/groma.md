@@ -565,7 +565,10 @@ and zoom. If you opened it from a component's **Tasks** tab, you return to that 
 Refreshing the Backlog page in the same tab also keeps the map position and
 zoom. Opening the link in a new tab frames the linked element.
 
-If projects share a task ID, the map sends the owning project with the local ID.
+On a combined map, each task keeps its own project's references and file paths.
+Select an element reference or source file to jump to the element in that project.
+File changes come from that project's Git history. The map sends Backlog the
+owning project and local task ID even when a task has no pin.
 For example, `root:TASK-1` opens `TASK-1` in the root of the displayed map.
 
 ## URLs, iframe embedding, and live watches

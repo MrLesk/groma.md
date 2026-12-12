@@ -91,17 +91,20 @@ test.concurrent('Backlog receives the owning project when a search result shares
   const embedded = page(true)
   const host = bindEmbeddedHost(embedded.window, { camera: mapCamera(), openView() {}, clearTask() {} })
   const items = ['root', 'checkout'].map(project => ({
-    id: `${project}:TASK-1`, title: `Work on ${project}`, status: 'To Do', assignees: [],
+    projectKey: project, id: `${project}:TASK-1`, title: `Work on ${project}`, status: 'To Do', assignees: [],
     references: [], modifiedFiles: [], acceptanceCriteriaCompleted: 0, acceptanceCriteriaCount: 0, updatedAt: '',
   }))
   const search = createWebSearch([], [], items)
   for (const title of ['Work on root', 'Work on checkout']) {
     const result = search.find(title)[0]
     assert.ok(result?.kind === 'task')
-    host.openTask(result.task.id, { elements: [] }, items)
+    host.openTask(result.task.id, items)
   }
   assert.deepEqual(embedded.posted.slice(-2), [
     { gromaOpenTask: { taskId: 'TASK-1', projectKey: 'root' } },
     { gromaOpenTask: { taskId: 'TASK-1', projectKey: 'checkout' } },
   ])
+  // A unique task with no files or pins still belongs to the project that supplied it.
+  host.openTask('COM-1', [{ ...items[0]!, id: 'COM-1', projectKey: 'commerce' }])
+  assert.deepEqual(embedded.posted.at(-1), { gromaOpenTask: { taskId: 'COM-1', projectKey: 'commerce' } })
 })

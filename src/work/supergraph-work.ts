@@ -7,7 +7,6 @@ import {
 } from '@groma/work-source'
 
 import type { ProjectTree } from '../project-discovery.ts'
-import { qualifySupergraphId } from '../supergraph.ts'
 
 function authHeaders(token: string | undefined): HeadersInit {
   return token ? { Authorization: `Bearer ${token}` } : {}
@@ -88,15 +87,6 @@ interface SliceWork {
   source: WorkSource
 }
 
-function qualifySliceItem(sliceKey: string, item: WorkItem, disambiguateId: boolean): WorkItem {
-  return {
-    ...item,
-    id: disambiguateId ? `${sliceKey}:${item.id}` : item.id,
-    modifiedFiles: item.modifiedFiles.map(file => `${sliceKey}/${file}`),
-    references: item.references.flatMap(ref => [qualifySupergraphId(sliceKey, ref), `${sliceKey}/${ref}`]),
-  }
-}
-
 function mergeSupergraphSnapshots(
   slices: readonly SliceWork[],
 ): { snapshot: WorkSnapshot; owners: Map<string, { source: WorkSource; rawId: string }> } {
@@ -126,9 +116,9 @@ function mergeSupergraphSnapshots(
   for (const slice of activeSlices) {
     for (const item of slice.snapshot.items) {
       const collision = (idCounts.get(item.id) ?? 0) > 1
-      const qualified = qualifySliceItem(slice.key, item, collision)
-      owners.set(qualified.id, { source: slice.source, rawId: item.id })
-      items.push(qualified)
+      const id = collision ? `${slice.key}:${item.id}` : item.id
+      owners.set(id, { source: slice.source, rawId: item.id })
+      items.push({ ...item, id, projectKey: slice.key })
     }
   }
 

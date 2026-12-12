@@ -266,7 +266,7 @@ function applyTaskSelection(next: ReturnType<typeof toggleWorkSelection>, origin
   activeFlows = []
   activeTaskIds = next.active
   source.clear()
-  const handledByHost = embedBridge.openTask(next.selected, world, work.items)
+  const handledByHost = embedBridge.openTask(next.selected, work.items)
   // Backlog covers the component pane temporarily. Keep its selection and tab for the return.
   if (!handledByHost) selection = next.selected === undefined ? noSelection : selectTask(next.selected)
   else if (selection.kind !== 'architecture') selection = noSelection

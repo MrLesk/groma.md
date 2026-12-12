@@ -300,7 +300,7 @@ test.concurrent('component Tasks and global Work open the same record, diff and 
   component = { ...component, taskRecord: { id: 'TASK-1', row: 0, details: { id: 'TASK-1', description: '', acceptanceCriteria: [], definitionOfDone: [], implementationPlan: '', implementationNotes: '', comments: [] } } }
   const rows = taskRecordView(viewerTheme(), model.work.items[0]!, component.taskRecord!.details, detailsContentWidth(component), undefined)
   const readTo = (id: string) => {
-    const row = rows.ids!.indexOf(id)
+    const row = rows.links.findIndex(link => link && ('file' in link ? link.file : link.reference) === id)
     assert.ok(row >= 0)
     while (component.taskRecord!.row < row) component = reduceViewer(model, component, 'down')
   }

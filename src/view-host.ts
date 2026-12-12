@@ -93,6 +93,7 @@ export async function startTerminalViewer(
   try {
     revisions = await listGromaRevisions(repositoryRoot)
     map = { ...await loadTerminalModel(repositoryRoot), revisions }
+    const superTree = await superprojectTreeIfConfigured(repositoryRoot)
     viewer = mountTerminalViewer(renderer, { ...map, work }, {
       onRefresh: publish,
       openPluginSettings: () => scannerSession === undefined ? Promise.resolve() : mountPluginSettings(renderer, scannerSession, repositoryRoot),
@@ -101,12 +102,13 @@ export async function startTerminalViewer(
       readSource: (elementId, file) => readSource(repositoryRoot, map, map.revision?.id ?? null, elementId, file),
       readTaskDiff: async taskId => {
         const item = work.items.find(candidate => candidate.id === taskId)
-        return item === undefined ? undefined : readTaskDiff(repositoryRoot, item, work)
+        if (!item?.modifiedFiles.length) return undefined
+        // A checkout without the task's commit still has a readable task record.
+        return readTaskDiff(repositoryRoot, item, work, superTree).catch(() => undefined)
       },
       readRevision,
     })
     void pullWork()
-    const superTree = await superprojectTreeIfConfigured(repositoryRoot)
     const scannerSession = superTree !== undefined ? undefined : await createScannerSession(repositoryRoot, {
       onPluginsChanged: () => workSource.reconfigure(),
       scan: options.scan, onFold: publish,

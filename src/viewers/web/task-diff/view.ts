@@ -1,5 +1,6 @@
 import type { ArchitectureGraph, C4Kind, WorkItem, WorkItemDetails } from '../../../types.ts'
-import { sourceIndex } from '../../../source-index.ts'
+import { splitSupergraphId } from '../../../supergraph-id.ts'
+import { resolveTaskReference } from '../../../work/pins.ts'
 import { updateTaskSummary, updateTaskText } from './updates.ts'
 import { kindGlyph } from '../../atoms/kind.ts'
 import { showIdOnHover } from '../atoms/text.ts'
@@ -113,7 +114,6 @@ export function paintTaskSummary(
   onOpen: (file: string) => void,
 ): void {
   leaveFileDiff(host)
-  const index = sourceIndex(world.elements)
   const continuing = host.querySelector<HTMLElement>('.task-summary')?.dataset.taskId === item.id
   updateTaskText(host.querySelector('h1')!, item.title, continuing)
   updateTaskText(host.querySelector('.meta')!, [item.id, item.status, ...item.assignees].join(' · '), continuing)
@@ -147,13 +147,13 @@ export function paintTaskSummary(
   section(body, 'references', 'References', item.references.map(reference => {
     const row = document.createElement('li')
     row.dataset.taskKey = reference
-    const element = index.resolve(reference)
+    const element = resolveTaskReference(item, reference, world)
     if (element === undefined) row.textContent = reference
     else {
       const link = document.createElement('button')
       link.type = 'button'
       link.className = 'link'
-      const named = reference === element.id
+      const named = reference === splitSupergraphId(element.id).localId
       link.append(marked(element.kind, element.external, named ? element.title : reference))
       // A reference by id reads as the element's title; a reference to a file reads as that file.
       if (named) showIdOnHover(link, element.id)

@@ -1,3 +1,4 @@
+import { resolveTaskReference } from '../../work/pins.ts'
 import type { CodeFile } from '../source/structure.ts'
 import type { TerminalViewModel } from './model.ts'
 import { syncTree, type ViewerAction, type ViewerState } from './navigation.ts'
@@ -87,8 +88,12 @@ function moveRecordCursor(world: TerminalViewModel, current: ViewerState, step: 
 /** The reading row is the only authority for which task file or reference Enter opens. */
 function openTaskRow(world: TerminalViewModel, current: ViewerState): ViewerState {
   const record = current.taskRecord!
-  const id = recordContent(world, current)?.ids?.[record.row]
-  const element = world.elements.find(item => item.id === id)
+  const link = recordContent(world, current)?.links[record.row]
+  if (link === undefined) return current
+  if ('file' in link) return { ...current, diffView: { file: link.file }, detailsScroll: 0 }
+  const task = world.work?.items.find(item => item.id === record.id)
+  if (task === undefined) return current
+  const element = resolveTaskReference(task, link.reference, world)
   if (element !== undefined) {
     return syncTree(world, current, {
       work: undefined, taskRecord: undefined, actionCursor: undefined,
@@ -96,10 +101,7 @@ function openTaskRow(world: TerminalViewModel, current: ViewerState): ViewerStat
       focus: 'architecture',
     })
   }
-  const task = world.work?.items.find(item => item.id === record.id)
-  return id !== undefined && task?.modifiedFiles.includes(id)
-    ? { ...current, diffView: { file: id }, detailsScroll: 0 }
-    : current
+  return current
 }
 
 function moveDetailsCursor(current: ViewerState, stops: readonly string[], step: 1 | -1): ViewerState {

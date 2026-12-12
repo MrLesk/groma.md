@@ -16,6 +16,8 @@ export interface WorkComment {
 
 export interface WorkItem {
   id: string
+  /** Set by a combined map. References and modified files stay local to this project. */
+  projectKey?: string
   title: string
   status: string
   assignees: string[]

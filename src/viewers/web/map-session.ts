@@ -25,9 +25,9 @@ import type { WebMapPayload, WebPayload, WebRevision, WebWorkPayload } from './p
 import { bundleRenderer, loadMapRoot } from './runtime.ts'
 import { generateCover } from './sharing/images.ts'
 import { superprojectTreeIfConfigured } from '../../supergraph.ts'
+import { readTaskDiff } from '../source/diff.ts'
 import {
   qualifyWriteResult,
-  readSupergraphTaskDiff,
   resolveSupergraphWriteTarget,
   sourceSelectionResponse,
 } from './supergraph-routes.ts'
@@ -301,7 +301,7 @@ export async function createWebMapSession(
     const item = workState.work.items.find(candidate => candidate.id === taskId)
     if (item === undefined) return new Response('Task not found', { status: 404 })
     try {
-      return Response.json(await readSupergraphTaskDiff(repositoryRoot, superTree, item, workState.work))
+      return Response.json(await readTaskDiff(repositoryRoot, item, workState.work, superTree))
     } catch (error) {
       return new Response(error instanceof Error ? error.message : String(error), { status: 404 })
     }

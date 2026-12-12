@@ -1,5 +1,6 @@
 import type { ArchitectureGraph, WorkItem, WorkSnapshot } from '../types.ts'
 import { sourceIndex } from '../source-index.ts'
+import { qualifySupergraphId } from '../supergraph-id.ts'
 
 /** Eight hues that read on paper and on dark paper; the brand green stays out of it for the checkmark and the selection. */
 export const PIN_COLOURS = ['#E0685E', '#2F9ED6', '#8B5CF6', '#E8A317', '#1BA39C', '#D6409F', '#6B8E23', '#FF7A1A']
@@ -29,12 +30,27 @@ export function monogram(assignee: string): string {
 
 const taskNumber = (id: string): number => Number.parseFloat(id.replace(/^\D+/, ''))
 
+function mapFile(item: WorkItem, file: string): string {
+  return item.projectKey && item.projectKey !== 'root' ? `${item.projectKey}/${file}` : file
+}
+
+/** Match one saved reference against this project's IDs and exact source paths. */
+export function resolveTaskReference(item: WorkItem, reference: string, world: Pick<ArchitectureGraph, 'elements'>) {
+  const index = sourceIndex(world.elements)
+  if (!item.projectKey || item.projectKey === 'root') return index.resolve(reference)
+  const local = index.resolve(qualifySupergraphId(item.projectKey, reference)) ?? index.owner(mapFile(item, reference))
+  if (local) return local
+  // Actors with the same ID share one identity across the combined map.
+  const shared = index.resolve(reference)
+  return shared?.kind === 'actor' ? shared : undefined
+}
+
 /** The elements a task touches, each once: those whose code holds one of its modified files, newest file first, then those it references. */
 export function touchedElements(item: WorkItem, world: Pick<ArchitectureGraph, 'elements'>): string[] {
   const index = sourceIndex(world.elements)
   const ids = [
-    ...[...item.modifiedFiles].reverse().map(file => index.owner(file)?.representationId),
-    ...item.references.map(reference => index.resolve(reference)?.representationId),
+    ...[...item.modifiedFiles].reverse().map(file => index.owner(mapFile(item, file))?.representationId),
+    ...item.references.map(reference => resolveTaskReference(item, reference, world)?.representationId),
   ]
   return [...new Set(ids.filter((id): id is string => id !== undefined))]
 }

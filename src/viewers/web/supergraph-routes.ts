@@ -9,9 +9,8 @@ import {
 import type { ProjectTree } from '../../project-discovery.ts'
 import { splitSupergraphId } from '../../supergraph.ts'
 import { hasSuperprojectFlow } from '../../supergraph-links.ts'
-import type { ArchitectureGraph, WorkItem, WorkSnapshot } from '../../types.ts'
+import type { ArchitectureGraph } from '../../types.ts'
 import type { WebPayload } from './payload.ts'
-import { readTaskDiff } from '../source/diff.ts'
 import { readSource, type SourcePayload } from '../source/read.ts'
 
 async function readElementSource(
@@ -33,32 +32,6 @@ async function readElementSource(
     isolateGitEnv: resolved.isolateGitEnv,
     subPathPrefix: resolved.subPathPrefix,
   })
-}
-
-export async function readSupergraphTaskDiff(
-  repositoryRoot: string,
-  tree: ProjectTree | undefined,
-  item: WorkItem,
-  work: WorkSnapshot,
-) {
-  if (tree === undefined) return readTaskDiff(repositoryRoot, item, work)
-  const colonIndex = item.id.indexOf(':')
-  const idKey = colonIndex > 0 ? item.id.slice(0, colonIndex) : undefined
-  const firstFile = item.modifiedFiles[0] ?? ''
-  const fileSlash = firstFile.indexOf('/')
-  const fileKey = fileSlash > 0 ? firstFile.slice(0, fileSlash) : undefined
-  const sliceKey = idKey ?? fileKey
-  const targetRoot = resolveSliceRoot(tree, repositoryRoot, sliceKey)
-  const localItem: WorkItem = sliceKey === undefined ? item : {
-    ...item,
-    modifiedFiles: item.modifiedFiles.map(file => stripSlicePrefix(sliceKey, file)),
-  }
-  const diff = await readTaskDiff(targetRoot, localItem, work)
-  if (sliceKey === undefined) return diff
-  return {
-    ...diff,
-    files: diff.files.map(entry => ({ ...entry, file: `${sliceKey}/${entry.file}` })),
-  }
 }
 
 function applyComparisonCodeSelection(

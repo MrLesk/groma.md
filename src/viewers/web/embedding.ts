@@ -1,6 +1,5 @@
-import { splitSupergraphId } from '../../supergraph-id.ts'
-import type { ArchitectureGraph, WorkItem } from '../../types.ts'
-import { touchedElements } from '../../work/pins.ts'
+import { localTaskId } from '../../supergraph-id.ts'
+import type { WorkItem } from '../../types.ts'
 import { bindPopover } from './atoms/popover.ts'
 import type { createCameraSession } from './iso/camera/session.ts'
 
@@ -25,7 +24,7 @@ export function listenForEmbeddedViews(page: Window, openView: (search: string) 
 
 export interface EmbeddedHostBridge {
   restoredCamera: boolean
-  openTask(taskId: string | undefined, world: Pick<ArchitectureGraph, 'elements'>, items: readonly WorkItem[]): boolean
+  openTask(taskId: string | undefined, items: readonly WorkItem[]): boolean
 }
 
 type MapCamera = Pick<ReturnType<typeof createCameraSession>, 'current' | 'track' | 'touched'>
@@ -61,21 +60,6 @@ function bindBacklogCamera(page: Window, camera: MapCamera): boolean {
   return true
 }
 
-function resolveTaskOwner(
-  taskId: string,
-  world: Pick<ArchitectureGraph, 'elements'>,
-  items: readonly WorkItem[],
-): { projectKey?: string; rawTaskId: string } {
-  const colon = taskId.indexOf(':')
-  if (colon > 0) {
-    return { projectKey: taskId.slice(0, colon), rawTaskId: taskId.slice(colon + 1) }
-  }
-  const item = items.find(candidate => candidate.id === taskId)
-  const elementId = item === undefined ? undefined : touchedElements(item, world)[0]
-  const projectKey = elementId === undefined ? undefined : splitSupergraphId(elementId).projectKey
-  return { projectKey, rawTaskId: taskId }
-}
-
 /** Connects an embedded `?embed=backlog` map to Backlog for task details, theme sync and camera restoration. */
 export function bindEmbeddedHost(
   page: Window,
@@ -108,15 +92,15 @@ export function bindEmbeddedHost(
 
   return {
     restoredCamera: bindBacklogCamera(page, options.camera),
-    openTask(taskId, world, items) {
+    openTask(taskId, items) {
       if (taskId === undefined) {
         page.parent.postMessage({ gromaCloseTask: true }, page.location.origin)
         return true
       }
-      const { projectKey, rawTaskId } = resolveTaskOwner(taskId, world, items)
+      const projectKey = items.find(item => item.id === taskId)?.projectKey
       page.parent.postMessage({
         gromaOpenTask: {
-          taskId: rawTaskId,
+          taskId: localTaskId(taskId, projectKey),
           ...(projectKey === undefined ? {} : { projectKey }),
         },
       }, page.location.origin)

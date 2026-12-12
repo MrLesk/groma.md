@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { EMPTY_WORK_SOURCE } from '@groma/work-source'
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -12,6 +13,8 @@ import { renderArchitectureDocument, writeDocument } from '../src/markdown-emitt
 import { findGromaRoot, resolveProjectTree, selectMountedProject } from '../src/project-discovery.ts'
 import type { WebPayload } from '../src/viewers/web/payload.ts'
 import { startWebViewer } from '../src/viewers/web/server.ts'
+import { touchedElements } from '../src/work/pins.ts'
+import { createSupergraphWorkSource } from '../src/work/supergraph-work.ts'
 
 async function withWorkspaceFolder<T>(read: (folder: string) => Promise<T>): Promise<T> {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'groma-workspace-'))
@@ -93,6 +96,39 @@ test.concurrent('config.json projects resolves recursive trees, stops upward dis
     await mkdir(foreign, { recursive: true })
     await writeFile(path.join(folder, 'vendor-sdk/.git'), 'gitdir: ../.git/modules/vendor-sdk\n')
     expect(findGromaRoot(foreign)).toBeUndefined()
+  })
+})
+
+test.concurrent('combined tasks keep their local references and link only to their own project', async () => {
+  await withWorkspaceFolder(async root => {
+    const first = path.join(root, 'first')
+    await cp(path.join(first, 'groma'), path.join(root, 'groma'), { recursive: true })
+    await writeSuperConfig(root, ['./first'])
+    await writes.add(first, { thing: 'actor', name: 'Buyer', overview: 'Buys goods.' })
+    for (const project of [root, first]) {
+      await addCodeComponent(project, 'web', 'cart', 'Cart', 'src/cart.ts')
+    }
+    const world = await loadAnnotatedArchitecture(root)
+    const source = await createSupergraphWorkSource(await resolveProjectTree(root), async () => ({
+      ...EMPTY_WORK_SOURCE,
+      async reconfigure() {},
+      async read() {
+        return { statuses: ['To Do', 'Done'], defaultStatus: 'To Do', items: [{
+          id: 'TASK-1', title: 'Review cart', status: 'To Do', assignees: [], updatedAt: '',
+          references: ['app', 'src/cart.ts', 'https://example.test/issue'], modifiedFiles: [],
+          acceptanceCriteriaCount: 0, acceptanceCriteriaCompleted: 0,
+        }] }
+      },
+    }))
+    const { items } = await source.read()
+    expect(items.map(item => item.id)).toEqual(['root:TASK-1', 'first:TASK-1'])
+    expect(touchedElements({ ...items[1]!, references: ['buyer'] }, world)).toEqual(['buyer'])
+    for (const item of items) {
+      expect(item.references).toEqual(['app', 'src/cart.ts', 'https://example.test/issue'])
+      const prefix = item.id === 'root:TASK-1' ? '' : 'first::'
+      expect(touchedElements(item, world)).toEqual([`${prefix}app`, `${prefix}cart`])
+      expect(touchedElements({ ...item, references: [], modifiedFiles: ['src/cart.ts'] }, world)).toEqual([`${prefix}cart`])
+    }
   })
 })
 

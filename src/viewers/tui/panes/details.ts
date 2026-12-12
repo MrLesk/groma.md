@@ -263,23 +263,27 @@ export function taskLines(theme: ViewerTheme, item: WorkItem, width: number): Li
   return [...lines, ...taskExecutionLines(theme, item, width).lines]
 }
 
-function taskExecutionLines(theme: ViewerTheme, item: WorkItem, width: number, details?: WorkItemDetails, files?: TaskFileDiff[]): PaneLines {
+type TaskLink = { file: string } | { reference: string }
+type TaskLines = PaneLines & { links: (TaskLink | undefined)[] }
+
+function taskExecutionLines(theme: ViewerTheme, item: WorkItem, width: number, details?: WorkItemDetails, files?: TaskFileDiff[]): TaskLines {
   const lines: Line[] = [[], heading(theme, 'Execution', width), [accent(theme, [item.status, ...item.assignees].join(' · '))]]
   lines.push(...prose(theme, 'Plan', details?.implementationPlan ?? '', width))
-  const ids: (string | undefined)[] = lines.map(() => undefined)
-  for (const [title, values] of [['Modified files', item.modifiedFiles], ['References', item.references]] as const) {
+  const links: TaskLines['links'] = lines.map(() => undefined)
+  for (const [kind, title, values] of [['file', 'Modified files', item.modifiedFiles], ['reference', 'References', item.references]] as const) {
     if (values.length === 0) continue
     lines.push([], heading(theme, title, width))
-    ids.push(undefined, undefined)
+    links.push(undefined, undefined)
     for (const value of values) {
-      const rows = title === 'Modified files'
+      const rows = kind === 'file'
         ? taskFileRows(theme, value, files?.find(file => file.file === value), width)
         : wrap(value, width).map(row => [plain(theme, row)])
       lines.push(...rows)
-      ids.push(...rows.map(() => value))
+      const link = kind === 'file' ? { file: value } : { reference: value }
+      links.push(...rows.map(() => link))
     }
   }
-  return { lines, ids }
+  return { lines, links }
 }
 
 /** The project profile, read-only: its description, then the overview. */
@@ -311,9 +315,9 @@ function prose(theme: ViewerTheme, title: string, value: string, width: number):
 }
 
 /** Task definition precedes execution, files, notes and comments in both opening paths. */
-function taskRecordContent(theme: ViewerTheme, item: WorkItem, details: WorkItemDetails | undefined, width: number, files?: TaskFileDiff[]): PaneLines {
+function taskRecordContent(theme: ViewerTheme, item: WorkItem, details: WorkItemDetails | undefined, width: number, files?: TaskFileDiff[]): TaskLines {
   const lines: Line[] = wrap(item.title, width).map(row => [bold(theme, row)])
-  if (details === undefined) return { lines }
+  if (details === undefined) return { lines, links: [] }
   const definition = [
     ...lines,
     ...prose(theme, 'Description', details.description, width),
@@ -325,12 +329,12 @@ function taskRecordContent(theme: ViewerTheme, item: WorkItem, details: WorkItem
     lines: [...definition, ...execution.lines,
       ...prose(theme, 'Notes', details.implementationNotes, width),
       ...details.comments.flatMap(comment => prose(theme, comment.author, comment.body, width))],
-    ids: [...definition.map(() => undefined), ...execution.ids!],
+    links: [...definition.map(() => undefined), ...execution.links],
   }
 }
 
 /** The visible reading cursor moves through prose and links without skipping either. */
-export function taskRecordView(theme: ViewerTheme, item: WorkItem, details: WorkItemDetails | undefined, width: number, row: number | undefined, files?: TaskFileDiff[]): PaneLines {
+export function taskRecordView(theme: ViewerTheme, item: WorkItem, details: WorkItemDetails | undefined, width: number, row: number | undefined, files?: TaskFileDiff[]): TaskLines {
   const content = taskRecordContent(theme, item, details, width, files)
   return { ...content, cursor: row, lines: content.lines.map((line, index) => index === row
     ? styleRow(theme, line, width, false, true) : line) }

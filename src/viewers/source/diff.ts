@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import type { ProjectTree } from '../../project-discovery.ts'
+import { resolveSliceRoot } from '../../history/supergraph-history.ts'
+import { localTaskId } from '../../supergraph-id.ts'
 
 import {
   currentGitRevision,
@@ -33,21 +36,24 @@ async function workingText(repositoryRoot: string, filename: string): Promise<st
 function sharedFiles(item: WorkItem, work: WorkSnapshot): Set<string> {
   const terminal = work.statuses.at(-1)
   const otherActive = work.items.filter(candidate => (
-    candidate.id !== item.id && candidate.status !== terminal
+    candidate.projectKey === item.projectKey && candidate.id !== item.id && candidate.status !== terminal
   ))
   return new Set(otherActive.flatMap(candidate => candidate.modifiedFiles))
 }
 
 /** Reads the selected task against one honest Git source without adding data to the boot payload. */
 export async function readTaskDiff(
-  repositoryRoot: string,
+  root: string,
   item: WorkItem,
   work: WorkSnapshot,
+  tree?: ProjectTree,
 ): Promise<TaskDiffPayload> {
+  const repositoryRoot = resolveSliceRoot(tree, root, item.projectKey)
+  const localId = localTaskId(item.id, item.projectKey)
   const terminal = work.statuses.at(-1)
   const completed = item.status === terminal
   const revision = completed
-    ? await findGitCommitBySubject(repositoryRoot, `${item.id} - ${item.title}`)
+    ? await findGitCommitBySubject(repositoryRoot, `${localId} - ${item.title}`)
     : await currentGitRevision(repositoryRoot)
   if (revision === undefined) throw new Error(`Commit not found for ${item.id}`)
   const base = completed ? await parentGitRevision(repositoryRoot, revision) : revision

@@ -1,5 +1,10 @@
 export const SUPERGRAPH_SEPARATOR = '::'
 
+/** Repeated task IDs use a single colon on the map. Both Git and Backlog need the local ID. */
+export function localTaskId(id: string, projectKey: string | undefined): string {
+  return projectKey && id.startsWith(`${projectKey}:`) ? id.slice(projectKey.length + 1) : id
+}
+
 export function qualifySupergraphId(projectKey: string, localId: string): string {
   return `${projectKey}${SUPERGRAPH_SEPARATOR}${localId}`
 }

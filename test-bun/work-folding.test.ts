@@ -69,10 +69,10 @@ test.concurrent('a long record reads every row before and after links and return
     const pane = taskRecordView(viewerTheme(), item, details, READING_CONTENT_WIDTH, state.taskRecord!.row)
     const top = detailsScrollOffset(pane, 0, 28)
     assert.ok(index >= top && index < top + 28)
-    const file = content.ids?.[index]
-    if (file !== undefined && files.includes(file)) {
+    const link = content.links[index]
+    if (link && 'file' in link) {
       const diff = reduceViewer(world, state, 'enter')
-      assert.equal(diff.diffView?.file, file)
+      assert.equal(diff.diffView?.file, link.file)
       opened.add(diff.diffView!.file)
       const restored = reduceViewer(world, diff, 'dismiss')
       assert.equal(restored.taskRecord!.row, index)

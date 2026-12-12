@@ -106,6 +106,10 @@ test.concurrent('declarations sharing a line are separate cursor stops', () => {
 test.concurrent('a task modified file opens its diff and Escape returns to the record', () => {
   const work = workWithModifiedFile()
   const model = { ...navigationWorld(), work }
+  const task = work.items[0]!
+  const owner = model.elements.find(element => element.id === 'pmid')!
+  owner.code = [{ scanner: 'typescript', file: 'src/orders.ts' }]
+  task.references = ['src/orders.ts']
   let state: ViewerState = {
     ...initialState(model),
     currentId: 'observed:ann',
@@ -113,7 +117,8 @@ test.concurrent('a task modified file opens its diff and Escape returns to the r
     taskRecord: { id: 'TASK-1', row: 0, details: emptyRecord },
   }
 
-  const fileRow = taskRecordView(viewerTheme(), work.items[0]!, emptyRecord, detailsContentWidth(state), undefined).ids!.indexOf('src/orders.ts')
+  const rows = taskRecordView(viewerTheme(), task, emptyRecord, detailsContentWidth(state), undefined)
+  const fileRow = rows.links.findIndex(link => link && 'file' in link && link.file === 'src/orders.ts')
   for (let count = 0; count < fileRow; count++) state = reduceViewer(model, state, 'down')
   const readingRow = state.taskRecord!.row
   state = reduceViewer(model, state, 'enter')
@@ -121,4 +126,9 @@ test.concurrent('a task modified file opens its diff and Escape returns to the r
   state = reduceViewer(model, state, 'dismiss')
   assert.equal(state.diffView, undefined)
   assert.deepEqual(state.taskRecord, { id: 'TASK-1', row: readingRow, details: emptyRecord })
+  const referenceRow = rows.links.findIndex(link => link && 'reference' in link && link.reference === 'src/orders.ts')
+  for (let row = readingRow; row < referenceRow; row++) state = reduceViewer(model, state, 'down')
+  state = reduceViewer(model, state, 'enter')
+  assert.equal(state.currentId, owner.representationId)
+  assert.equal(state.taskRecord, undefined)
 })
