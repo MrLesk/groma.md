@@ -36,7 +36,7 @@ If you use Backlog.md, run \`groma plugin add backlog\` once in each project whe
 2. Link planned work with \`backlog task create "<title>" --ref <id>\` or \`backlog task edit <task-id> --add-ref <id>\`. You can also use an exact project-relative source path.
 3. Open \`groma web --no-scan\`, select the element and open Tasks. To edit the task alongside the map, use Architecture in \`backlog browser\`.
 
-In a superproject, match the same checkout in \`groma project list\` and \`backlog workspace list\`. Use \`groma --in <project> view <id> --plain\` and \`backlog --project <project> task view <task-id> --plain\`. Use the local element ID in the task.
+In a superproject, match checkout paths in \`groma project list\` and \`backlog workspace list\`. The keys can differ. Use \`groma --in <groma-key> view <id> --plain\` and \`backlog --project <backlog-key> task view <task-id> --plain\` for the same child. For root tasks, omit \`--in\` and use \`backlog --project .\`. Store the local element ID in the task.
 
 ## Rules of engagement
 

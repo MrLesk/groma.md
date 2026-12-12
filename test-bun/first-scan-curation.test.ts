@@ -51,11 +51,12 @@ test.concurrent('setup tells agents to ask before curating a first scan', async 
   }
 })
 
-test('a scan and the agent guide index point to curation while nobody has curated the scan', async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'groma-first-scan-cli-'))
+test.concurrent('a scan and the agent guide index point to curation while nobody has curated the scan', async () => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), 'groma-first-scan-cli-'))
+  const root = path.join(workspace, 'shop')
   const component = (prose: string) => `---\ntype: C4 Component\ntitle: Cart\nstatus: stable\ngroma:\n  id: cart\n  parent: app\n  code:\n    - scanner: fixture\n      file: src/cart.ts\n${prose}---\n`
-  const run = async (...args: string[]) => {
-    const child = Bun.spawn([process.execPath, cli, ...args], { cwd: root, stdout: 'pipe', stderr: 'pipe' })
+  const run = async (cwd: string, ...args: string[]) => {
+    const child = Bun.spawn([process.execPath, cli, ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })
     await child.exited
     return new Response(child.stdout).text()
   }
@@ -69,15 +70,18 @@ test('a scan and the agent guide index point to curation while nobody has curate
       'groma/systems/shop/containers/app/components/cart.md': component(''),
       'src/cart.ts': 'export const cart = []\n',
     })
-    const guide = await run('agent-instructions')
+    await writeTree(workspace, { 'groma/config.json': JSON.stringify({ projects: ['./shop'] }) })
+    const guide = await run(root, 'agent-instructions')
     assert.ok(guide.startsWith(`${firstScanAgentNote}\n\n# groma.md agent guides`))
-    assert.ok(!(await run('agent-instructions', 'inspect')).includes(firstScanAgentNote))
-    assert.ok((await run('scan')).includes(`${firstScanTitle}. ${firstScanHint}`))
+    assert.ok((await run(workspace, '--in', 'shop', 'agent-instructions')).startsWith(firstScanAgentNote))
+    assert.ok(!(await run(root, 'agent-instructions', 'inspect')).includes(firstScanAgentNote))
+    assert.ok((await run(root, 'scan')).includes(`${firstScanTitle}. ${firstScanHint}`))
 
     await writeTree(root, { 'groma/systems/shop/containers/app/components/cart.md': component('description: Holds what a customer wants to buy\n') })
-    assert.ok((await run('agent-instructions')).startsWith('# groma.md agent guides'))
-    assert.ok(!(await run('scan')).includes(firstScanTitle))
+    assert.ok((await run(root, 'agent-instructions')).startsWith('# groma.md agent guides'))
+    assert.ok((await run(workspace, '--in', 'shop', 'agent-instructions')).startsWith('# groma.md agent guides'))
+    assert.ok(!(await run(root, 'scan')).includes(firstScanTitle))
   } finally {
-    await rm(root, { recursive: true, force: true })
+    await rm(workspace, { recursive: true, force: true })
   }
 })

@@ -399,7 +399,16 @@ program
       process.exitCode = 1
       return
     }
-    if (guide === undefined && await awaitingCuration(process.cwd())) console.log(`${firstScanAgentNote}\n`)
+    if (guide === undefined) {
+      try {
+        const root = await resolveCommandRoot(process.cwd(), selectedInOption())
+        if (await awaitingCuration(root)) console.log(`${firstScanAgentNote}\n`)
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error))
+        process.exitCode = 1
+        return
+      }
+    }
     console.log(selected)
   })
 

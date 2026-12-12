@@ -13,6 +13,8 @@ match the checkout in `groma project list` and `backlog workspace list`.
 The keys may differ. Use each tool's selector on every command for that child.
 
 ```bash
+groma --in <groma-key> agent-instructions
+backlog --project <backlog-key> agent-instructions
 groma --in <groma-key> view <element-id> --plain
 backlog --project <backlog-key> task view <task-id> --plain
 backlog --project <backlog-key> task edit <task-id> --add-ref <element-id>
