@@ -16,6 +16,10 @@ import { HIERARCHY_CONTENT_WIDTH, type DetailsView, type ScreenView } from './sc
 import { chunk, plain, type Line, type PaneLines } from './text.ts'
 import type { AnnotatedElement } from '../../../types.ts'
 
+function countLabel(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
+}
+
 /** A compact entry to Backlog, centered below the architecture canvas. */
 function recapLine(theme: ViewerTheme, world: TerminalViewModel, width: number): Line | undefined {
   const notice = world.pluginSettings?.notice
@@ -27,7 +31,7 @@ function recapLine(theme: ViewerTheme, world: TerminalViewModel, width: number):
   if (groups.length === 0) return undefined
   const counts = groups.map(group => `${group.items.length} ${group.status}`).join(' · ')
   const summary = ` [w] Backlog · ${counts} `
-  return [plain(theme, summary.length + 2 <= width ? summary : ` [w] Backlog · ${world.work!.items.length} tasks `)]
+  return [plain(theme, summary.length + 2 <= width ? summary : ` [w] Backlog · ${countLabel(world.work!.items.length, 'task')} `)]
 }
 
 function actionTitle(world: TerminalViewModel, lit: LitAction, step: ProjectedFlowStep | undefined): string | undefined {
@@ -45,14 +49,14 @@ function scopeStats(world: TerminalViewModel, state: ViewerState, selected: Anno
   const container = ancestorOfKind(selected, 'container', byId)
   if (container === undefined) return undefined
   const system = ancestorOfKind(container, 'system', byId)
-  return `${system === undefined ? '' : `${system.title} › `}${container.title} · ${container.children.length} components`
+  return `${system === undefined ? '' : `${system.title} › `}${container.title} · ${countLabel(container.children.length, 'component')}`
 }
 
 function rootStats(world: TerminalViewModel, flows: number, workOpen: boolean): string | undefined {
   const systems = world.elements.filter(element => element.kind === 'system' && element.origin === 'observed' && !element.external)
   const title = systems.length > 1 ? (world.project?.title ?? systems[0]?.title) : systems[0]?.title
   if (title === undefined) return undefined
-  return `${title} · ${flows} flows · ${world.elements.length} elements${workOpen ? ' · Work' : ''}`
+  return `${title} · ${countLabel(flows, 'flow')} · ${countLabel(world.elements.length, 'element')}${workOpen ? ' · Work' : ''}`
 }
 
 /** The keys box or the project profile, shown over whatever the pane held. */
@@ -125,6 +129,13 @@ function detailsView(
   }
 }
 
+function historyHint(world: TerminalViewModel, cursor: number): string {
+  const close = '[h/Esc] Close'
+  if (!world.revisions?.length) return close
+  const open = world.revisions[cursor]?.compatible ? '[Enter] Open  ' : ''
+  return `[↑↓] Revision  ${open}${close}`
+}
+
 /** The focus hint; with the details folded the footer is the only place that names the selection. */
 function footerLine(
   world: TerminalViewModel,
@@ -133,7 +144,7 @@ function footerLine(
   lit: LitAction,
   step: ProjectedFlowStep | undefined,
 ): string {
-  if (state.history !== undefined) return '[↑↓] Revision  [Enter] Open  [h] Close  [Esc] Close  [?] Help'
+  if (state.history !== undefined) return historyHint(world, state.history.cursor)
   if (state.work !== undefined) {
     return state.focus === 'details'
       ? '[↑↓] Read  [Enter] Open  [t] Hierarchy  [Esc] Back  [?] Help'
@@ -211,13 +222,14 @@ export function screenView(
   const selected = world.elements.find(element => element.representationId === selectionId)
   const workOpen = state.work !== undefined
   const historyOpen = state.history !== undefined
+  const footer = footerLine(world, state, selected, lit, step)
   return {
     layout: terminalLayout(state),
     stats: world.revision === undefined
       ? scopeStats(world, { ...state, level: projection.level }, selected) ?? rootStats(world, world.flows.length, workOpen)
       : `${world.revision.shortId} · ${world.revision.subject}`,
     focus: state.focus,
-    footer: `${footerLine(world, state, selected, lit, step)}  [S] Scanners`,
+    footer: world.pluginSettings && !state.search ? `${footer}  [S] Scanners` : footer,
     hierarchy: hierarchyView(theme, world, state, selectionId),
     legend: workOpen || historyOpen ? undefined : legendLines(theme, HIERARCHY_CONTENT_WIDTH),
     details: detailsView(theme, world, state, selected, lit),

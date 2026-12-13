@@ -86,6 +86,7 @@ export function revisionLines(
   focused: boolean,
 ): PaneLines {
   const lines: Line[] = [[accent(theme, ' History')], []]
+  if (revisions.length === 0) return { lines: [...lines, [dim(theme, ' No Groma revisions')]] }
   const ids: (string | undefined)[] = [undefined, undefined]
   let cursorRow: number | undefined
   for (const [index, revision] of revisions.entries()) {
