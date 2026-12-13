@@ -4,7 +4,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { writeTree } from '../test/cli-helpers.ts'
+import { initializeGroma } from '../src/initialize.ts'
+import { readRelative, writeTree } from '../test/cli-helpers.ts'
 import { firstScanAgentNote, initializeAgentInstructions } from '../src/agent-instructions.ts'
 import { firstScanHint, firstScanTitle } from '../src/empty-world.ts'
 import { emptyState } from '../src/viewers/web/chrome/empty.ts'
@@ -51,15 +52,50 @@ test.concurrent('setup tells agents to ask before curating a first scan', async 
   }
 })
 
+async function run(cwd: string, ...args: string[]) {
+  const child = Bun.spawn([process.execPath, cli, ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })
+  assert.equal(await child.exited, 0, await new Response(child.stderr).text())
+  return new Response(child.stdout).text()
+}
+
+test.concurrent('startup refreshes only older instructions in the selected project', async () => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), 'groma-instructions-'))
+  const shop = path.join(workspace, 'shop')
+  const block = (version: string) =>
+    `<!-- groma:start -->\n<!-- groma-instructions-version: ${version} -->\nOld\n<!-- groma:end -->`
+  const header = 'Keep <!-- groma:start --> and <!-- groma:end -->.\n'
+    + '<!-- BACKLOG.MD GUIDELINES START -->\nKeep this\n<!-- BACKLOG.MD GUIDELINES END -->\n'
+  try {
+    await writeTree(workspace, {
+      'groma/config.json': JSON.stringify({ projects: ['./shop'] }),
+      'AGENTS.md': block('0.0.1'),
+      'shop/AGENTS.md': '',
+    })
+    await initializeGroma(shop, { projectName: 'Shop', directory: 'groma' })
+    const installed = (await readRelative(shop, 'AGENTS.md')).trim()
+    await writeTree(shop, {
+      'AGENTS.md': `${header}${block('0.0.1')}\nFooter`,
+      'CLAUDE.md': block('999.0.0'),
+    })
+    await run(workspace, '--in', 'shop', 'agent-instructions')
+    assert.equal(await readRelative(shop, 'AGENTS.md'), `${header}${installed}\nFooter`)
+    assert.equal(await readRelative(shop, 'CLAUDE.md'), block('999.0.0'))
+    assert.equal(await readRelative(workspace, 'AGENTS.md'), block('0.0.1'))
+
+    const current = installed.replace('<!-- groma:end -->', 'Local edit\n<!-- groma:end -->')
+    await writeTree(shop, { 'AGENTS.md': current, 'CLAUDE.md': '<!-- groma:start -->\nLegacy\n<!-- groma:end -->' })
+    await run(shop, 'project', 'list', '--json')
+    assert.equal(await readRelative(shop, 'AGENTS.md'), current)
+    assert.equal(await readRelative(shop, 'CLAUDE.md'), installed)
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
 test.concurrent('a scan and the agent guide index point to curation while nobody has curated the scan', async () => {
   const workspace = await mkdtemp(path.join(os.tmpdir(), 'groma-first-scan-cli-'))
   const root = path.join(workspace, 'shop')
   const component = (prose: string) => `---\ntype: C4 Component\ntitle: Cart\nstatus: stable\ngroma:\n  id: cart\n  parent: app\n  code:\n    - scanner: fixture\n      file: src/cart.ts\n${prose}---\n`
-  const run = async (cwd: string, ...args: string[]) => {
-    const child = Bun.spawn([process.execPath, cli, ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })
-    await child.exited
-    return new Response(child.stdout).text()
-  }
   try {
     await writeTree(root, {
       'groma/index.md': '---\nokf_version: "0.2"\n---\n',

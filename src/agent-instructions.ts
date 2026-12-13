@@ -4,9 +4,12 @@ import path from 'node:path'
 import { compiledAsset } from './compiled-asset.ts'
 
 const instructionFiles = ['AGENTS.md', 'CLAUDE.md'] as const
-const managedBlockPattern = /<!-- groma:start -->[\s\S]*?<!-- groma:end -->/g
+const managedBlockPattern = /^<!-- groma:start -->$.*?^<!-- groma:end -->$/gms
 
+// Bump only when the managed instructions change, independently of CLI releases.
+const instructionVersion = '1.0.0'
 const managedAgentInstructions = `<!-- groma:start -->
+<!-- groma-instructions-version: ${instructionVersion} -->
 ## Groma
 
 This project uses Groma. Before you scan, inspect, or curate architecture, or change files for a Backlog task, run \`groma agent-instructions\` and read the guide it names for that job. When it reports a first scan, ask the user whether they want you to curate the architecture. Do not edit Groma-owned architecture files directly.
@@ -62,6 +65,29 @@ function reconcileManagedBlock(content: string): string {
   if (found) return reconciled
   if (content.length === 0) return `${managedAgentInstructions}\n`
   return `${content}${content.endsWith('\n') ? '\n' : '\n\n'}${managedAgentInstructions}\n`
+}
+
+function refreshManagedBlock(block: string): string {
+  if (block.includes('<!-- groma:start -->', 1)) return block
+  // Older installations may predate the version marker. Leave malformed markers alone.
+  const version = block.match(/<!-- groma-instructions-version: (\d+\.\d+\.\d+) -->/)?.[1]
+  if (!version && block.includes('groma-instructions-version')) return block
+  if (version && Bun.semver.order(version, instructionVersion) >= 0) return block
+  return block.includes('\r\n') ? managedAgentInstructions.replaceAll('\n', '\r\n') : managedAgentInstructions
+}
+
+/** Startup only updates existing registrations. Only init can add a block or create a file. */
+export async function refreshAgentInstructions(repositoryRoot: string): Promise<void> {
+  for (const name of instructionFiles) {
+    const file = path.join(repositoryRoot, name)
+    try {
+      const content = await readFile(file, 'utf8')
+      const updated = content.replace(managedBlockPattern, refreshManagedBlock)
+      if (updated !== content) await writeFile(file, updated)
+    } catch (error) {
+      if (!missingFile(error)) console.warn(`Could not refresh Groma instructions in ${file}:`, error)
+    }
+  }
 }
 
 export async function initializeAgentInstructions(repositoryRoot: string): Promise<void> {

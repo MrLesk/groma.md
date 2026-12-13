@@ -31,9 +31,14 @@ It reconciles one short managed groma.md block in each distinct root `AGENTS.md`
 or `CLAUDE.md` that already exists. If neither exists, it creates only
 `AGENTS.md`. Files that resolve to the same target through a symlink are written
 once, the symlink and surrounding instructions remain unchanged, and repeated
-runs keep one block. No other command performs this reconciliation on its
-own; the Web setup form and terminal wizard use this same initialization
-operation before opening a map.
+runs keep one block. The Web setup form and terminal wizard use this same
+initialization operation before opening a map.
+
+When a command starts in a Groma project, it checks that project's installed
+blocks, including the project selected with `--in`. It refreshes older or
+unversioned Groma blocks in place and leaves current or newer blocks alone.
+The instruction version changes independently of CLI releases. Removing a
+block opts that file out until the next setup.
 
 1. Open a viewer: see the world. `groma web` scans the repository and starts
    the browser map. On a TTY, `groma view` scans and starts the terminal map.

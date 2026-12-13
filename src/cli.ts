@@ -7,7 +7,7 @@ import { Command, Option } from 'commander'
 import { confirm } from '@clack/prompts'
 import packageJson from '../package.json' with { type: 'json' }
 
-import { agentGuideNames, firstScanAgentNote, readAgentGuide } from './agent-instructions.ts'
+import { agentGuideNames, firstScanAgentNote, readAgentGuide, refreshAgentInstructions } from './agent-instructions.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { annotateArchitecture } from './core.ts'
 import { stopOnSignal } from './cli-lifecycle.ts'
@@ -19,6 +19,7 @@ import { listWindowRequested, parseListWindow, withListWindowOptions, type ListW
 import { registerLintCommand } from './lint-command.ts'
 import { registerPluginCommands } from './plugins/cli.ts'
 import { registerProjectCommands, resolveCommandRoot } from './project-cli.ts'
+import { findGromaRoot } from './project-discovery.ts'
 import { registerScannerCommands } from './scanner/cli.ts'
 import { formatScanReport, scanRepository, watchScan } from './scanner.ts'
 import { superprojectTreeIfConfigured } from './supergraph.ts'
@@ -269,6 +270,15 @@ program
   .description("This repo's architecture in Git")
   .option('--plain', 'print as plain text')
   .option('--in <project>', 'target a mounted child repository by key or path')
+  .hook('preAction', async (_, command) => {
+    if (command.name() === 'init') return
+    const target = selectedInOption()
+    // Leave selection errors to the command that normally reports them.
+    const root = target
+      ? await resolveCommandRoot(process.cwd(), target).catch(() => undefined)
+      : findGromaRoot(process.cwd())
+    if (root) await refreshAgentInstructions(root)
+  })
   .addHelpText('after', '\nLink Backlog tasks to the map with groma agent-instructions backlog.')
   .action(async () => {
     const interactive = process.stdin.isTTY === true
