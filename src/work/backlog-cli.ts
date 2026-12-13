@@ -118,11 +118,5 @@ export function backlogInitialized(repositoryRoot: string): Promise<boolean> {
 }
 
 export function initializeBacklog(repositoryRoot: string, projectName: string): Promise<boolean> {
-  return succeeds([
-    'backlog', 'init', projectName,
-    '--defaults',
-    '--integration-mode', 'cli',
-    '--auto-open-browser', 'false',
-    '--agent-instructions', 'agents',
-  ], repositoryRoot)
+  return succeeds(['backlog', 'init', projectName, '--defaults', '--auto-open-browser', 'false'], repositoryRoot)
 }

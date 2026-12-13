@@ -171,6 +171,18 @@ async function runWizard(root: string, overrides: Partial<InitCommandDependencie
   return { asked, errors, outcome }
 }
 
+test.concurrent('browser setup initializes a named board with the noninteractive Backlog options', async () => {
+  const root = await project()
+  try {
+    const result = await withFakeBacklog(root, '1.57.4', `
+      import { setUpBacklog } from ${JSON.stringify(path.join(source, 'init-command.ts'))}
+      await setUpBacklog(root, 'Open Library', { backlogInitialized: async () => false })
+      result.init = (await calls()).filter(line => line.startsWith('init '))
+    `)
+    expect(result.init).toEqual(['init Open Library --defaults --auto-open-browser false'])
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test.concurrent('groma init reports a failed Backlog initialization when config.json already lists Backlog.md', async () => {
   const root = await project()
   try {
