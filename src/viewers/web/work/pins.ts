@@ -41,9 +41,6 @@ export const pinsCss = `
     will-change: translate;
   }
   .pin.active { filter: none; }
-  .pin .head, .pin .stem, .pin .foot { transition: opacity 200ms ease; }
-  .pin.receded:not(.active) :is(.head, .stem, .foot) { opacity: 0.2; }
-  .pin.receded:not(.active) .head:hover { opacity: 1; }
   .pin.arriving { animation: pin-arrive 700ms ease-out; }
   @keyframes pin-arrive {
     0% { transform: translateY(0); filter: grayscale(0); }
@@ -92,8 +89,8 @@ export interface PinLayer {
   show(statuses: readonly string[], tasksShown: boolean): void
   /** Colours the pins of the active tasks, greyscale otherwise, and marks those of the selected task, which is always one of the active ones. */
   activate(active: readonly string[], selected: string | undefined): void
-  /** Recedes the pins that stand on elements a tag focus does not light; undefined ends it. */
-  recede(selection: TagSelection | undefined): void
+  /** Only show pins on matching elements. Clearing the tags leaves the status filters intact. */
+  focusTags(selection: TagSelection | undefined): void
 }
 
 /** The work pins over the map; clicking a pin's head toggles its task. */
@@ -107,6 +104,7 @@ export function createPins(host: HTMLElement, anchorOf: (id: string) => Point | 
   let travelFrame: number | undefined
   let pins: readonly WorkPin[] = []
   let enabledStatuses: readonly string[] = []
+  let taggedElements: ReadonlySet<string> | undefined
   let tasksShown = true
   const finishing = new Map<string, number>()
   let camera: Camera | undefined
@@ -130,7 +128,9 @@ export function createPins(host: HTMLElement, anchorOf: (id: string) => Point | 
   }
   /** The pins the toggles allow fan out leftwards from their element's foot point, stems leaning back to it; the rest hide. */
   const fanOut = (): void => {
-    const shown = pins.filter(pin => pinned.has(pin.key) && tasksShown && (enabledStatuses.includes(pin.status) || finishing.has(pin.key)))
+    const shown = pins.filter(pin => tasksShown && pinned.has(pin.key)
+      && (taggedElements === undefined || taggedElements.has(pin.elementId))
+      && (enabledStatuses.includes(pin.status) || finishing.has(pin.key)))
     const visible = new Set(shown.map(pin => pin.key))
     for (const [key, { node }] of pinned) node.hidden = !visible.has(key)
     const placed = new Map<string, number>()
@@ -218,10 +218,9 @@ export function createPins(host: HTMLElement, anchorOf: (id: string) => Point | 
       tasksShown = shown
       fanOut()
     },
-    recede(selection) {
-      for (const pin of pins) {
-        pinned.get(pin.key)?.node.classList.toggle('receded', selection !== undefined && !selection.lit.has(pin.elementId))
-      }
+    focusTags(selection) {
+      taggedElements = selection?.lit
+      fanOut()
     },
     activate(active, selected) {
       for (const pin of pins) {

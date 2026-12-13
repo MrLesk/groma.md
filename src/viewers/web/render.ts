@@ -85,14 +85,19 @@ const tip = createTip(host)
 const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, 'pin'), tip)
 const island = createWorkIsland(host, { toggleTask, showStatuses: pins.show, paintTaskHighlights: paintMapState }, tip)
 const hierarchy = createHierarchy(treeHost, select)
-const tagFocus = bindTagFocus(world, opened.tagFocus, { map, pins, hierarchy, flowList }, () => { paintViewState(); focusOpened(selection.kind) })
+const tagFocus = bindTagFocus(world, opened.tagFocus, { map, pins }, () => {
+  const outside = selectedArchitecture(selection).some(id => !isKnownArchitecture(id, tagFocus.navigation, sheet.zones))
+  if (outside && !hasUnsavedWriteChanges(detailsHost)) deselect()
+  else paintViewState()
+  focusOpened(selection.kind)
+})
 const themeControl = bindThemeControl(document.getElementById('theme') as HTMLDetailsElement, opened.theme, boot.themes, syncUrl)
 let hudVisible = opened.hudVisible
 shell.setHud(hudVisible)
 let activeFlows: WebFlowRef[] = opened.flows
-const initial = primarySystem(world)
-if (boot.revision === null && selection.kind === 'none' && initial !== undefined) {
-  selection = selectOne(initial.representationId)
+if (boot.revision === null && selection.kind === 'none' && !tagFocus.targetIds) {
+  const initial = primarySystem(world)
+  if (initial) selection = selectOne(initial.representationId)
 }
 /** Tasks activated from pins or chips, in activation order; selection is independent and this order supplies its deactivation fallback. */
 let activeTaskIds: string[] = selection.kind === 'task' ? [selection.id] : []
@@ -183,12 +188,10 @@ function paintViewState(commitUrl = true): void {
   if (commitUrl) syncUrl()
   const task = selection.kind === 'task' ? workItem(selection.id) : undefined
   changes.update(world, revisionControl.comparison, revisionControl.selected, primarySelection(selection))
-  paintMapState() // The hierarchy and flow list receive the tag selection before they repaint their rows.
-  hierarchy.paint(world, selectedArchitecture(selection), revisionControl.comparison, changes.enabled)
-  flowList.paint(flowsHost, world, activeFlows, toggleFlow, {
-    title: 'Actors', selectedIds: selectedArchitecture(selection), onSelectActor: select,
-  })
-  paintHeaderSummary(statsHost, world, project)
+  paintMapState()
+  hierarchy.paint(tagFocus.navigation, selectedArchitecture(selection), revisionControl.comparison, changes.enabled)
+  flowList.paint(flowsHost, tagFocus.navigation, activeFlows, toggleFlow, { title: 'Actors', selectedIds: selectedArchitecture(selection), onSelectActor: select })
+  paintHeaderSummary(statsHost, tagFocus.navigation, project)
   paintDetailsState(task)
   appearance.sync()
   shell.paint(selection)
@@ -223,8 +226,7 @@ function paintDetailsState(task: WorkItem | undefined): void {
   } else if (inspected !== undefined) {
     paintDetails(detailsHost, inspected, {
       world, comparison: revisionControl.comparison,
-      onSelect: select,
-      onToggleFlow: flow => toggleFlow(flow, selected?.representationId),
+      onSelect: select, onToggleFlow: flow => toggleFlow(flow, selected?.representationId),
       activeFlows, focusTags: tagFocus.focus.focused, onToggleTag: tagFocus.toggle,
       tab: detailsTab, onTab: tab => { detailsTab = tab; paintViewState() },
       code: detailsTab === 'how' && revisionControl.comparison === undefined ? source.code() : [],
@@ -256,7 +258,7 @@ function focusActiveTasks(): void {
   camera.focus(frame => fitHighlights(scene, elementIds, frame, zoomLimits(camera.fitted).max))
 }
 function focusArchitecture(ids: readonly string[]): void {
-  camera.focus(frame => fitArchitecture(scene, world, ids, frame))
+  camera.focus(frame => fitArchitecture(scene, tagFocus.navigation, ids, frame))
 }
 
 type TaskOrigin = 'pin' | 'navigation'
@@ -359,8 +361,8 @@ function toggleHud(): void {
 
 /** Frames what a view shows: all that its focused tags select; without tags its task, flow step or selection, or the whole sheet when it names none. */
 function focusOpened(kind: Selection['kind']): void {
-  const lit = tagFocus.committedSelection()?.lit
-  if (lit !== undefined) focusArchitecture([...lit])
+  const targets = tagFocus.targetIds
+  if (targets) focusArchitecture(targets)
   else if (kind === 'task') focusActiveTasks()
   else if (kind === 'architecture') focusArchitecture(selectedArchitecture(selection))
   else if (kind === 'flow') focusArchitecture(flowFocus(activeFlows, world))
@@ -385,7 +387,6 @@ function openView(search: string): void {
   if (next.file !== undefined) source.open(next.file, next.line)
   focusOpened(selection.kind)
 }
-
 const sceneCentre = (bounds: typeof scene.bounds) => ({ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 })
 
 /** Reads the pane frame before painting (so it forces no layout), reprojects from one pose, then fits a mode transition or keeps an orbited map centred; highlights are applied again only when the paint asks. */
@@ -401,7 +402,8 @@ function repaintScene(fit: boolean): void {
   if (fit && (mapMotion.morphing || following)) {
     if (!camera.touched) camera.frame(fitted, 1)
   } else if (fit) {
-    const focus = mapMotion.view === 'layers' ? undefined : fitArchitecture(scene, world, selectedArchitecture(selection), frame)
+    const targets = tagFocus.targetIds ?? (mapMotion.view === 'layers' ? [] : selectedArchitecture(selection))
+    const focus = fitArchitecture(scene, tagFocus.navigation, targets, frame)
     camera.frame(focus === undefined ? fitted : pan(focus, frame.x, frame.y), mapMotion.framing)
     camera.touched = focus !== undefined
   } else camera.track(pan(camera.current, (before.x - after.x) * camera.current.k, (before.y - after.y) * camera.current.k))
@@ -409,7 +411,6 @@ function repaintScene(fit: boolean): void {
   camera.paint()
   if (rehighlight) paintMapState()
 }
-
 const mapAnimator = createMapAnimator(mapMotion, repaintScene)
 const paintMapView = bindMapView(document.getElementById('map-view')!, view => {
   mapAnimator.choose(view)
@@ -422,7 +423,7 @@ bindChromeActions({
   hud: toggleHud,
   layers: () => { mapAnimator.toggleLayers(); rememberMapControls() },
   debug: debug.toggle,
-  ...cameraActions(camera),
+  ...cameraActions({ zoomBy: camera.zoomBy, refit: () => focusOpened('none') }),
   deselect,
 })
 

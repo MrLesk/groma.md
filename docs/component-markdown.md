@@ -270,7 +270,7 @@ names, skip blanks and add each tag once. Groma reads any OKF list of non-empty 
 #### Focusing on tags
 
 Open **Tags** beside the web map's view switch to find, preview or focus a tag.
-A row or a details chip toggles focus. The × on a bar chip clears it.
+Choose a row or a details chip to show matches. Choose **not** to hide them. The × on a bar chip clears it.
 [`selectByTags`](../src/tag-selection.ts) reads each element's own tags and those
 of its system, container, and group. A flow's tags also count for both ends of
 each of its steps, so a focused flow tag lights those elements. A flow itself
@@ -306,13 +306,13 @@ A link carries `tag=<tag>` for each focused tag, `match=all` for **all**, and
 `not=<tag>` for each exclusion. Opening it frames the matches. For example,
 `?tag=payments&not=internal` opens the third row.
 
-The map then decides what it draws around those elements
-([`IsoMap.focusTags`](../src/viewers/web/iso/painting/map.ts)). A group zone
-lights when one of its members is lit, and a relationship lights when both ends
-are lit. Flows that do not match recede among the flows under **Actors** in the hierarchy pane.
+The web map shows matching elements and their parent systems and containers.
+A group remains visible while it has a matching member. A relationship appears
+when both ends match. The hierarchy lists the visible architecture and matching
+flows whose steps remain visible. Task pins follow their elements.
 
-Focusing changes emphasis only. Positions, containment and the stored
-architecture stay as they are.
+Filtering preserves positions and the stored architecture. Remove the last
+tag chip to restore the full map.
 
 #### Exporting a subset
 

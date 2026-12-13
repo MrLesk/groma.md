@@ -44,7 +44,7 @@ export interface IsoMap {
   mark(ids: ReadonlySet<string>): void
   /** Gives every selected component a breathing glow and softly accents their direct component neighbors. */
   markNeighbors(selected: ReadonlySet<string>, neighbors: ReadonlySet<string>): void
-  /** Tag focus: keeps the lit bodies and their parents, the zones with a lit member and the routes whose two ends are lit; everything else recedes. Undefined clears it. */
+  /** Tag focus: keeps the lit bodies and their parents, the zones with a lit member and the routes whose two ends are lit; everything else is hidden. Undefined clears it. */
   focusTags(selection: TagSelection | undefined): void
   /** Lights route ids and direct endpoints; contextual ancestors stay neutral while everything off the path dims. */
   setLitRoutes(litRouteIds: ReadonlySet<string>, onPath: (id: string) => boolean, focusedRouteId?: string): void
@@ -156,7 +156,9 @@ export function createMap(host: HTMLElement): IsoMap {
   /** Selection and flow focus share one glow per visible body, including their overlapping endpoints. Glows wait while the map moves. */
   const updateGlows = (): void => {
     if (painted === undefined || cameraLayer.moving) return
-    const focused = [...items].filter(([, item]) => item.matches('.component-focus, :is(.building, .slab, .island).focused'))
+    const filtered = cameraLayer.element.hasAttribute('data-tag-focus')
+    const focused = [...items].filter(([, item]) =>
+      (!filtered || item.classList.contains('tag-match')) && item.matches('.component-focus, :is(.building, .slab, .island).focused'))
     glows.show(painted, focused.map(([id]) => id), cameraLayer.drawn)
   }
 
@@ -320,6 +322,7 @@ export function createMap(host: HTMLElement): IsoMap {
       for (const route of new Set(routes.values())) {
         route.group.classList.toggle('tag-match', lit.has(route.source) && lit.has(route.target))
       }
+      updateGlows()
     },
     setLitRoutes(litRouteIds, onPath, focusedRouteId) {
       const tracing = litRouteIds.size > 0

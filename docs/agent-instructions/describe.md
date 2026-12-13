@@ -43,8 +43,8 @@ of writing guesses. Optional fields need content only when they add meaning.
 on records that allow it. A flow requires its overview.
 `--add-tags` and `--remove-tags` each take a comma-separated list. Each named
 record keeps its other tags. A tag can appear in only one of the two lists.
-Several element IDs take the same changes in one edit. Focusing a group's tag
-lights its members. Focusing a flow's tag lights its step ends. A filtered export
+Several element IDs take the same changes in one edit. In the web map, choose a group's tag to show its members or **not** to hide
+them and their connections. A flow's tag shows its step ends. A filtered export
 keeps those elements and their parents on include. Excluding a group tag removes
 the group and its members. Excluding a flow tag removes the flow and leaves its
 ends eligible.

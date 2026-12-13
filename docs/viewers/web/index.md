@@ -346,17 +346,19 @@ controls (**Fit**, `-`, zoom readout, `+`, **Settings**, **Help**, and **Info**)
     A component in a `payments` container that carries `internal` itself matches
     `payments` and `internal`. A `payments` component that is a step end of a
     flow tagged `checkout` matches `payments` and `checkout`.
-  - **not** excludes a tag. With just **not internal**, everything outside
-    `internal` stays lit. The bar shows a filled chip for each focused tag and
-    an outlined chip for each exclusion. Click × to remove one.
-  - The map, the hierarchy rows, the actors and flows under **Actors** and the task pins recede together. A group's
-    tag lights its members. A flow's tag lights its step ends. A preview leaves
-    the camera and URL in place. Clearing the last chip frames the current selection.
+  - To hide a group and its connections, tag the group, open **Tags**, point at
+    that tag and choose **not**. A filled chip includes a tag and an outlined
+    chip excludes it. Click × to remove a filter.
+  - The map shows matching elements, their parents, and connections between
+    matches. Group tags include their members. Flow tags include their step
+    endpoints. Hidden elements take their task pins with them. The hierarchy
+    follows the applied filters. A preview leaves the hierarchy, camera and URL
+    in place. **Fit** frames the matches. Clear all chips to restore the map.
     [Tag matching and example](../../component-markdown.md#focusing-on-tags).
 
   [`tags/tag-focus.ts`](../../../src/viewers/web/tags/tag-focus.ts) owns the focus and the bar, and
   [`tags/tag-list.ts`](../../../src/viewers/web/tags/tag-list.ts) owns the list.
-  [`flow/list.ts`](../../../src/viewers/web/flow/list.ts) keeps the flow rows' emphasis across repaints.
+  [`flow/list.ts`](../../../src/viewers/web/flow/list.ts) keeps the open branches across repaints.
 - **Colors:** The Edit form of an element or group has a **Color** field: no color, then
   each [named color](../../component-markdown.md#colors) in the current theme's
   values. The map mixes the saved color into the element's surfaces and outline;
