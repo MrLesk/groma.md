@@ -116,22 +116,18 @@ export function selectByTags(world: ArchitectureGraph, focus: TagFocus): TagSele
  * Scan findings are left out, because they name source files across the whole project.
  */
 export function subsetByTags(world: AnnotatedArchitectureModel, focus: TagFocus): AnnotatedArchitectureModel {
-  const selected = selectByTags(world, focus)
-  const graph = selectedGraph(world, selected)
-  return { ...graph, drafts: world.drafts, flows: graph.flows.filter(flow => !hasExcludedTag(flow.tags ?? [], focus)) }
-}
-
-/** Navigation and exports keep the same hierarchy. A flow needs all of its connections to be readable. */
-export function selectedGraph(world: ArchitectureGraph, { lit, parents }: TagSelection): ArchitectureGraph {
+  const { lit, parents } = selectByTags(world, focus)
   const kept = new Set([...lit, ...parents])
   const relationships = world.relationships.filter(relationship => kept.has(relationship.source) && kept.has(relationship.target))
   const relationshipIds = new Set(relationships.map(relationship => relationship.id))
   const elements = world.elements.filter(element => kept.has(element.representationId))
   const groupsWithMembers = new Set(elements.map(element => element.group))
   return {
-    flows: world.flows.filter(flow => flow.steps.every(step => relationshipIds.has(step.relationshipId))),
+    flows: world.flows.filter(flow => !hasExcludedTag(flow.tags ?? [], focus)
+      && flow.steps.every(step => relationshipIds.has(step.relationshipId))),
     // The members of a group with an excluded tag are all left out, so that group goes with them.
     groups: world.groups.filter(group => groupsWithMembers.has(group.id)),
+    drafts: world.drafts,
     elements: elements.map(element => ({ ...element, children: element.children.filter(child => kept.has(child)) })),
     relationships,
   }

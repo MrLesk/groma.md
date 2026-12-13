@@ -371,10 +371,13 @@ export const mapCss = `
   body[data-comparison] #map .building:not([data-change]):not(.selected):not(.component-focus):not(.neighbor),
   body[data-comparison] #map .route:not([data-change]):not(.route-base):not(.selected):not(.endpoint):not(.lit) { opacity: .4; }
   body[data-comparison] #map .route-base { opacity: .4; }
-  /* The shared base stroke contains every route. In a filtered view only individual matching routes draw. */
-  #map .camera[data-tag-focus] :is(.building, .slab, .zone, .island.system, .route):not(.tag-match),
+  /* Dim each surface once. Zones inside a dimmed slab already share its opacity. */
+  #map .camera[data-tag-focus] :is(.building, .slab, .island.system):not(.tag-match),
+  #map .camera[data-tag-focus] :is(.islands, .slab.tag-match) > .zone:not(.tag-match),
   #map .camera[data-tag-focus]:not(:has(.building.actor.tag-match)) .island.actors,
-  #map .camera[data-tag-focus]:not(:has(.building.external.tag-match)) .island.external { display: none; }
+  #map .camera[data-tag-focus]:not(:has(.building.external.tag-match)) .island.external { opacity: 0.3; }
+  /* Dim the shared route stroke and draw each matching connection over it. */
+  #map .camera[data-tag-focus] .route:not(.tag-match) { opacity: 0.2; }
   #map .camera[data-tag-focus] .route.tag-match:not(.selected):not(.endpoint):not(.lit):not(.touched) .line { opacity: 0.9; }
   #map .building, #map .route { transition: opacity var(--chrome-motion) var(--chrome-ease); }
   @media (prefers-reduced-motion: reduce) { #map .building, #map .route { transition: none; } }

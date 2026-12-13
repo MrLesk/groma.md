@@ -1,4 +1,4 @@
-import { selectByTags, selectedGraph, tagFocusInUse, type TagFocus, type TagSelection } from '../../../tag-selection.ts'
+import { selectByTags, tagFocusInUse, type TagFocus, type TagSelection } from '../../../tag-selection.ts'
 import { tagCounts } from '../../../tags.ts'
 import type { ArchitectureGraph } from '../../../types.ts'
 import { chromeButton } from '../atoms/button.ts'
@@ -75,7 +75,6 @@ function matchSwitch(choose: (match: TagFocus['match']) => void) {
 export function bindTagFocus(world: ArchitectureGraph, initial: TagFocus, surfaces: TagFocusSurfaces, onCommit: () => void) {
   let focus = initial
   let committed: TagSelection | undefined
-  let navigation = world
   const host = document.getElementById('tag-control')!
   const bar = document.createElement('div')
   bar.className = 'floating-map-bar tag-bar'
@@ -100,17 +99,9 @@ export function bindTagFocus(world: ArchitectureGraph, initial: TagFocus, surfac
     return selectByTags(world, tagFocus)
   }
 
-  /** Rebuild the navigation only for a committed filter. Hover previews leave the reader's place alone. */
   function applyFocus(next: TagFocus): void {
     focus = tagFocusInUse(world, next)
     committed = selectionFor(focus)
-    if (committed === undefined) {
-      navigation = world
-      return
-    }
-    const graph = selectedGraph(world, committed)
-    const { matchingFlows } = committed
-    navigation = { ...graph, flows: graph.flows.filter(flow => matchingFlows.has(flow.id)) }
   }
 
   function shownSelection(): TagSelection | undefined {
@@ -141,6 +132,7 @@ export function bindTagFocus(world: ArchitectureGraph, initial: TagFocus, surfac
     applyFocus(next)
     list.endPreview()
     paintControl()
+    paintSurfaces()
     onCommit()
   }
 
@@ -159,8 +151,6 @@ export function bindTagFocus(world: ArchitectureGraph, initial: TagFocus, surfac
 
   return {
     get focus(): TagFocus { return focus },
-    get targetIds() { return committed && [...committed.lit] },
-    get navigation() { return navigation },
     toggle, paintSurfaces, setWorld,
     open: list.open,
     close: list.close,

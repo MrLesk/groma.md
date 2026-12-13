@@ -44,7 +44,7 @@ export interface IsoMap {
   mark(ids: ReadonlySet<string>): void
   /** Gives every selected component a breathing glow and softly accents their direct component neighbors. */
   markNeighbors(selected: ReadonlySet<string>, neighbors: ReadonlySet<string>): void
-  /** Tag focus: keeps the lit bodies and their parents, the zones with a lit member and the routes whose two ends are lit; everything else is hidden. Undefined clears it. */
+  /** Tag focus: keeps the lit bodies and their parents, the zones with a lit member and the routes whose two ends are lit; everything else dims. Undefined clears it. */
   focusTags(selection: TagSelection | undefined): void
   /** Lights route ids and direct endpoints; contextual ancestors stay neutral while everything off the path dims. */
   setLitRoutes(litRouteIds: ReadonlySet<string>, onPath: (id: string) => boolean, focusedRouteId?: string): void

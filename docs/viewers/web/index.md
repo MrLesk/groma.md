@@ -339,21 +339,19 @@ controls (**Fit**, `-`, zoom readout, `+`, **Settings**, **Help**, and **Info**)
 - **Tags** appears beside the view switch when an element, group, or flow carries
   a tag. Open it with a click or `T`. The list shows tags alphabetically and
   counts the records that carry each tag directly. Type to find a tag. Point at a row or use ↑ and ↓
-  to preview a toggle. Click or press Enter to keep it and frame the matches.
+  to preview a toggle. Click or press Enter to apply it.
   Escape or a click outside closes the list. Details chips toggle the same focus.
   - With two or more focused tags, **any** matches elements and flows with at
     least one, and **all** requires every tag on the same element or flow.
     A component in a `payments` container that carries `internal` itself matches
     `payments` and `internal`. A `payments` component that is a step end of a
     flow tagged `checkout` matches `payments` and `checkout`.
-  - To hide a group and its connections, tag the group, open **Tags**, point at
-    that tag and choose **not**. A filled chip includes a tag and an outlined
-    chip excludes it. Click × to remove a filter.
-  - The map shows matching elements, their parents, and connections between
-    matches. Group tags include their members. Flow tags include their step
-    endpoints. Hidden elements take their task pins with them. The hierarchy
-    follows the applied filters. A preview leaves the hierarchy, camera and URL
-    in place. **Fit** frames the matches. Clear all chips to restore the map.
+  - Choose **not** to exclude a tag. A filled chip includes a tag and an
+    outlined chip excludes it. Click × to remove a filter.
+  - Tags dim unrelated elements, groups, connections and task pins in place.
+    Group tags highlight the members. Flow tags highlight the ends of each step.
+    The full map stays visible. Previewing, applying and clearing tags leave
+    the hierarchy, selection, zoom and position unchanged. **Fit** works as usual.
     [Tag matching and example](../../component-markdown.md#focusing-on-tags).
 
   [`tags/tag-focus.ts`](../../../src/viewers/web/tags/tag-focus.ts) owns the focus and the bar, and
@@ -591,8 +589,8 @@ The URL query string tracks the current view so any state can be shared by link:
   details tab and source location.
 - `tag=<tag>` focuses a tag. Repeat it for more tags. The default is **any**.
 - `match=all` requires every focused tag.
-- `not=<tag>` excludes a tag. Repeat it for more exclusions. Opening the link
-  frames the matches. Tags absent from this architecture are ignored.
+- `not=<tag>` excludes a tag. Repeat it for more exclusions. Tags change
+  the map’s emphasis without moving the camera. Unknown tags are ignored.
 - `view=iso|2d|layers`, `hide=...`, `theme=auto|<theme id>`, `hud=off`, and
   `inset=<pixels>` configure projection and chrome. A theme id the project does
   not enable is ignored, so the link falls back to the saved choice.

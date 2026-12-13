@@ -41,6 +41,9 @@ export const pinsCss = `
     will-change: translate;
   }
   .pin.active { filter: none; }
+  .pin .head, .pin .stem, .pin .foot { transition: opacity 200ms ease; }
+  .pin.receded :is(.head, .stem, .foot) { opacity: 0.2; }
+  .pin.receded .head:hover { opacity: 1; }
   .pin.arriving { animation: pin-arrive 700ms ease-out; }
   @keyframes pin-arrive {
     0% { transform: translateY(0); filter: grayscale(0); }
@@ -89,7 +92,7 @@ export interface PinLayer {
   show(statuses: readonly string[], tasksShown: boolean): void
   /** Colours the pins of the active tasks, greyscale otherwise, and marks those of the selected task, which is always one of the active ones. */
   activate(active: readonly string[], selected: string | undefined): void
-  /** Only show pins on matching elements. Clearing the tags leaves the status filters intact. */
+  /** Dim pins on unrelated elements without changing their positions or status filters. */
   focusTags(selection: TagSelection | undefined): void
 }
 
@@ -104,7 +107,6 @@ export function createPins(host: HTMLElement, anchorOf: (id: string) => Point | 
   let travelFrame: number | undefined
   let pins: readonly WorkPin[] = []
   let enabledStatuses: readonly string[] = []
-  let taggedElements: ReadonlySet<string> | undefined
   let tasksShown = true
   const finishing = new Map<string, number>()
   let camera: Camera | undefined
@@ -128,9 +130,7 @@ export function createPins(host: HTMLElement, anchorOf: (id: string) => Point | 
   }
   /** The pins the toggles allow fan out leftwards from their element's foot point, stems leaning back to it; the rest hide. */
   const fanOut = (): void => {
-    const shown = pins.filter(pin => tasksShown && pinned.has(pin.key)
-      && (taggedElements === undefined || taggedElements.has(pin.elementId))
-      && (enabledStatuses.includes(pin.status) || finishing.has(pin.key)))
+    const shown = pins.filter(pin => pinned.has(pin.key) && tasksShown && (enabledStatuses.includes(pin.status) || finishing.has(pin.key)))
     const visible = new Set(shown.map(pin => pin.key))
     for (const [key, { node }] of pinned) node.hidden = !visible.has(key)
     const placed = new Map<string, number>()
@@ -219,8 +219,9 @@ export function createPins(host: HTMLElement, anchorOf: (id: string) => Point | 
       fanOut()
     },
     focusTags(selection) {
-      taggedElements = selection?.lit
-      fanOut()
+      for (const pin of pins) {
+        pinned.get(pin.key)?.node.classList.toggle('receded', selection !== undefined && !selection.lit.has(pin.elementId))
+      }
     },
     activate(active, selected) {
       for (const pin of pins) {

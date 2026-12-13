@@ -270,7 +270,8 @@ names, skip blanks and add each tag once. Groma reads any OKF list of non-empty 
 #### Focusing on tags
 
 Open **Tags** beside the web map's view switch to find, preview or focus a tag.
-Choose a row or a details chip to show matches. Choose **not** to hide them. The × on a bar chip clears it.
+Choose a row or a details chip to highlight matches. Choose **not** to exclude
+a tag from the matches. The × on a bar chip clears it.
 [`selectByTags`](../src/tag-selection.ts) reads each element's own tags and those
 of its system, container, and group. A flow's tags also count for both ends of
 each of its steps, so a focused flow tag lights those elements. A flow itself
@@ -280,10 +281,10 @@ matches on its own tags.
 - **all** requires every focused tag to match the same element or the same flow.
   For an element, the tags of the flows whose steps end at it count beside its
   own. The switch appears with two or more.
-- **not** removes any element or flow matching an excluded tag. A flow with an
-  excluded tag is removed before its tags count for anything, so excluding a
-  flow leaves its ends eligible. An excluded end stays out even when a matching
-  flow uses it. With only exclusions, all other elements and flows match.
+- **not** excludes elements and flows with that tag from the matches. An
+  excluded flow contributes no tags to its ends, so its ends can still match
+  on their own. An excluded end stays dim even when a matching flow uses it.
+  With only exclusions, all other elements and flows match.
   Parents of the lit elements stay as context.
 
 In system `shop`, the `checkout-api` container carries `payments` and its
@@ -303,16 +304,14 @@ has one step from `catalog` to `cart`.
 | `shopping` and `payments` | Only `cart`: it carries `payments` and the step of `browse-cart` ends at it. The flow carries one of the two tags, so it does not match. |
 
 A link carries `tag=<tag>` for each focused tag, `match=all` for **all**, and
-`not=<tag>` for each exclusion. Opening it frames the matches. For example,
+`not=<tag>` for each exclusion. For example,
 `?tag=payments&not=internal` opens the third row.
 
-The web map shows matching elements and their parent systems and containers.
-A group remains visible while it has a matching member. A relationship appears
-when both ends match. The hierarchy lists the visible architecture and matching
-flows whose steps remain visible. Task pins follow their elements.
-
-Filtering preserves positions and the stored architecture. Remove the last
-tag chip to restore the full map.
+The web map keeps the full architecture visible. Matching elements and their
+parent systems and containers stay bright. A group stays bright if a member
+matches, and a connection stays bright if both ends match. Other elements,
+groups, connections and task pins dim in place. Tags leave the hierarchy,
+selection and camera unchanged. Clearing the last tag removes the dimming.
 
 #### Exporting a subset
 
