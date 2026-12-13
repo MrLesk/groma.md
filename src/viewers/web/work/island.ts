@@ -71,12 +71,14 @@ export interface WorkIsland {
   activate(active: readonly string[], selected: string | undefined): void
   /** False while the tasks switch is off: the map then draws no pin and no task highlight. */
   readonly tasksShown: boolean
+  /** Top edge of the task bar in viewport pixels. */
+  readonly top: number
 }
 
 /** What the task island asks of the map it floats over. */
 export interface WorkIslandMap {
   /** Activates the task of a clicked chip, or deactivates it. */
-  toggleTask(taskId: string): void
+  toggleTask(pin: WorkPin): void
   /**
    * Shows the pins in these statuses and hides the rest. While the tasks switch is off there is no status and
    * `tasksShown` is false, which also takes off a pin that is still finishing.
@@ -95,8 +97,8 @@ function button(className: string, html: string, onClick: () => void): HTMLButto
   return node
 }
 
-function chip(pin: WorkPin, finishingAt: number | undefined, onToggle: (id: string) => void, tip: Tip): HTMLButtonElement {
-  const node = button('chip', `${WORK_BADGE}<span>${pin.taskLabel}</span>`, () => onToggle(pin.taskId))
+function chip(pin: WorkPin, finishingAt: number | undefined, onToggle: (pin: WorkPin) => void, tip: Tip): HTMLButtonElement {
+  const node = button('chip', `${WORK_BADGE}<span>${pin.taskLabel}</span>`, () => onToggle(pin))
   node.dataset.task = pin.taskId
   node.style.setProperty('--pin', pin.colour)
   node.dataset.tip = `${pin.assignee ?? 'Unassigned'} · ${pin.title}`
@@ -303,5 +305,6 @@ export function createWorkIsland(host: HTMLElement, map: WorkIslandMap, tip: Tip
       mark()
     },
     get tasksShown() { return tasksShown },
+    get top() { return island.getBoundingClientRect().top },
   }
 }

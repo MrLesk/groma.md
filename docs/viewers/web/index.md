@@ -558,10 +558,13 @@ its first referenced element) and in the bottom-center **Backlog.md Tasks** bar:
   route the task touches, and loads the full Backlog task record (including
   acceptance criteria, plan, references, and modified-file diffs) in the details
   pane. Multiple tasks can stay active together.
+- Selecting a task in the bottom bar centers its pin in the visible map and
+  keeps your zoom. Clicking a pin directly leaves the map in place.
 
 When Backlog embeds the map, its task panel takes the place of the details pane
-below the header. Opening and closing a task keeps the map at the same position
-and zoom. If you opened it from a component's **Tasks** tab, you return to that tab.
+below the header. Closing the task keeps the map where you left it. Opening a task
+from a component's **Tasks** tab keeps the map still and returns you to that tab
+when you close the task.
 Refreshing the Backlog page in the same tab also keeps the map position and
 zoom. Opening the link in a new tab frames the linked element.
 

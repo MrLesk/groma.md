@@ -4,7 +4,7 @@ import { createProjectSettings } from './settings/control.ts'
 import { createProjectReview } from './review/control.ts'
 import type { ProjectProfile } from '../../project-profile.ts'
 import type { AnnotatedElement, WorkItem } from '../../types.ts'
-import { elementWorkGroups, touchedElements } from '../../work/pins.ts'
+import { elementWorkGroups, touchedElements, type WorkPin } from '../../work/pins.ts'
 import type { FlowRef } from '../flows.ts'
 import { createAddControl } from './chrome/add.ts'
 import { createEmptyState } from './chrome/empty.ts'
@@ -12,7 +12,7 @@ import { createMapDebugPanel } from './chrome/map-debug.ts'
 import { bindMapView, readSavedMapControls, saveMapControls } from './chrome/map-view.ts'
 import { bindC4Filter } from './chrome/c4-filter.ts'
 import { bindTagFocus } from './tags/tag-focus.ts'
-import { measureFrame, type MapFrame } from './chrome/frame.ts'
+import { measureFrame, taskPinTarget, type MapFrame } from './chrome/frame.ts'
 import { bindChromeActions, cameraActions, createWebShell, pageHosts } from './chrome/shell.ts'
 import { bindThemeControl, readSavedTheme } from './chrome/theme-control.ts'
 import { paintHeaderSummary } from './chrome/stats.ts'
@@ -83,7 +83,7 @@ if (data.add !== undefined) createAddControl(document.getElementById('add')!, da
 const shell = createWebShell(document.body, hierarchyContent, hierarchyToggle, detailsHost, map.svg)
 const tip = createTip(host)
 const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, 'pin'), tip)
-const island = createWorkIsland(host, { toggleTask, showStatuses: pins.show, paintTaskHighlights: paintMapState }, tip)
+const island = createWorkIsland(host, { toggleTask: pin => toggleTask(pin.taskId, { chip: pin }), showStatuses: pins.show, paintTaskHighlights: paintMapState }, tip)
 const hierarchy = createHierarchy(treeHost, select)
 const tagFocus = bindTagFocus(world, opened.tagFocus, { map, pins }, () => {
   syncUrl()
@@ -171,13 +171,12 @@ function syncUrl(): void {
 
 function currentMapControls() { return { mapView: mapMotion.view, hiddenFilters: filterC4.hidden } }
 function rememberMapControls(): void { saveMapControls(currentMapControls(), localStorage); syncUrl() }
-/** Applies comparison marks, highlights and task activation from the current selection, flows and active tasks. */
+const activeTasks = () => activeTaskIds.map(workItem).filter(item => item !== undefined)
 function paintMapState(): void {
   const task = selection.kind === 'task' ? workItem(selection.id) : undefined
   map.changes(changes.marks())
   tagFocus.paintSurfaces()
-  const highlighted = island.tasksShown ? activeTaskIds : [] // The task island's switch takes task highlights off the map with the pins.
-  highlights.paint(selection, world, activeFlows, highlighted.map(id => workItem(id)).filter((item): item is WorkItem => item !== undefined))
+  highlights.paint(selection, world, activeFlows, island.tasksShown ? activeTasks() : [])
   pins.activate(activeTaskIds, task?.id)
   island.activate(activeTaskIds, task?.id)
 }
@@ -252,17 +251,14 @@ function select(id: string, additive = false, origin: 'panel' | 'map' = 'panel')
 }
 
 function focusActiveTasks(): void {
-  const elementIds = activeTaskIds.flatMap(id => {
-    const task = workItem(id)
-    return task === undefined ? [] : touchedElements(task, world)
-  })
+  const elementIds = activeTasks().flatMap(task => touchedElements(task, world))
   camera.focus(frame => fitHighlights(scene, elementIds, frame, zoomLimits(camera.fitted).max))
 }
 function focusArchitecture(ids: readonly string[]): void {
   camera.focus(frame => fitArchitecture(scene, world, ids, frame))
 }
 
-type TaskOrigin = 'pin' | 'navigation'
+type TaskOrigin = 'pin' | 'navigation' | { chip: WorkPin }
 function applyTaskSelection(next: ReturnType<typeof toggleWorkSelection>, origin: TaskOrigin = 'navigation'): void {
   if (!mayLeaveWriteView(detailsHost)) return
   markdownSession.clearHistory()
@@ -276,7 +272,10 @@ function applyTaskSelection(next: ReturnType<typeof toggleWorkSelection>, origin
   camera.touched = true
   if (origin === 'pin') camera.hold()
   paintViewState()
-  if (!handledByHost && origin !== 'pin') focusActiveTasks()
+  if (typeof origin === 'object' && origin.chip.taskId === next.selected) {
+    const view = pins.cameraForBadge(origin.chip.key, taskPinTarget(hosts, island.top))
+    if (view) camera.navigate(view)
+  } else if (!handledByHost && origin === 'navigation') focusActiveTasks()
 }
 
 function toggleTask(id: string, origin: TaskOrigin = 'navigation'): void {

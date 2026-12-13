@@ -1,3 +1,4 @@
+import type { Point } from '../../../types.ts'
 import { welcomeCard } from './empty.ts'
 
 interface Rect {
@@ -24,6 +25,14 @@ export interface FrameHosts {
   detailsHost: HTMLElement
   detailsDock: HTMLElement
   emptyHost: HTMLElement
+}
+
+/** A task opened from the bar will occupy the details dock, even before Backlog has painted its panel. */
+export function taskPinTarget(hosts: FrameHosts, barTop: number): Point {
+  const left = hosts.hierarchyHost.getBoundingClientRect().right
+  const right = hosts.detailsDock.getBoundingClientRect().left
+  const top = hosts.headerHost.getBoundingClientRect().bottom
+  return { x: (left + right) / 2, y: (top + barTop) / 2 }
 }
 
 /** The camera frame measured from the page now: the whole map, or the safe area between visible chrome. */

@@ -2,7 +2,7 @@ import type { TagSelection } from '../../../tag-selection.ts'
 import type { Point } from '../../../types.ts'
 import type { WorkPin } from '../../../work/pins.ts'
 import { fillWorkBadge, finishingWorkKeys, WORK_BADGE, WORK_BADGE_FINISH_MS } from './badge.ts'
-import type { Camera } from '../iso/camera/camera.ts'
+import { pan, type Camera } from '../iso/camera/camera.ts'
 import type { Tip } from '../organisms/tip.ts'
 
 /** Screen pixels between the badges of pins that share an element. */
@@ -84,6 +84,8 @@ export interface PinLayer {
   paint(pins: readonly WorkPin[]): void
   /** Moves every pin to the surface point it stands on under the camera. */
   place(camera: Camera): void
+  /** Pan the chosen badge to a viewport point, including its offset from other pins on the same element. */
+  cameraForBadge(key: string, target: Point): Camera | undefined
   /**
    * Shows pins whose Backlog status is enabled; the pins still shown fan out anew. A pin that is finishing stays
    * for its animation although its new status is not enabled. While `tasksShown` is false, the task island's
@@ -212,6 +214,12 @@ export function createPins(host: HTMLElement, anchorOf: (id: string) => Point | 
       const scaleChanged = camera?.k !== current.k
       camera = current
       place(scaleChanged)
+    },
+    cameraForBadge(key, target) {
+      const pin = pinned.get(key)
+      if (!camera || !pin || pin.node.hidden) return undefined
+      const badge = pin.node.querySelector('.badge')!.getBoundingClientRect()
+      return pan(camera, target.x - (badge.left + badge.width / 2), target.y - (badge.top + badge.height / 2))
     },
     show(statuses, shown) {
       enabledStatuses = statuses
