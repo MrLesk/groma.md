@@ -12,7 +12,7 @@ import { createMapDebugPanel } from './chrome/map-debug.ts'
 import { bindMapView, readSavedMapControls, saveMapControls } from './chrome/map-view.ts'
 import { bindC4Filter } from './chrome/c4-filter.ts'
 import { bindTagFocus } from './tags/tag-focus.ts'
-import { measureFrame, taskPinTarget, type MapFrame } from './chrome/frame.ts'
+import { measureFrame, pinArea, taskPinTarget, type MapFrame } from './chrome/frame.ts'
 import { bindChromeActions, cameraActions, createWebShell, pageHosts } from './chrome/shell.ts'
 import { bindThemeControl, readSavedTheme } from './chrome/theme-control.ts'
 import { paintHeaderSummary } from './chrome/stats.ts'
@@ -82,7 +82,7 @@ const emptyState = createEmptyState(hosts.emptyHost)
 if (data.add !== undefined) createAddControl(document.getElementById('add')!, data.add)
 const shell = createWebShell(document.body, hierarchyContent, hierarchyToggle, detailsHost, map.svg)
 const tip = createTip(host)
-const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, 'pin'), tip)
+const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, 'pin'), tip, () => pinArea(hosts, island.top))
 const island = createWorkIsland(host, { toggleTask: pin => toggleTask(pin.taskId, { chip: pin }), showStatuses: pins.show, paintTaskHighlights: paintMapState }, tip)
 const hierarchy = createHierarchy(treeHost, select)
 const tagFocus = bindTagFocus(world, opened.tagFocus, { map, pins }, () => {

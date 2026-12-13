@@ -16,6 +16,8 @@ groma:
       file: src/viewers/web/work/badge.ts
     - scanner: typescript
       file: src/viewers/web/work/backlog-mark.ts
+    - scanner: typescript
+      file: src/viewers/web/work/pin-layout.ts
   color: red
   icon: ticket
 description: Draws task markers on the components those tasks touch

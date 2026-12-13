@@ -33,6 +33,8 @@ export function pageHosts() {
   const byId = (id: string) => document.getElementById(id)!
   return {
     host: byId('map'),
+    mapToolbar: byId('map-toolbar'),
+    filters: byId('c4-filter'),
     headerHost: byId('header'),
     hierarchyHost: byId('hierarchy'),
     treeHost: byId('tree'),

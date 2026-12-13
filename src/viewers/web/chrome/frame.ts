@@ -35,6 +35,16 @@ export function taskPinTarget(hosts: FrameHosts, barTop: number): Point {
   return { x: (left + right) / 2, y: (top + barTop) / 2 }
 }
 
+/** Task heads also need to clear the view switch, map filters and work bar. */
+export function pinArea(hosts: FrameHosts & { mapToolbar: HTMLElement; filters: HTMLElement }, barTop: number) {
+  return {
+    left: hosts.filters.getBoundingClientRect().right,
+    top: hosts.mapToolbar.getBoundingClientRect().bottom,
+    right: hosts.detailsHost.inert ? hosts.host.clientWidth : hosts.detailsDock.offsetLeft,
+    bottom: barTop || hosts.host.clientHeight,
+  }
+}
+
 /** The camera frame measured from the page now: the whole map, or the safe area between visible chrome. */
 export function measureFrame(hosts: FrameHosts, hudVisible: boolean): MapFrame {
   return mapFrame(

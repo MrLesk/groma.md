@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'bun:test'
 
 import type { WorkItem, WorkSnapshot } from '../src/types.ts'
+import { createPinLayout } from '../src/viewers/web/work/pin-layout.ts'
 import { elementWorkGroups, pinsOf } from '../src/work/pins.ts'
 import { box, worldOf } from './helpers.ts'
 
@@ -99,4 +100,28 @@ test.concurrent('an unassigned mapped task gets one generic task pin', () => {
   const world = pinWorld()
   const pins = pinsOf([item('TASK-11', { assignees: [] })], world, 'Done')
   assert.deepEqual(pins.map(pin => [pin.key, pin.assignee, pin.taskId]), [['task TASK-11', null, 'TASK-11']])
+})
+
+test.concurrent('nearby and shared anchors leave each task label and badge selectable between the map controls', () => {
+  const area = { left: 420, right: 750, top: 125, bottom: 620 }
+  const place = createPinLayout(area)
+  const heads = [
+    { x: 537, y: 322, width: 61, height: 56 },
+    { x: 549, y: 320, width: 61, height: 56 },
+    { x: 537, y: 322, width: 78, height: 58 },
+    { x: 427, y: 320, width: 94, height: 56 },
+  ].map(({ x, y, width, height }) => {
+    const { offset, rise } = place({ x, y }, { width, height })
+    const center = x + offset
+    const bottom = y - rise
+    return { left: center - width / 2, right: center + width / 2, top: bottom - height, bottom }
+  })
+  for (const head of heads) {
+    assert.ok(head.left >= area.left && head.right <= area.right)
+    assert.ok(head.top >= area.top && head.bottom <= area.bottom)
+    for (const other of heads) {
+      if (other === head) continue
+      assert.ok(head.right <= other.left || other.right <= head.left || head.bottom <= other.top || other.bottom <= head.top)
+    }
+  }
 })
