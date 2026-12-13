@@ -155,6 +155,16 @@ function displayFolder(repositoryRoot: string): string {
     : root
 }
 
+/** Show whole trailing path segments when possible, keeping at least the end of the project name. */
+export function fittedFolder(folder: string, width: number): string {
+  const characters = [...folder]
+  if (characters.length <= width) return folder
+  if (width <= 1) return '…'
+  const tail = characters.slice(1 - width).join('')
+  const separator = tail.indexOf(path.sep)
+  return `…${separator < 0 ? tail : tail.slice(separator)}`
+}
+
 export async function loadWelcomeModel(repositoryRoot: string): Promise<WelcomeModel> {
   const root = path.resolve(repositoryRoot)
   return {
@@ -191,6 +201,12 @@ export function welcomeSheet(model: WelcomeModel): WelcomeSheet {
     descriptionWidth: innerWidth - commandWidth - 5,
     innerWidth,
   }
+}
+
+/** Keep the command column intact. The rest of the table fits between two margins and its borders. */
+export function fitWelcomeSheet(sheet: WelcomeSheet, columns: number): WelcomeSheet {
+  const innerWidth = Math.min(sheet.innerWidth, Math.max(sheet.commandWidth + 5, columns - 6))
+  return { innerWidth, commandWidth: sheet.commandWidth, descriptionWidth: innerWidth - sheet.commandWidth - 5 }
 }
 
 export async function renderPlainWelcome(repositoryRoot: string): Promise<string> {

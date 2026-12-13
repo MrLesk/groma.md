@@ -26,6 +26,26 @@ test.concurrent('welcome waits for terminal suspension before handing off an act
   }
 })
 
+test.concurrent('the launcher keeps project status and shortcuts visible after resizing to 80 by 24', async () => {
+  const setup = await createTestRenderer({ width: 160, height: 40 })
+  const model = await loadWelcomeModel(viewerFixtureRoot)
+  const folder = `/workspaces/${'subproject/'.repeat(7)}${model.project}`
+  try {
+    const closed = mountWelcome(setup.renderer, { ...model, folder })
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain(folder)
+    setup.resize(80, 24)
+    await setup.renderOnce()
+    const compact = setup.captureCharFrame()
+    expect(compact).toContain(model.status)
+    expect(compact).toContain('Esc')
+    setup.mockInput.pressCtrlC()
+    await closed
+  } finally {
+    await setup.dispose()
+  }
+})
+
 for (const view of ['welcome', 'map'] as const) {
   test.concurrent(`${view} waits for terminal restoration before reporting close`, async () => {
     const setup = await createTestRenderer({ width: 120, height: 36 })
