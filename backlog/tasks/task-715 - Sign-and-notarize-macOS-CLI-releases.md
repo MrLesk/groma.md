@@ -1,14 +1,14 @@
 ---
 id: TASK-715
 title: Sign and notarize macOS CLI releases
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-13T18:08:31Z'
-updated_date: '2026-12-13T18:19:07Z'
+updated_date: '2026-12-13T18:58:02Z'
 field_updated_at:
-  status: '2026-12-13T18:08:47.203Z'
-  content: '2026-12-13T18:19:07.233Z'
+  status: '2026-12-13T18:58:02.549Z'
+  content: '2026-12-13T18:58:02.549Z'
 labels: []
 dependencies: []
 references:
@@ -33,17 +33,17 @@ People who install the Apple Silicon CLI from npm or GitHub need macOS to verify
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The existing macOS CLI release and CLI publish recovery paths sign the executable with a Developer ID Application certificate and require Apple notarization.
-- [ ] #2 Signature verification, launch checks and an Accepted result precede upload of the same CLI for npm, GitHub downloads and checksums.
+- [x] #1 The existing macOS CLI release and CLI publish recovery paths sign the executable with a Developer ID Application certificate and require Apple notarization.
+- [x] #2 Signature verification, launch checks and an Accepted result precede upload of the same CLI for npm, GitHub downloads and checksums.
 - [x] #3 Maintainers have credential setup instructions. Pull requests, CLI checks, scanner jobs and non-Mac targets need no Apple credentials.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria have objective verification evidence.
+- [x] #1 Acceptance criteria have objective verification evidence.
 - [x] #2 Relevant checks pass and changes remain task-scoped.
 - [x] #3 Public contracts or documentation are updated when behavior changes.
-- [ ] #4 Implementation Plan reflects the final approach; correction history and verification are recorded in Implementation Notes.
+- [x] #4 Implementation Plan reflects the final approach; correction history and verification are recorded in Implementation Notes.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -60,4 +60,14 @@ People who install the Apple Silicon CLI from npm or GitHub need macOS to verify
 Scope confirmed by the maintainer: only the main Apple Silicon CLI. With just the JIT entitlement the hardened CLI failed to load @parcel/watcher due to a different signing team. Allowing third-party libraries made the native and npm checks pass.
 
 Tested the signing flow on macOS with Bun 1.4.4. A temporary local identity exercised keychain import, signature replacement, strict verification and cleanup. The ZIP contained just the signed executable. Simulated Apple responses verified the acceptance gate. Each missing secret blocked signing. The test binary stayed byte-identical after npm packing and unpacking. ShellCheck and plutil passed. The release workflow parsed with no new actionlint diagnostics. Existing parallel steps are unsupported by actionlint. A simulated rejection blocked upload and retrieved the notary log. The native and npm launch check passed on the test-signed binary. bun run check passed with 29 Node and 996 Bun tests, 67 skipped. Codehygiene found no issues in the script. The macos-signing environment allows only v*.*.* tags. Live Developer ID verification requires Apple credentials.
+
+The protected macos-signing environment has all five secrets and allows only tags matching v*.*.*. Ran the release script on an Apple Silicon build with the real Developer ID and team key. Apple returned Accepted with zero issues. The ticket matched the signed executable. Online codesign verification, the native and npm launch check, and SHA256SUMS passed. The local GitHub asset and unpacked npm package contained identical bytes.
+
+The non-publishing GitHub run reached the build jobs but waited for unpublished scanner versions. I cancelled that run and used the released v0.8.0 scanner manifests for local verification. No scanner packages or releases were published.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The Apple Silicon CLI now requires Developer ID signing, Apple acceptance and launch checks before a release or publish recovery can upload it. The same signed binary goes to GitHub and npm. The release script passed live Apple verification locally. The first release tag after merge will exercise the protected GitHub job.
+<!-- SECTION:FINAL_SUMMARY:END -->
