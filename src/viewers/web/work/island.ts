@@ -26,14 +26,19 @@ export const workCss = `
   }
   #work[hidden] { display: none; }
   #work .content { display: contents; }
+  /* Leave the fold button outside both scrollers. When the chips would be squeezed out, give them a row. */
+  #work.open .content { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; }
+  #work .filters { display: flex; align-items: center; gap: 8px; max-width: 100%; overflow-x: auto; }
+  #work .strip:not(:empty) { flex: 1 1 11rem; }
+  #work .strip:empty { display: none; }
   #work svg { width: 18px; height: 18px; flex: none; }
   #work .label .backlog-mark { filter: grayscale(1); }
   #work .divider { width: 1px; height: 24px; background: var(--hairline); flex: none; }
   #work button { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 4px; border-radius: 14px; }
-  #work .label { display: flex; align-items: center; gap: 8px; margin-right: 4px; padding-left: 8px; font-weight: 600; }
+  #work .label { display: flex; align-items: center; gap: 8px; padding-left: 4px; font-weight: 600; }
   #work .label .backlog-mark { width: 29px; height: 36px; }
   #work .toggle, #work .chip { height: 38px; border-radius: 20px; }
-  #work .toggle { padding: 4px 10px; border: 1px solid var(--hairline); color: var(--muted); }
+  #work .toggle { padding: 4px 8px; border: 1px solid var(--hairline); color: var(--muted); }
   #work .toggle[aria-pressed="true"] { color: var(--highlight-text); border-color: var(--highlight); }
   #work .toggle:disabled { opacity: 0.5; cursor: default; }
   /*
@@ -190,9 +195,11 @@ export function createWorkIsland(host: HTMLElement, map: WorkIslandMap, tip: Tip
   }
   /** The island's changing content for the folded pill or open row. */
   const parts = (): Node[] => {
-    const divider = document.createElement('span')
-    divider.className = 'divider'
-    if (!open) return [foldedSwitch(), divider]
+    if (!open) {
+      const divider = document.createElement('span')
+      divider.className = 'divider'
+      return [foldedSwitch(), divider]
+    }
     const strip = document.createElement('div')
     strip.className = 'strip'
     const order = new Map(work.statuses.map((status, index) => [status, index]))
@@ -204,12 +211,10 @@ export function createWorkIsland(host: HTMLElement, map: WorkIslandMap, tip: Tip
       node.classList.toggle('work-disappearing', finishing.has(pin.key) && !statuses.includes(pin.status))
       return node
     }))
-    return [
-      openLabel(),
-      ...statusFilters!.available.map(toggle),
-      divider,
-      strip,
-    ]
+    const filters = document.createElement('div')
+    filters.className = 'filters'
+    filters.append(openLabel(), ...statusFilters!.available.map(toggle))
+    return [filters, strip]
   }
   /** Colours the active tasks' chips, marks the selected task's and scrolls the strip to centre the first of those when it lies outside the visible part. */
   const mark = (): void => {
@@ -242,7 +247,7 @@ export function createWorkIsland(host: HTMLElement, map: WorkIslandMap, tip: Tip
   const fold = button('fold', CHEVRON, () => {
     open = !open
     island.classList.toggle('open', open)
-    fold.setAttribute('aria-expanded', String(open))
+    updateFoldLabel()
     const revision = ++foldRevision
     foldAnimation?.cancel()
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -271,7 +276,11 @@ export function createWorkIsland(host: HTMLElement, map: WorkIslandMap, tip: Tip
       )
     }).catch(() => undefined)
   })
-  fold.setAttribute('aria-expanded', 'false')
+  function updateFoldLabel() {
+    fold.setAttribute('aria-expanded', String(open))
+    fold.setAttribute('aria-label', open ? 'Collapse task bar' : 'Expand task bar')
+  }
+  updateFoldLabel()
   island.append(content, fold)
   host.append(island)
   return {
