@@ -355,6 +355,9 @@ jobs:
       ) }}
     name: build-${{ matrix.target }}
     needs: [validate, publish-scanners]
+    environment:
+      name: ${{ matrix.npm_os == 'darwin' && inputs.cli_release != 'check' && 'macos-signing' || '' }}
+      deployment: false
     strategy:
       fail-fast: false
       matrix:
@@ -437,6 +440,16 @@ jobs:
           GROMA_BUILD_TARGET: ${{ matrix.target }}
           GROMA_BUILD_OUTFILE: dist/${{ matrix.binary }}
         run: bun scripts/build.ts
+        shell: bash
+      - name: Sign and notarize the macOS CLI
+        if: matrix.npm_os == 'darwin' && env.PUBLISH_CLI == 'true'
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: bash scripts/sign-macos.sh "dist/${{ matrix.binary }}"
         shell: bash
       - name: Check standalone and npm runtime requirements
         env:
