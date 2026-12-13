@@ -54,32 +54,13 @@ export function moduleOperationId(file: string): string {
   return `${file}#module`
 }
 
-/** php-parser flags PHP 8.1's valid named argument after unpacking; its parsed argument remains intact. */
-function validNamedAfterUnpack(tree: Program, error: { message: string; loc?: { start: { offset: number } } | null }): boolean {
-  if (!error.message.startsWith('Unexpected non-variadic argument after a variadic argument')) return false
-  const offset = error.loc?.start.offset
-  if (offset === undefined) return false
-  let valid = false
-  function visit(node: Syntax): void {
-    let unpacked = false
-    for (const argument of list(node, 'arguments')) {
-      if (argument.kind === 'variadic') unpacked = true
-      else if (unpacked && argument.kind === 'namedargument' && argument.loc?.end.offset === offset) valid = true
-    }
-    for (const child of children(node)) visit(child)
-  }
-  visit(tree)
-  return valid
-}
+export const phpVersion = '8.6'
 
-/** PHP syntax through 8.4; real parser errors throw instead of producing a partial tree. */
+/** The scan and outline share one grammar. A parser error fails the entire observation. */
 export function parsePhp(file: string, source: string): Program {
-  const parser = new Engine({ parser: { version: '8.4', suppressErrors: true },
+  const parser = new Engine({ parser: { version: phpVersion },
     ast: { withPositions: true }, lexer: { short_tags: true } })
-  const tree = parser.parseCode(source, file)
-  const invalid = tree.errors.find(error => !validNamedAfterUnpack(tree, error))
-  if (invalid !== undefined) throw invalid
-  return tree
+  return parser.parseCode(source, file)
 }
 
 export function isSyntax(value: unknown): value is Syntax {
