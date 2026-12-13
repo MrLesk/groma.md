@@ -2,7 +2,6 @@ import { comparisonDefaultTab } from './comparison/details.ts'
 import { createComparisonControl } from './comparison/control.ts'
 import { createProjectSettings } from './settings/control.ts'
 import { createProjectReview } from './review/control.ts'
-import type { ProjectProfile } from '../../project-profile.ts'
 import type { AnnotatedElement, WorkItem } from '../../types.ts'
 import { elementWorkGroups, touchedElements, type WorkPin } from '../../work/pins.ts'
 import type { FlowRef } from '../flows.ts'
@@ -17,7 +16,7 @@ import { bindChromeActions, cameraActions, createWebShell, pageHosts } from './c
 import { bindThemeControl, readSavedTheme } from './chrome/theme-control.ts'
 import { paintHeaderSummary } from './chrome/stats.ts'
 import { createWebDataSource, openWebBoot } from './data.ts'
-import { bindEmbeddedHost } from './embedding.ts'
+import { bindEmbeddedHost, readBacklogReload } from './embedding.ts'
 import { createFlowList } from './flow/list.ts'
 import { flowFocus, flowHighlight, flowSelection, retainFlows, toggleFlowActivation, type WebFlowRef } from './flow/state.ts'
 import { paintFlowReturn, paintFlowDetails } from './flow/reader.ts'
@@ -48,15 +47,14 @@ import { isKnownArchitecture, noSelection, primarySelection, primarySystem, reta
 import { createSourceControl } from './source/control.ts'
 import { createTaskDiffControl } from './task-diff/control.ts'
 import { readView, writeView } from './url.ts'
-const boot = openWebBoot(JSON.parse(document.getElementById('world')!.textContent!) as WebBootPayload, location)
+const reload = readBacklogReload(window)
+const initialUrl = reload?.url ?? location
+const boot = openWebBoot(JSON.parse(document.getElementById('world')!.textContent!) as WebBootPayload, initialUrl)
 const data = createWebDataSource(boot)
-let world = boot.world
-let work = boot.work
-let sheet = boot.sheet
-let project: ProjectProfile | undefined = boot.project ?? undefined
-let currentPins = boot.pins
+let { world, work, sheet, pins: currentPins } = boot
+let project = boot.project ?? undefined
 let mapMeta = { generation: boot.generation, timings: boot.timings }
-const opened = readView(location, world, work.items, boot.revisions, readSavedTheme(localStorage, boot.themes), boot.comparison, readSavedMapControls(localStorage), boot.themes)
+const opened = readView(initialUrl, world, work.items, boot.revisions, readSavedTheme(localStorage, boot.themes), boot.comparison, readSavedMapControls(localStorage), boot.themes)
 saveMapControls(opened, localStorage)
 const changes = createComparisonControl(document.body, select, () => { repaintScene(false); paintViewState() })
 changes.update(world, boot.comparison, boot.revision?.id, undefined)
@@ -494,6 +492,9 @@ function paintWorld(): void {
   paintViewState()
   source.restore()
 }
-const embedBridge = bindEmbeddedHost(window, { camera, openView, clearTask: () => { activeTaskIds = []; paintViewState() }, setTheme: mode => themeControl.select(mode, false) })
+const embedBridge = bindEmbeddedHost(window, {
+  camera, savedCamera: reload?.camera, openView,
+  clearTask: () => { activeTaskIds = []; paintViewState() }, setTheme: mode => themeControl.select(mode, false),
+})
 paintWorld()
-if (!embedBridge.restoredCamera) focusOpened(opened.selection.kind)
+if (!reload) focusOpened(opened.selection.kind)

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 import { test } from 'bun:test'
 
-import { bindEmbeddedHost, listenForEmbeddedViews } from '../src/viewers/web/embedding.ts'
+import { bindEmbeddedHost, listenForEmbeddedViews, readBacklogReload } from '../src/viewers/web/embedding.ts'
 import type { Camera } from '../src/viewers/web/iso/camera/camera.ts'
 import { createWebSearch } from '../src/viewers/web/search/model.ts'
 
@@ -52,10 +52,12 @@ function mapCamera() {
   }
 }
 
-test.concurrent('refreshing Backlog restores the last map position and zoom only for that page', () => {
+test.concurrent('refreshing Backlog restores the selected details and camera only for that page', () => {
   const storage = new Map<string, string>()
-  function open(type: 'navigate' | 'reload', component = 'orders') {
+  function open(type: 'navigate' | 'reload', component = 'orders', path = '/') {
     const embedded = page(true)
+    embedded.window.location.pathname = path
+    embedded.window.location.search = `?embed=backlog&component=${component}`
     const parent = Object.assign(new EventTarget(), embedded.parent, {
       location: new URL(`http://localhost/architecture?component=${component}`),
       performance: { getEntriesByType: () => [{ type }] },
@@ -69,22 +71,31 @@ test.concurrent('refreshing Backlog restores the last map position and zoom only
       },
     })
     const camera = mapCamera()
-    const host = bindEmbeddedHost(embedded.window, { camera, openView() {}, clearTask() {} })
-    return { camera, host, leave: () => parent.dispatchEvent(new Event('pagehide')) }
+    const reload = readBacklogReload(embedded.window)
+    bindEmbeddedHost(embedded.window, { camera, savedCamera: reload?.camera, openView() {}, clearTask() {} })
+    return { camera, location: reload?.url ?? embedded.window.location, leave: () => parent.dispatchEvent(new Event('pagehide')) }
   }
 
   const first = open('navigate')
   const adjusted = { x: 71, y: -15, k: 0.64 }
+  // The map writes its own URL after a search. The Backlog address stays on orders.
+  const selected = '?embed=backlog&component=wishlist&tab=tasks'
+  first.location.search = selected
   first.camera.track(adjusted)
   first.leave()
   const refreshed = open('reload')
   assert.deepEqual(refreshed.camera.current, adjusted)
-  assert.ok(refreshed.host.restoredCamera)
+  assert.ok(refreshed.camera.touched)
+  assert.equal(refreshed.location.search, selected)
   refreshed.leave()
   const freshLink = open('navigate')
-  assert.ok(!freshLink.host.restoredCamera)
+  assert.ok(!freshLink.camera.touched)
+  assert.equal(freshLink.location.search, '?embed=backlog&component=orders')
   freshLink.leave()
-  assert.ok(!open('reload', 'billing').host.restoredCamera)
+  assert.ok(!open('reload', 'billing').camera.touched)
+  const again = open('navigate')
+  again.leave()
+  assert.ok(!open('reload', 'orders', '/projects/storefront/').camera.touched)
 })
 
 test.concurrent('Backlog receives the owning project when a search result shares its task ID', () => {
