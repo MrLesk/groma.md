@@ -11,7 +11,7 @@ import lockup from './atoms/lockup.svg' with { type: 'text' }
 import backlogMarkFile from './work/backlog-mark.png' with { type: 'file' }
 
 import type { C4Kind } from '../../types.ts'
-import { chromeCss, chromeFrame, controlIcon, controlIconCss, headerCss, historyIcon } from './atoms/chrome.ts'
+import { chromeCss, chromeFrame, controlIcon, controlIconCss, historyIcon, mapHeaderCss } from './atoms/chrome.ts'
 import { escaped } from './atoms/escape.ts'
 import { anchoredPopoverCss } from './atoms/popover.ts'
 import { kindGlyph, kindLabel } from '../atoms/kind.ts'
@@ -113,27 +113,10 @@ const style = `
     color: var(--ink);
   }
   body[data-embed="backlog"] { min-width: 0; }
-  body[data-embed="backlog"] .header-context > svg,
-  body[data-embed="backlog"] .header-home > svg,
-  body[data-embed="backlog"] .header-context:not(:has(.header-home)) #stats .project-name,
-  body[data-embed="backlog"] #credits,
-  body[data-embed="backlog"] #theme,
-  body[data-embed="backlog"] #settings-menu:not(:has(#plugins-settings:not([hidden]))) { display: none; }
-  body[data-embed="backlog"][data-comparison] .header-context:not(:has(#project-switcher, .header-home, #read-only)) > .time-machine { margin-left: 0; }
-  #project-switcher { position: relative; flex: none; --popover-width: 260px; }
-  #project-switcher summary { list-style: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border: 1px solid var(--hairline); border-radius: var(--control-radius); background: color-mix(in srgb, var(--paper) 60%, transparent); cursor: pointer; font-weight: 500; color: var(--ink); }
-  #project-switcher summary::-webkit-details-marker { display: none; }
-  #project-switcher .switcher-chevron { width: 6px; height: 6px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(45deg) translateY(-1px); color: var(--muted); }
-  #project-switcher .anchored-popover { left: 0; right: auto; padding: 4px; max-height: 360px; overflow-y: auto; }
-  #project-switcher a.anchored-option, #project-switcher span.anchored-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-decoration: none; color: var(--ink); border-radius: 5px; padding: 6px 10px; }
-  #project-switcher a.anchored-option[aria-current="page"] { background: var(--hover); font-weight: 600; }
-  #project-switcher span.anchored-option { color: var(--muted); cursor: default; }
-  #project-switcher .domain-tag { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
   .repository-link { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
   body.hierarchy-collapsed { --hierarchy-inset: 44px; }
   body.details-hidden { --details-inset: 0px; }
   body[data-delivery="published"] .project-edit { display: none; }
-  #read-only { flex-shrink: 0; padding: 2px 8px; border: 1px solid var(--hairline); border-radius: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; }
   body.hud-hidden { min-width: 0; display: block; padding: 0; }
   body.hud-hidden #header,
   body.hud-hidden #hierarchy,
@@ -150,22 +133,7 @@ const style = `
     color: var(--muted);
   }
   #hierarchy, #details { ${chromeFrame} background: var(--chrome-surface); backdrop-filter: blur(14px); }
-  ${headerCss}
-  /* A short header gives way in this order: world counts, Search down to 200px, then the commit messages.
-     Search's large shrink factor makes it absorb a shortage before the revision fields start to clip. */
-  #header > #web-search { flex: 0 1000 280px; min-width: 200px; }
-  #header > .header-actions { flex: none; }
-  #header #stats, #header #zoom, #header .controls button { font-size: 12px; }
-  #stats { display: contents; white-space: nowrap; }
-  #stats .project-name { flex: none; color: var(--ink); }
-  body[data-comparison] #stats .world-counts { display: none; }
-  /* Zero width keeps the counts out of the header's demand: they fill only width nothing else wants, and leave
-     whole rather than show a clipped fragment beside a long commit message. */
-  #stats .world-counts { container-type: inline-size; flex: 1 1 0px; width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10px; letter-spacing: 0.06em; }
-  @container (max-width: 150px) { .world-counts > span { display: none; } }
-  .header-actions { display: flex; align-items: center; gap: 8px; }
-  .header-actions details > summary { border-color: transparent; background: transparent; }
-  .header-utilities { display: flex; align-items: center; gap: 4px; border-left: 1px solid var(--hairline); padding-left: 8px; }
+  ${mapHeaderCss}
   #hierarchy-toggle {
     border: 0;
     border-radius: var(--control-radius);
@@ -204,32 +172,6 @@ const style = `
   #help dt { color: var(--ink); }
   #help dd { margin: 0; display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
   #help kbd { display: inline-grid; place-items: center; min-width: 22px; height: 21px; padding: 0 5px; border: 1px solid var(--hairline); border-radius: var(--control-radius); background: var(--hover); color: var(--ink); font: inherit; font-size: 10px; }
-  #header .anchored-popover { top: calc(100% + 22px); }
-  @media (max-width: 1400px) { body:not([data-embed="backlog"]) #stats .world-counts { display: none; } }
-  @media (max-width: 1180px) {
-    body[data-embed="backlog"] #stats .world-counts { display: none; }
-    body[data-embed="backlog"] .header-context:not(:has(#project-switcher, .header-home, #read-only)) > .time-machine { margin-left: 0; }
-  }
-  /* Up to this width the header has no spare room for a comparison being started or for compare words standing
-     outside a short revision field, so Search folds to its 34px icon until the list closes. Opening Search itself
-     unfolds it. */
-  @media (max-width: 1320px) {
-    #header > #web-search { transition: flex-basis var(--chrome-motion) var(--chrome-ease), min-width var(--chrome-motion) var(--chrome-ease); }
-    #header:has(#revision[data-starting], .time-machine > .revision-compare:not([hidden])) > #web-search:not([data-open]) { flex-basis: 34px; min-width: 34px; overflow: hidden; }
-  }
-  @media (max-width: 1080px) {
-    #header { gap: 12px; padding: 0 12px; }
-    .header-context { gap: 10px; }
-    /* The labelled buttons fold to their icons; each keeps its name in an aria-label. */
-    #fit > span, #help > summary > span, #credits > summary > span { display: none; }
-    /* Both short IDs must fit at 1000px, so Search may narrow to 120px here. */
-    #header > #web-search { min-width: 120px; }
-    #header:has(#revision[data-editing]) > #web-search:not([data-open]) { flex-basis: 34px; min-width: 34px; overflow: hidden; }
-  }
-  /* Below this width a pair's two short IDs fit only once Search folds to its icon as well. */
-  @media (max-width: 1000px) {
-    body[data-comparison] #header > #web-search:not([data-open]) { flex-basis: 34px; min-width: 34px; overflow: hidden; }
-  }
   #hierarchy { position: absolute; top: 74px; bottom: 12px; min-width: 0; min-height: 0; z-index: 5; }
   #hierarchy {
     left: 12px;
@@ -460,14 +402,17 @@ function projectSwitcher(payload: WebBootPayload, url: URL | undefined): string 
   const suffix = embedQuerySuffix(url)
   const items = payload.delivery.workspaceProjects
   const active = items.find(item => item.active)
-  const currentLabel = active?.title ?? 'All projects'
+  const currentLabel = escaped(active?.title ?? 'All projects')
+  const label = active?.key === '' && payload.project
+    ? `<span class="switcher-full">${currentLabel}</span><span class="switcher-short">${escaped(payload.project.title)}</span>`
+    : currentLabel
   const rows = items.map(item => {
     const domain = item.domainTitle ? `<span class="domain-tag">${escaped(item.domainTitle)}</span>` : ''
     if (!item.found) return `<span class="anchored-option"><span>${escaped(item.title)}</span>${domain}</span>`
     const current = item.active ? ' aria-current="page"' : ''
     return `<a class="anchored-option" href="${escaped(item.href)}${suffix}"${current}><span>${escaped(item.title)}</span>${domain}</a>`
   }).join('')
-  return `<details id="project-switcher"><summary aria-label="Switch project"><span>${escaped(currentLabel)}</span><span class="switcher-chevron"></span></summary><div class="anchored-popover">${rows}</div></details>`
+  return `<details id="project-switcher"><summary aria-label="Switch project" title="${currentLabel}"><span>${label}</span><span class="switcher-chevron"></span></summary><div class="anchored-popover">${rows}</div></details>`
 }
 
 export function renderPage(payload: WebBootPayload, url?: URL): string {

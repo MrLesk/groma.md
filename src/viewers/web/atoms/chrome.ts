@@ -118,3 +118,86 @@ export const headerCss = `
   @media ${NARROW_HEADER} { .header-home .header-label { display: none; } }
   @media (prefers-reduced-motion: reduce) { .header-home .header-label { transition: none; } }
 `
+
+const foldSearch = 'flex-basis: 34px; min-width: 34px; overflow: hidden;'
+
+/** On the map, the active project and revision share a row with search and camera controls. */
+export const mapHeaderCss = `
+  ${headerCss}
+  /* Search shrinks before commit messages. A project switcher needs room for two short revision IDs. */
+  #header > #web-search { flex: 0 1000 280px; min-width: 200px; }
+  .header-context:has(#project-switcher) ~ #web-search { min-width: 104px; }
+  #header > .header-actions { flex: none; }
+  #header #stats, #header #zoom, #header .controls button { font-size: 12px; }
+  #stats { display: contents; white-space: nowrap; }
+  #stats .project-name { flex: none; color: var(--ink); }
+  body[data-comparison] #stats .world-counts { display: none; }
+  /* Show counts only when the rest of the header leaves enough space for them. */
+  #stats .world-counts { container-type: inline-size; flex: 1 1 0px; width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10px; letter-spacing: 0.06em; }
+  @container (max-width: 150px) { .world-counts > span { display: none; } }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+  .header-actions details > summary { border-color: transparent; background: transparent; }
+  .header-utilities { display: flex; align-items: center; gap: 4px; border-left: 1px solid var(--hairline); padding-left: 8px; }
+  #read-only { flex-shrink: 0; padding: 2px 8px; border: 1px solid var(--hairline); border-radius: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  body[data-embed="backlog"] .header-context > svg,
+  body[data-embed="backlog"] .header-home > svg,
+  body[data-embed="backlog"] .header-context:not(:has(.header-home)) #stats .project-name,
+  body[data-embed="backlog"] #credits,
+  body[data-embed="backlog"] #theme,
+  body[data-embed="backlog"] #settings-menu:not(:has(#plugins-settings:not([hidden]))) { display: none; }
+  body[data-embed="backlog"][data-comparison] .header-context:not(:has(#project-switcher, .header-home, #read-only)) > .time-machine { margin-left: 0; }
+  #project-switcher { position: relative; flex: 0 1 auto; min-width: 44px; --popover-width: 260px; }
+  #project-switcher summary { list-style: none; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border: 1px solid var(--hairline); border-radius: var(--control-radius); background: color-mix(in srgb, var(--paper) 60%, transparent); cursor: pointer; font-weight: 500; color: var(--ink); }
+  #project-switcher summary::-webkit-details-marker { display: none; }
+  #project-switcher summary > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #project-switcher .switcher-short { display: none; }
+  #project-switcher .switcher-chevron { flex: none; width: 6px; height: 6px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(45deg) translateY(-1px); color: var(--muted); }
+  #project-switcher .anchored-popover { left: 0; right: auto; padding: 4px; max-height: 360px; overflow-y: auto; }
+  #project-switcher a.anchored-option, #project-switcher span.anchored-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-decoration: none; color: var(--ink); border-radius: 5px; padding: 6px 10px; }
+  #project-switcher a.anchored-option[aria-current="page"] { background: var(--hover); font-weight: 600; }
+  #project-switcher span.anchored-option { color: var(--muted); cursor: default; }
+  #project-switcher .domain-tag { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
+  /* Keep the active project visible once. Shorten revision text before truncating the switcher. */
+  #project-switcher ~ #stats .project-name { display: none; }
+  #header #project-switcher ~ .time-machine { min-width: 134px; flex-shrink: 1000; }
+  #header #project-switcher ~ .time-machine[data-open],
+  body[data-comparison] #header #project-switcher ~ .time-machine { min-width: 230px; }
+  #header .anchored-popover { top: calc(100% + 22px); }
+  /* A superproject needs room for its switcher as well as Search and the comparison controls. */
+  @media (max-width: 1560px) {
+    #header:has(#project-switcher):has(#revision[data-editing]) > #web-search:not([data-open]) { ${foldSearch} }
+  }
+  @media (max-width: 1400px) {
+    body:not([data-embed="backlog"]) #stats .world-counts { display: none; }
+    #project-switcher .switcher-full { display: none; }
+    #project-switcher .switcher-short { display: inline; }
+  }
+  @media (max-width: 1180px) {
+    .header-context:has(#project-switcher) > svg { display: none; }
+    body[data-embed="backlog"] #stats .world-counts { display: none; }
+    body[data-embed="backlog"] .header-context:not(:has(#project-switcher, .header-home, #read-only)) > .time-machine { margin-left: 0; }
+  }
+  /* Collapse Search to its icon while choosing a comparison. It expands again on focus. */
+  @media (max-width: 1320px) {
+    #header > #web-search {
+      transition: flex-basis var(--chrome-motion) var(--chrome-ease), min-width var(--chrome-motion) var(--chrome-ease);
+    }
+    #header:has(#revision[data-starting], .time-machine > .revision-compare:not([hidden])) > #web-search:not([data-open]) { ${foldSearch} }
+  }
+  @media ${NARROW_HEADER} {
+    #header { gap: 12px; padding: 0 12px; }
+    .header-context { gap: 10px; }
+    /* The labelled buttons fold to their icons; each keeps its name in an aria-label. */
+    #fit > span, #help > summary > span, #credits > summary > span { display: none; }
+    /* Both short IDs must fit at 1000px, so Search may narrow to 120px here. */
+    #header > #web-search { min-width: 120px; }
+    #header:has(#revision[data-editing]) > #web-search:not([data-open]) { ${foldSearch} }
+  }
+  /* Below this width a pair's two short IDs fit only once Search folds to its icon as well. */
+  @media (max-width: 1000px) {
+    body[data-comparison] #header > #web-search:not([data-open]) { ${foldSearch} }
+  }
+  @media (max-width: 860px) {
+    #header:has(#project-switcher) > #web-search:not([data-open]) { ${foldSearch} }
+  }
+`
