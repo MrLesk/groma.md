@@ -313,7 +313,7 @@ jobs:
         run: |
           binary=dist/groma
           if [[ "$RUNNER_OS" == Windows ]]; then binary=dist/groma.exe; fi
-          GROMA_TEST_CLI="$binary" bun test --timeout 60000 test-bun/npm-packaging.test.ts
+          GROMA_TEST_CLI="$binary" bun test --max-concurrency 1 --timeout 60000 test-bun/npm-packaging.test.ts
         shell: bash
       - name: Use x64 Node under Rosetta
         if: runner.os == 'macOS'
