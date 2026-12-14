@@ -21,7 +21,7 @@ add descriptions, actors, flows, groups, or relationship rows.
 | | a draft ID | Prints the draft's outcome and the elements it touches. |
 | | an exact repository-relative source file | Prints the owning component's ID, kind, title, and parent, the file connections of map relationships split into incoming and outgoing, and the command for the owner's complete record. Rows between files of one component are not listed; `groma view <owner-id> --plain` lists relationships that name the owner element. |
 | `groma plugin list` | none | Lists the plugins `config.json` lists and whether this computer has them. |
-| `groma lint` | none | Pages possible duplicate logic from fresh scanner evidence. Findings are review questions: they are not relationships and do not merge components. |
+| `groma lint` | none | Lists broken file links and detached rows from saved Markdown, then possible duplicate logic from current scanner evidence. |
 
 A relationship line reads `source -> target | description | technology`, with
 a trailing `| draft` on a draft relationship. The overview lifts each end to
@@ -63,8 +63,9 @@ footer.
 `groma view <source-file>`, `groma lint`, `groma scanner discover`, and
 `groma plugin list` page their items. A `groma view` page repeats the element,
 owner, or draft it describes; consecutive pages, read in order, print the
-complete answer once. `groma scan` is not paged: its report counts
-findings and names `groma lint`. The complete Markdown record of
+complete answer once. `groma scan` counts findings and shows up to five
+unresolved links per project. Run `groma lint` for the full list and
+`groma agent-instructions relationships` for repair commands. The complete Markdown record of
 `groma view <id>` and every `--json` result stay whole.
 
 ## Scanner coverage

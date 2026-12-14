@@ -19,6 +19,7 @@ import type {
   ArchitectureDocument,
   ArchitectureFlow,
   FilesystemAccessHandler,
+  UnresolvedFlowStep,
 } from './types.ts'
 
 const STEPS_HEADING = '## Steps'
@@ -49,7 +50,7 @@ export async function loadSuperprojectFlows(
   index: SuperprojectLinkIndex,
   relationships: readonly AnnotatedRelationship[],
   onFilesystemAccess?: FilesystemAccessHandler,
-  options?: { skipBroken?: boolean },
+  options?: { skipBroken?: boolean; unresolved?: UnresolvedFlowStep[] },
 ): Promise<ArchitectureFlow[]> {
   const filesystem = GromaFileSystem.find(treeRoot)
   if (filesystem === undefined || !filesystem.exists('flows')) return []
@@ -62,7 +63,7 @@ export async function loadSuperprojectFlows(
   const rawDocs = await Promise.all(entries.map(rel => readParsedSuperFile(filesystem, rel, onFilesystemAccess)))
   const documents = rawDocs.map(requireFlowConcept)
   const flowModel = buildFlowResolutionModel(index, relationships)
-  if (!options?.skipBroken) return resolveFlows(documents, flowModel)
+  if (!options?.skipBroken) return resolveFlows(documents, flowModel, options?.unresolved)
   return documents.flatMap(doc => {
     try { return resolveFlows([doc], flowModel) } catch { return [] }
   })

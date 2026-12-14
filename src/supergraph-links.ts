@@ -137,15 +137,21 @@ function readStoredSuperRows(document: ArchitectureDocument, index: Superproject
   return rows
 }
 
-export async function loadSuperprojectRelationships(
+export async function readSuperprojectRelationships(
   treeRoot: string,
   index: SuperprojectLinkIndex,
   onFilesystemAccess?: FilesystemAccessHandler,
-): Promise<ResolvedSuperprojectConnection[]> {
+): Promise<StoredRelationship[]> {
   const filesystem = GromaFileSystem.find(treeRoot)
   if (filesystem === undefined || !filesystem.exists(RELATIONSHIPS_REL)) return []
   const document = await readParsedSuperFile(filesystem, RELATIONSHIPS_REL, onFilesystemAccess)
-  const rows = readStoredSuperRows(document, index)
+  return readStoredSuperRows(document, index)
+}
+
+export function resolveSuperprojectRelationships(
+  rows: readonly StoredRelationship[],
+  index: SuperprojectLinkIndex,
+): ResolvedSuperprojectConnection[] {
   const resolved: ResolvedSuperprojectConnection[] = []
 
   for (const row of rows) {
@@ -192,13 +198,17 @@ export function displaySuperEndpoint(
   const mapped = index.diskToDisplayFile.get(rawEndpoint)
   if (mapped !== undefined || index.byId.has(rawEndpoint)) return mapped ?? rawEndpoint
   const absolute = path.resolve(canonicalTreeRoot, rawEndpoint)
+  // A deleted file no longer has an owner. The deepest mounted folder still supplies its project key.
+  let display = rawEndpoint
+  let longestRoot = 0
   for (const slice of slices) {
+    if (slice.root.length <= longestRoot) continue
     const rel = toPosixRelative(slice.root, absolute)
-    if (rel !== '' && !rel.startsWith('..') && !path.posix.isAbsolute(rel)) {
-      return slice.key === 'root' ? rel : `${slice.key}/${rel}`
-    }
+    if (rel === '' || rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel)) continue
+    display = slice.key === 'root' ? rel : `${slice.key}/${rel}`
+    longestRoot = slice.root.length
   }
-  return rawEndpoint
+  return display
 }
 
 function storedSuperCandidate(

@@ -1,11 +1,11 @@
-import type { ArchitectureGraph } from './types.ts'
+import type { ArchitectureGraph, ArchitectureModel } from './types.ts'
 
 /** Nothing to draw yet: a viewer shows scanner setup guidance instead of empty ground. */
-export function isEmptyWorld(world: Pick<ArchitectureGraph, 'elements'>): boolean {
+export function isEmptyWorld(world: Pick<ArchitectureGraph | ArchitectureModel, 'elements'>): boolean {
   return world.elements.length === 0
 }
 
-export function hasComponents(world: Pick<ArchitectureGraph, 'elements'>): boolean {
+export function hasComponents(world: Pick<ArchitectureGraph | ArchitectureModel, 'elements'>): boolean {
   return world.elements.some(element => element.kind === 'component')
 }
 
@@ -13,7 +13,7 @@ export function hasComponents(world: Pick<ArchitectureGraph, 'elements'>): boole
  * Scans write evidence, never prose: while the map has components and no element has a description or an
  * overview, nobody has curated it yet and it is still the first scan.
  */
-export function awaitsCuration(world: Pick<ArchitectureGraph, 'elements'>): boolean {
+export function awaitsCuration(world: Pick<ArchitectureGraph | ArchitectureModel, 'elements'>): boolean {
   return hasComponents(world) && world.elements.every(element => !element.description && element.overview.trim() === '')
 }
 

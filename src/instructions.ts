@@ -18,15 +18,15 @@ source code ──scan──▶ groma|.groma/*.md ──view──▶ maps
 
 1. groma web — scan this repo and open the browser map.
 2. groma view --plain prints the existing world as text without scanning. groma view <id> prints one existing record; groma view <path> prints the file's owner and the file's relationships.
-3. groma scan — scan this repo. Prints ok and a short summary. Core creates one project-named system if none is declared and preserves existing architecture boundaries. Scanners report execution-entry facts; core uses them to create application containers and complete unidentified placement without changing existing container assignments, IDs, source ownership or authored meaning. Components with no identified container appear in an Unidentified container group inside their known system. Core also derives map connections from supported interactions and their current component owners.
+3. groma scan — scan this repo. Prints ok, a short summary and any unresolved file links. Core creates one project-named system if none is declared and preserves existing architecture boundaries. Scanners report execution-entry facts; core uses them to create application containers and complete unidentified placement without changing existing container assignments, IDs, source ownership or authored meaning. Components with no identified container appear in an Unidentified container group inside their known system. Core also derives map connections from supported interactions and their current component owners.
 4. Change the architecture through Groma, not by editing its files.
    - groma add — declare a person, an external system, a virtual component, a draft, a flow, a relation, or a group; the scanner never sees those.
    - groma draft — a new system, container or component becomes a ghost at the path it will keep.
    - groma edit — retitle, rename an id, update meaning, technology or tags, link a part to a draft, group scan evidence, move an empty scanned component or a container with its meaning, combine empty scan records including systems, detach files from a component, or change the project record.
-   - groma add relation, groma edit relation, groma remove relation — author or reword a file interaction, or remove a draft interaction. A current interaction can be removed only when one of its endpoints is a virtual component.
+   - groma add relation, groma edit relation, groma remove relation — describe a file interaction, point it to a replacement or remove an obsolete link.
    - groma remove — take away a person, an external, a ghost, a virtual component or empty boundary, a draft nothing belongs to, a draft relation, or a group.
 5. groma accept <id> — accept a ghost once it has evidence (scanned code on a component, or a scanned or stable descendant inside a container or system). The file stays where it is; only its status changes.
-6. groma lint — report architecture issues from current scanner evidence. The first rule checks for possible duplicate logic. Saved architecture stays unchanged. Exit code 1 means findings or a scanner failure; 0 means no findings in the available evidence.
+6. groma lint — list broken file links and possible duplicate logic. Check Project review on the live map to repair a link. Saved architecture stays unchanged. Exit code 1 means findings or a scanner failure; 0 means no findings in the available evidence.
 
 ## Backlog tasks
 
@@ -73,7 +73,8 @@ Say what must be true, not how to build it. Do not specify frameworks, file layo
 - Planned collaboration: groma draft relation <source> <target> --description <prose> --technology <text>. Its dashed identity is independent of both endpoints.
 - Accept a planned collaboration: groma accept relation <source> <target>. Scans never accept relationships.
 - Reword it: groma edit relation <source> <target> [--description <prose>] [--technology <text>]
-- Remove a collaboration: groma remove relation <source> <target>. A draft relationship, or a current one with a virtual component as an endpoint, can be removed when no flow uses it; other current relationships are protected.
+- Repair a broken link in Project review or use groma edit relation <source> <target> --new-source <file> or --new-target <file>. Keep the old pair as the first two arguments. Confirmed Git renames are handled by groma scan.
+- Remove a collaboration with groma remove relation <source> <target>. A draft, a link with a missing or unowned file, or a link to a virtual component can be removed when no flow uses it.
 - Draft outcome prose: groma edit <draft-id> --overview <markdown>
 - Project record: groma edit project [--title <text>] [--description <text>] [--overview <markdown>]
 - Remove a person, an external, a ghost, a virtual component, an empty system/container, or a draft no ghost belongs to: groma remove <id>. For scanned components, delete the source files and run their scanner first to clear the Code references. Removal still refuses while flows use the element, other parts relate to it, it contains parts, or ghosts still link to the draft.

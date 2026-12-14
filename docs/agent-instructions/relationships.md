@@ -32,8 +32,8 @@ establish a runtime workflow.
 | `groma add relation <source> <target> --description <text> --technology <text>` | two endpoints; writes one current authored row per ordered pair |
 | `groma draft relation <source> <target> --description <text> --technology <text>` | two endpoints; plans a link, even between existing components |
 | `groma accept relation <source> <target>` | the endpoints of a draft relationship; scans never accept it |
-| `groma edit relation <source> <target> [--description <text>] [--technology <text>]` | the endpoints of an existing relationship; its lifecycle stays |
-| `groma remove relation <source> <target>` | a draft relationship, or a current relationship with a virtual component as an endpoint, when no flow uses it |
+| `groma edit relation <source> <target> [--new-source <file>] [--new-target <file>] [--description <text>] [--technology <text>]` | existing endpoints, including missing files. The relationship keeps its status. |
+| `groma remove relation <source> <target>` | a draft, a link to a virtual component, or a link with a missing or unowned file. A flow that uses it prevents removal. |
 | `groma add flow <title> --overview <prose> --steps <markdown-table>` | the title of a new flow; its ID is the title in kebab case |
 | `groma edit <flow-id> [--title <text>] [--description <text>] [--overview <prose>] [--steps <markdown-table>] [--add-tags <tags>] [--remove-tags <tags>]` | a flow ID |
 | `groma remove <flow-id>` | a flow ID |
@@ -43,8 +43,20 @@ repository-relative source files and a virtual component by its ID. For
 example, `groma add relation src/release.ts release-approval --description
 'Requests approval' --technology 'Review form'` links the file to the virtual
 component's document. When either endpoint is an actor or external system,
-endpoints may be element IDs. Other current relationships cannot be removed,
-including after explicit acceptance.
+endpoints may be element IDs.
+
+## Missing or unowned files
+
+A scan follows confirmed Git renames. Run `groma lint` to see any remaining
+broken links. For a file without an owner, check `groma view <file> --plain`
+and scan if the file is waiting for ownership. If a file was split, check
+the new implementation before choosing a replacement.
+
+Use the original pair when you run `groma edit relation <source> <target>`
+and supply `--new-source` or `--new-target` for the end that moved. When the
+interaction is gone, use `groma remove relation <source> <target>`. If a flow
+still needs the old step, review it with `groma view <flow-id>` first.
+Leave the row for review when you cannot confirm where the work moved.
 
 ## Relationship descriptions
 

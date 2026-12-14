@@ -112,7 +112,7 @@ const source = createSourceControl({
   revision: () => revisionControl.selected, from: () => revisionControl.from, comparison: () => revisionControl.comparison?.components[primarySelection(selection) ?? ''], repaint: paintViewState,
 })
 createProjectSettings(data)
-const review = createProjectReview({ world: () => world, revision: () => revisionControl.selected, readSource: data.readSource,
+const review = createProjectReview({ world: () => world, revision: () => revisionControl.selected, data,
   navigate(id, file, line) { select(id); if (file !== undefined) source.open(file, line) },
 })
 const taskDiff = createTaskDiffControl({

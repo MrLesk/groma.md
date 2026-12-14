@@ -202,6 +202,21 @@ export interface AnnotatedRelationship {
   draft?: string
 }
 
+/** An authored row whose file endpoints need review in the current checkout. */
+export interface StaleRelationship extends RelationshipConnection {
+  document: string
+  sourceIssue?: 'missing' | 'unowned'
+  targetIssue?: 'missing' | 'unowned'
+  projectKey?: string
+  projectTitle?: string
+}
+
+export interface UnresolvedFlowStep {
+  flow: string
+  source: string
+  target: string
+}
+
 /** Semantic architecture needed by a view before any renderer adds geometry. */
 export interface ArchitectureGraph {
   flows: ArchitectureFlow[]
@@ -210,6 +225,9 @@ export interface ArchitectureGraph {
   relationships: AnnotatedRelationship[]
   /** Review questions from the current scan; omitted when the process has not scanned. */
   findings?: readonly ArchitectureFinding[]
+  /** Only a live map compares saved links with checked-out files. */
+  staleRelationships?: readonly StaleRelationship[]
+  unresolvedFlowSteps?: readonly UnresolvedFlowStep[]
 }
 
 export interface ArchitectureFindingInstance {

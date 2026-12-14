@@ -2,7 +2,7 @@ import { collectNodes, elementOverview, nodeText, relationshipTargetFilename, ta
 import { ArchitectureModelError, tagsOf } from './architecture-model.ts'
 import { requireGromaMapping } from './okf-profile.ts'
 import { isArchitectureId } from './naming.ts'
-import type { ArchitectureDocument, ArchitectureElement, ArchitectureFlow, FlowStep, MarkdownElement, MarkdownNode } from './types.ts'
+import type { ArchitectureDocument, ArchitectureElement, ArchitectureFlow, FlowStep, MarkdownElement, MarkdownNode, UnresolvedFlowStep } from './types.ts'
 
 export interface FlowResolutionModel {
   elements: readonly Pick<ArchitectureElement, 'id' | 'sourceFilename'>[]
@@ -43,7 +43,13 @@ function endpoint(document: ArchitectureDocument, cell: MarkdownNode | undefined
   return element.id
 }
 
-function resolveStep(document: ArchitectureDocument, row: MarkdownElement, model: FlowResolutionModel): FlowStep {
+function resolveStep(
+  document: ArchitectureDocument,
+  row: MarkdownElement,
+  model: FlowResolutionModel,
+  flow: string,
+  unresolved?: UnresolvedFlowStep[],
+): FlowStep | undefined {
   const cells = collectNodes(row, 'td')
   if (cells.length !== 3) invalid(document, 'each step requires From, To and Action')
   const source = endpoint(document, cells[0], model)
@@ -51,6 +57,11 @@ function resolveStep(document: ArchitectureDocument, row: MarkdownElement, model
   const matches = model.relationships.flatMap((relationship, index) => {
     return relationship.sourceId === source && relationship.targetId === target ? [index] : []
   })
+  const action = textField(document, nodeText(cells[2]).trim(), 'step action')
+  if (matches.length === 0 && unresolved) {
+    unresolved.push({ flow, source, target })
+    return
+  }
   if (matches.length !== 1) {
     invalid(document, `${source} → ${target} must resolve exactly one directed relationship (found ${matches.length})`)
   }
@@ -58,36 +69,50 @@ function resolveStep(document: ArchitectureDocument, row: MarkdownElement, model
     relationshipId: `relationship:${matches[0]}`,
     source,
     target,
-    action: textField(document, nodeText(cells[2]).trim(), 'step action'),
+    action,
   }
 }
 
+function flowId(document: ArchitectureDocument, ids: Set<string>): string {
+  const groma = requireGromaMapping(document.frontmatter, document.sourceFilename)
+  const id = textField(document, groma.id, 'groma.id')
+  if (!isArchitectureId(id)) invalid(document, 'groma.id must be lowercase kebab-case')
+  if (ids.has(id)) invalid(document, `duplicate id "${id}"`)
+  ids.add(id)
+  if (document.sourceFilename.split('/').slice(1).join('/') !== `flows/${id}.md`) {
+    invalid(document, `flow must be stored at flows/${id}.md`)
+  }
+  if (Object.keys(groma).some(field => field !== 'id')) invalid(document, 'flow groma mapping only supports id')
+  return id
+}
+
 /** Resolves normal Markdown links against this revision, without deriving any connections. */
-export function resolveFlows(documents: readonly ArchitectureDocument[], model: FlowResolutionModel): ArchitectureFlow[] {
+export function resolveFlows(
+  documents: readonly ArchitectureDocument[],
+  model: FlowResolutionModel,
+  unresolved?: UnresolvedFlowStep[],
+): ArchitectureFlow[] {
   const ids = new Set(model.elements.map(element => element.id))
-  return documents.map(document => {
-    const groma = requireGromaMapping(document.frontmatter, document.sourceFilename)
-    const id = textField(document, groma.id, 'groma.id')
-    if (!isArchitectureId(id)) invalid(document, 'groma.id must be lowercase kebab-case')
-    if (ids.has(id)) invalid(document, `duplicate id "${id}"`)
-    ids.add(id)
-    if (document.sourceFilename.split('/').slice(1).join('/') !== `flows/${id}.md`) {
-      invalid(document, `flow must be stored at flows/${id}.md`)
-    }
-    if (Object.keys(groma).some(field => field !== 'id')) invalid(document, 'flow groma mapping only supports id')
+  return documents.flatMap(document => {
+    const id = flowId(document, ids)
     const overview = elementOverview(document, (_code, _filename, message) => invalid(document, message))
     textField(document, overview, 'overview')
     const description = document.frontmatter.description
     if (description !== undefined && typeof description !== 'string') invalid(document, 'description must be text')
     const tags = tagsOf(document.frontmatter.tags, document.sourceFilename)
+    const title = textField(document, document.frontmatter.title, 'title')
+    const rows = stepRows(document)
+    const steps = rows.map(row => resolveStep(document, row, model, id, unresolved)).filter(step => step !== undefined)
+    // Project review can show a missing relationship, but a partial flow would misrepresent its steps.
+    if (steps.length !== rows.length) return []
     return {
       id,
-      title: textField(document, document.frontmatter.title, 'title'),
+      title,
       ...(description === undefined ? {} : { description }),
       ...(tags === undefined ? {} : { tags }),
       overview,
       sourceFilename: document.sourceFilename,
-      steps: stepRows(document).map(row => resolveStep(document, row, model)),
+      steps,
     }
   })
 }

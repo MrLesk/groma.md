@@ -620,6 +620,12 @@ pins over the same event stream.
   selections, and detected recommendations (`groma scanner discover`), allowing
   you to install, restore, update, remove, or retry scanners without restarting
   `groma web`. See [Select scanners and check project readiness](../../scanners/setup.md).
-- **Project review** lists duplicate-logic findings from scanner token evidence
-  so you can compare similar operations side by side and navigate to their owning
-  components on the map.
+- **Project review** shows a count when the live map has broken links, including
+  when you open Architecture in Backlog without scanning first. **Broken links**
+  shows missing files, files with no owner and flow steps without a relationship.
+  Choose **Replace** to select a new source or target file, or **Remove** if the
+  interaction is gone. Confirm the change in the dialog. Only the selected
+  project’s link changes. A flow that still uses the link prevents removal.
+  Read-only maps show the issues without the editing controls.
+- **Duplicates** lets you compare similar operations side by side and navigate
+  to their owning components on the map.

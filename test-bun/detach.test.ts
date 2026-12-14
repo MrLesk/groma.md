@@ -77,7 +77,10 @@ test.concurrent('a detached file keeps its relationships, gets its own component
     const result = await editArchitecture(root, { id: survivor, detach: ['handler.ts'] }) as StructuralResult
     expect(result.changed).toHaveLength(1)
     expect(result.affectedIds).toEqual([survivor])
-    const detached = await loadAnnotatedArchitecture(root)
+    const detached = await loadAnnotatedArchitecture(root, { reviewLinks: true })
+    expect(detached.staleRelationships).toEqual([
+      expect.objectContaining({ source: 'handler.ts', target: 'emitter.ts', sourceIssue: 'unowned' }),
+    ])
     expect(ownerId(detached, 'handler.ts')).toBeUndefined()
     expect(ownerId(detached, 'alternate.ts')).toBe(survivor)
     expect(detached.relationships).toEqual([])

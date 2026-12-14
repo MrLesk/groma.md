@@ -71,9 +71,9 @@ relationships in that order. An inspection request only calls for an
 explanation of the current architecture.
 Ask the user only when missing context materially changes the interpretation.
 Settle structure before adding prose: current moves and combines have
-restrictions on authored meaning. Check a claim before adding it. A current
-relationship can be removed only when one of its endpoints is a virtual
-component and no flow uses it.
+restrictions on authored meaning. Check a claim before adding it. For missing files or
+interactions that have moved, run `groma lint` and read
+`groma agent-instructions relationships` before repairing the link.
 If a CLI restriction blocks the required
 correction, explain the blocker; do not erase useful meaning to bypass it.
 

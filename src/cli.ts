@@ -9,13 +9,16 @@ import packageJson from '../package.json' with { type: 'json' }
 
 import { agentGuideNames, firstScanAgentNote, readAgentGuide, refreshAgentInstructions } from './agent-instructions.ts'
 import { loadArchitecture } from './architecture-reader.ts'
-import { annotateArchitecture } from './core.ts'
+import { buildArchitectureModel } from './architecture-model.ts'
 import { stopOnSignal } from './cli-lifecycle.ts'
 import { defaultWebPort } from './config.ts'
 import { awaitsCuration, firstScanHint, firstScanTitle } from './empty-world.ts'
 import { ensureInitialized, runInitCommand } from './init-command.ts'
 import { humanInstructionGuide } from './instructions.ts'
 import { listWindowRequested, parseListWindow, withListWindowOptions, type ListWindow } from './list-window.ts'
+import { crossProjectDrift, reviewRepositoryLinks } from './lint-drift.ts'
+import type { SupergraphSliceElements } from './supergraph-links.ts'
+import type { ScanSummary, StaleRelationship } from './types.ts'
 import { registerLintCommand } from './lint-command.ts'
 import { registerPluginCommands } from './plugins/cli.ts'
 import { registerProjectCommands, resolveCommandRoot } from './project-cli.ts'
@@ -191,30 +194,43 @@ async function exportWeb(directory: string, options: ExportCommandOptions): Prom
 /** A stored architecture nobody has curated yet; false where Groma is not set up or cannot read it. */
 async function awaitingCuration(root: string): Promise<boolean> {
   try {
-    return awaitsCuration(annotateArchitecture(await loadArchitecture(root)))
+    return awaitsCuration(buildArchitectureModel((await loadArchitecture(root)).documents))
   } catch {
     return false
   }
 }
 
-async function scanSingleProject(root: string, label?: string): Promise<void> {
-  const summary = await scanRepository(root)
+function reportStaleLinks(links: readonly StaleRelationship[]): void {
+  if (links.length === 0) return
+  console.log(`${links.length} unresolved ${links.length === 1 ? 'relationship' : 'relationships'}. Open Project review in the map or run groma lint.`)
+  for (const { source, target } of links.slice(0, 5)) console.log(`  ${source} -> ${target}`)
+}
+
+async function reportScan(root: string, summary: ScanSummary, label?: string): Promise<SupergraphSliceElements> {
+  const { documents } = await loadArchitecture(root)
+  const model = buildArchitectureModel(documents)
   console.log(label === undefined ? 'ok' : `[${label}] ok`)
   console.log(formatScanReport(root, summary))
-  if (await awaitingCuration(root)) console.log(`${firstScanTitle}. ${firstScanHint}`)
+  reportStaleLinks(reviewRepositoryLinks(root, documents, model.elements).stale)
+  if (awaitsCuration(model)) console.log(`${firstScanTitle}. ${firstScanHint}`)
+  return { root, key: label ?? 'root', rawElements: model.elements }
 }
 
 async function scanOnce(): Promise<void> {
   const root = await resolveCommandRoot(process.cwd(), selectedInOption())
   const superTree = await superprojectTreeIfConfigured(root)
   if (superTree !== undefined) {
-    if (superTree.hasBundle) await scanSingleProject(root, 'root')
+    const slices: SupergraphSliceElements[] = []
+    if (superTree.hasBundle) slices.push(await reportScan(root, await scanRepository(root), 'root'))
     for (const project of superTree.architectureProjects) {
-      await scanSingleProject(project.root, project.key)
+      slices.push(await reportScan(project.root, await scanRepository(project.root), project.key))
     }
+    const links = await crossProjectDrift(root, slices)
+    if (links.length) console.log('[superproject]')
+    reportStaleLinks(links)
     return
   }
-  await scanSingleProject(root)
+  await reportScan(root, await scanRepository(root))
   await startBackgroundScannerUpdates(root)
 }
 
@@ -222,9 +238,8 @@ async function runScan(watchEnabled: boolean): Promise<void> {
   if (!watchEnabled) return scanOnce()
   const root = await resolveCommandRoot(process.cwd(), selectedInOption())
   const session = await watchScan(root, {
-    onFold: summary => {
-      console.log('ok')
-      console.log(formatScanReport(root, summary))
+    onFold: async summary => {
+      await reportScan(root, summary)
     },
     onError: error => {
       console.error(error instanceof Error ? error.message : String(error))
@@ -359,7 +374,8 @@ withListWindowOptions(program
 
 program
   .command('scan')
-  .description('Scan this repo and fold findings into Markdown')
+  .description('Update the architecture and report unresolved file links')
+  .addHelpText('after', 'Review missing or unowned files in Project review or run groma lint for repair commands.')
   .option('--watch', 'scan again when supported source changes')
   .action(async options => {
     try {

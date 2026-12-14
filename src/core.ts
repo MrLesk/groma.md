@@ -10,13 +10,15 @@ export { reconcileScanObservations } from './scan-reconciler.ts'
 
 export async function loadAnnotatedArchitecture(
   repositoryRoot: string,
-  options: { onFilesystemAccess?: FilesystemAccessHandler } = {},
+  options: { onFilesystemAccess?: FilesystemAccessHandler; reviewLinks?: boolean } = {},
 ): Promise<AnnotatedArchitectureModel> {
   const superTree = await superprojectTreeIfConfigured(repositoryRoot)
   if (superTree !== undefined) {
-    return loadSupergraphFromTree(superTree, options.onFilesystemAccess)
+    return loadSupergraphFromTree(superTree, options)
   }
-  const model = annotateArchitecture(await loadArchitecture(repositoryRoot, options))
+  const model = annotateArchitecture(await loadArchitecture(repositoryRoot, options), {
+    reviewRoot: options.reviewLinks ? repositoryRoot : undefined,
+  })
   await Promise.all([
     attachCodeLines(repositoryRoot, model.elements),
     attachStandaloneLinkedProjects(repositoryRoot, model.elements),

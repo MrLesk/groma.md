@@ -134,7 +134,7 @@ async function publishedSnapshot(
   const { revisions, from, to } = plan
   return to.withSnapshot(async afterRoot => {
     if (from === undefined) await refuseTagsNothingCarries([afterRoot], filter)
-    const afterMap = await loadMapRoot(afterRoot, undefined, filter)
+    const afterMap = await loadMapRoot(afterRoot, { filter })
     // A filter that leaves nothing of the exported commit is a mistake worth stopping for, not an empty site.
     if (filter !== undefined && afterMap.world.elements.length === 0) throw new Error('The export filter leaves no element to export')
     if (from === undefined) {
@@ -145,7 +145,7 @@ async function publishedSnapshot(
     return from.withSnapshot(async beforeRoot => {
       // In a comparison a tag is carried when either commit carries it.
       await refuseTagsNothingCarries([afterRoot, beforeRoot], filter)
-      const beforeMap = await loadMapRoot(beforeRoot, undefined, filter)
+      const beforeMap = await loadMapRoot(beforeRoot, { filter })
       const files = [...new Set([...ownedFiles(beforeMap.world), ...ownedFiles(afterMap.world)])]
       // A filtered snapshot reads only the files its own subset owns: a part excluded in one commit publishes no source from that commit.
       const filesOf = (map: typeof afterMap) => filter === undefined ? files : ownedFiles(map.world)

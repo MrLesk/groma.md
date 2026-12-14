@@ -1,6 +1,13 @@
 import type { IconName } from '../../../icons.ts'
 import { glyphElement } from '../icons/glyph-element.ts'
 
+export function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tag)
+  element.textContent = text
+  element.className = className
+  return element
+}
+
 /** The details pane shows a record's icon before its title whenever it has one. */
 export function paintPaneTitle(titleHost: HTMLHeadingElement, title: string, icon?: IconName | ''): void {
   titleHost.textContent = title

@@ -1,14 +1,14 @@
 import { addThing } from './add.ts'
 import type { AddInput } from './add.ts'
 import { acceptGhost } from './accept.ts'
-import { acceptRelation, addRelation } from './relation.ts'
+import { acceptRelation, addRelation, editRelation, removeRelation, type RelationInput } from './relation.ts'
 import type { StructuralResult } from './curate.ts'
 import { draftElement } from './draft.ts'
 import type { DraftElementInput } from './draft.ts'
-import { assertValidFlowEdit, assertValidRelationEdit, editArchitecture } from './edit.ts'
-import type { EditArchitectureInput } from './edit.ts'
+import { assertValidFlowEdit, editArchitecture, relationEdit } from './edit.ts'
+import type { EditArchitectureInput as EditInput } from './edit.ts'
 import { removeThing } from './remove.ts'
-import type { RemoveInput } from './remove.ts'
+import type { RemoveInput as Removal } from './remove.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { loadSuperprojectAuthoringContext, superprojectTreeIfConfigured } from './supergraph.ts'
 import {
@@ -33,13 +33,21 @@ export interface DraftRelationInput {
 }
 
 export type DraftInput = DraftElementInput | DraftRelationInput
-export type { AddInput, DraftElementInput, EditArchitectureInput, RemoveInput }
+export type { AddInput, DraftElementInput }
+
+/** A stored link uses local paths in its owning project, or qualified paths for a shared row.
+ * Other commands omit the selector and infer the destination from the endpoints. */
+interface StoredLinkSelection {
+  relationProject?: string | null
+}
+
+export type EditArchitectureInput = EditInput & StoredLinkSelection
+export type RemoveInput = Removal & StoredLinkSelection
 
 async function superprojectAuthoring(repositoryRoot: string) {
   const tree = await superprojectTreeIfConfigured(repositoryRoot)
   if (tree === undefined) return undefined
-  const { linkIndex, model } = await loadSuperprojectAuthoringContext(tree)
-  return { tree, linkIndex, model }
+  return { tree, ...await loadSuperprojectAuthoringContext(tree) }
 }
 
 async function draftThing(repositoryRoot: string, input: DraftInput): Promise<string> {
@@ -75,23 +83,37 @@ async function addInRepository(repositoryRoot: string, input: AddInput): Promise
   return addThing(repositoryRoot, input)
 }
 
+async function changeRelation(
+  root: string,
+  action: 'edit' | 'remove',
+  input: RelationInput,
+  projectKey?: string | null,
+) {
+  const tree = await superprojectTreeIfConfigured(root)
+  if (tree && projectKey == null) {
+    const { linkIndex, flowsDependingOn } = await loadSuperprojectAuthoringContext(tree)
+    return writeSuperprojectRelation(tree, linkIndex, action, input, flowsDependingOn())
+  }
+
+  let owner = root
+  if (typeof projectKey === 'string' && projectKey !== 'root') {
+    const project = tree?.architectureProjects.find(project => project.key === projectKey)
+    if (!project) throw new Error(`Unknown relationship project: ${projectKey}`)
+    owner = project.root
+  }
+  return GromaFileSystem.open(owner).withAccess(async () => {
+    const parentFlows = tree ? (await loadSuperprojectAuthoringContext(tree)).flowsDependingOn(projectKey ?? 'root') : []
+    return action === 'edit' ? editRelation(owner, input, parentFlows) : removeRelation(owner, input, parentFlows)
+  })
+}
+
 async function editInRepository(repositoryRoot: string, input: EditArchitectureInput): Promise<string | StructuralResult> {
-  const maybeSuperFlow = input.alsoIds === undefined && hasSuperprojectFlow(repositoryRoot, input.id)
-  if (input.relation !== undefined || maybeSuperFlow) {
+  if (input.relation !== undefined) {
+    return changeRelation(repositoryRoot, 'edit', relationEdit(input, input.relation), input.relationProject)
+  }
+  if (input.alsoIds === undefined && hasSuperprojectFlow(repositoryRoot, input.id)) {
     const superCtx = await superprojectAuthoring(repositoryRoot)
-    if (superCtx !== undefined) {
-      if (input.relation !== undefined) {
-        assertValidRelationEdit(input)
-        return writeSuperprojectRelation(superCtx.tree, superCtx.linkIndex, 'edit', {
-          source: input.id,
-          target: input.relation,
-          newSource: input.newSource,
-          newTarget: input.newTarget,
-          description: input.description,
-          technology: input.technology,
-          original: input.original,
-        }, superCtx.model.flows)
-      }
+    if (superCtx) {
       assertValidFlowEdit(input)
       return editSuperprojectFlow(superCtx.tree, superCtx.linkIndex, superCtx.model.relationships, input.id, input)
     }
@@ -100,17 +122,12 @@ async function editInRepository(repositoryRoot: string, input: EditArchitectureI
 }
 
 async function removeInRepository(repositoryRoot: string, input: RemoveInput): Promise<string | StructuralResult> {
-  const maybeSuperFlow = hasSuperprojectFlow(repositoryRoot, input.id)
-  if (input.relation !== undefined || maybeSuperFlow) {
-    const superCtx = await superprojectAuthoring(repositoryRoot)
-    if (superCtx !== undefined) {
-      if (input.relation !== undefined) {
-        return writeSuperprojectRelation(superCtx.tree, superCtx.linkIndex, 'remove', {
-          source: input.id, target: input.relation,
-        }, superCtx.model.flows)
-      }
-      return removeSuperprojectFlow(superCtx.tree, input.id)
-    }
+  if (input.relation !== undefined) {
+    return changeRelation(repositoryRoot, 'remove', { source: input.id, target: input.relation }, input.relationProject)
+  }
+  if (hasSuperprojectFlow(repositoryRoot, input.id)) {
+    const tree = await superprojectTreeIfConfigured(repositoryRoot)
+    if (tree) return removeSuperprojectFlow(tree, input.id)
   }
   return removeThing(repositoryRoot, input)
 }
@@ -141,7 +158,7 @@ function protectedWrite<Write extends (root: string, input: never) => Promise<un
 export const writes = {
   draft: protectedWrite(draftThing),
   add: protectedWrite(addInRepository as typeof addThing),
-  edit: protectedWrite(editInRepository as typeof editArchitecture),
-  remove: protectedWrite(removeInRepository as typeof removeThing),
+  edit: protectedWrite(editInRepository),
+  remove: protectedWrite(removeInRepository),
   accept: protectedWrite(acceptThing),
 }

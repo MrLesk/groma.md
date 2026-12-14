@@ -21,7 +21,7 @@ import type { MeaningChanges } from './markdown-emitter.ts'
 import { requireText } from './naming.ts'
 import { loadProjectProfile, saveProjectProfile } from './project-profile.ts'
 import { assignGroup, editGroup, groupContext, groupFields, membersSection } from './group.ts'
-import { editRelation } from './relation.ts'
+import { editRelation, type RelationInput } from './relation.ts'
 import { relationshipSections } from './relationship-storage.ts'
 import { editFlow, stepsSection } from './flow-authoring.ts'
 import { requireGromaMapping } from './okf-profile.ts'
@@ -143,13 +143,6 @@ async function elementMeaning(
   return source
 }
 
-export function assertValidRelationEdit(input: EditArchitectureInput): void {
-  const hasElementField = [input.title, input.overview, input.steps, input.project, input.draft].some(value => value !== undefined)
-  if (hasElementField || hasTagChange(input) || hasAppearance(input) || isStructural(input)) {
-    throw new Error('only --description, --technology, --new-source and --new-target are valid on a relation')
-  }
-}
-
 export function assertValidFlowEdit(input: EditArchitectureInput): void {
   if (input.newSource !== undefined || input.newTarget !== undefined) {
     throw new Error('--new-source and --new-target are only valid on a relation')
@@ -163,9 +156,13 @@ export function assertValidFlowEdit(input: EditArchitectureInput): void {
 }
 
 /** A relation is a row between two elements, not an element; the flags of elements are refused there. */
-function editRelationRow(repositoryRoot: string, input: EditArchitectureInput, target: string): Promise<string> {
-  assertValidRelationEdit(input)
-  return editRelation(repositoryRoot, {
+export function relationEdit(input: EditArchitectureInput, target: string): RelationInput {
+  const elementFields = [input.title, input.overview, input.steps, input.project, input.draft]
+  const hasElementField = elementFields.some(value => value !== undefined)
+  if (hasElementField || hasTagChange(input) || hasAppearance(input) || isStructural(input)) {
+    throw new Error('only --description, --technology, --new-source and --new-target are valid on a relation')
+  }
+  return {
     source: input.id,
     target,
     newSource: input.newSource,
@@ -173,7 +170,7 @@ function editRelationRow(repositoryRoot: string, input: EditArchitectureInput, t
     description: input.description,
     technology: input.technology,
     original: input.original,
-  })
+  }
 }
 
 /** An id that names no element and no flow names a group or a draft record. */
@@ -218,7 +215,7 @@ export async function editArchitecture(
   input: EditArchitectureInput,
 ): Promise<string | StructuralResult> {
   if (input.alsoIds !== undefined) return editSeveralElements(repositoryRoot, input, input.alsoIds)
-  if (input.relation !== undefined) return editRelationRow(repositoryRoot, input, input.relation)
+  if (input.relation !== undefined) return editRelation(repositoryRoot, relationEdit(input, input.relation))
   if (input.newSource !== undefined || input.newTarget !== undefined) {
     throw new Error('--new-source and --new-target are only valid on a relation')
   }

@@ -10,7 +10,7 @@ import { placeRelationships, saveRelationships } from './relationship-storage.ts
 import { hasCheckedOutSourceTree, isStaleRelationshipEndpoint, relationshipRemovalBlocker } from './removable.ts'
 import { sourceIndex } from './source-index.ts'
 import { sourceRelationships } from './source-relationships.ts'
-import type { ArchitectureElement, ElementStatus, RelationshipConnection } from './types.ts'
+import type { ArchitectureElement, ArchitectureFlow, ElementStatus, RelationshipConnection } from './types.ts'
 
 /** Exact source files or the element IDs a relationship names by document. */
 export interface RelationEnds {
@@ -91,11 +91,12 @@ function requireStoredRow(store: LoadedRelationStore, rawEnds: RelationEnds): St
 function brokenResolvingFlowIds(
   store: LoadedRelationStore,
   afterRows: readonly StoredRelationship[],
+  parentFlows: readonly ArchitectureFlow[],
 ): string[] {
-  if (store.records.flows.length === 0) return []
-  const resolving = store.records.flows.flatMap(flowDoc => {
+  const localFlows = store.records.flows.flatMap(flowDoc => {
     try { return resolveFlows([flowDoc], store.model) } catch { return [] }
   })
+  const resolving = [...localFlows, ...parentFlows]
   if (resolving.length === 0) return []
   const afterEdges = new Set(sourceRelationships(store.model.elements, afterRows).map(rel => `${rel.sourceId}\0${rel.targetId}`))
   return resolving
@@ -142,7 +143,11 @@ function hasEditFields(input: RelationInput): boolean {
     || input.newTarget !== undefined
 }
 
-export async function editRelation(repositoryRoot: string, input: RelationInput): Promise<string> {
+export async function editRelation(
+  repositoryRoot: string,
+  input: RelationInput,
+  parentFlows: readonly ArchitectureFlow[] = [],
+): Promise<string> {
   if (!hasEditFields(input)) {
     throw new Error('--description, --technology, --new-source or --new-target is required')
   }
@@ -171,7 +176,7 @@ export async function editRelation(repositoryRoot: string, input: RelationInput)
     ...store.rows.filter(row => row !== current && row !== droppedAtDestination),
     { ...nextEnds.input, ...nextSentence, authored: true, document: nextEnds.source.sourceFilename },
   ]
-  const brokenFlows = brokenResolvingFlowIds(store, nextRows)
+  const brokenFlows = brokenResolvingFlowIds(store, nextRows, parentFlows)
   if (brokenFlows.length > 0) {
     throw new Error(`cannot change relationship: used by flows ${brokenFlows.join(', ')}`)
   }
@@ -193,7 +198,11 @@ export async function acceptRelation(repositoryRoot: string, input: RelationEnds
 }
 
 /** Removes the row unless `relationshipRemovalBlocker` names a reason to keep it. */
-export async function removeRelation(repositoryRoot: string, input: RelationEnds): Promise<string> {
+export async function removeRelation(
+  repositoryRoot: string,
+  input: RelationEnds,
+  parentFlows: readonly ArchitectureFlow[] = [],
+): Promise<string> {
   const store = await loadRelationStore(repositoryRoot)
   const current = requireStoredRow(store, input)
   const sourceOwner = store.index.owner(current.source) ?? store.index.resolve(current.source)
@@ -201,7 +210,7 @@ export async function removeRelation(repositoryRoot: string, input: RelationEnds
   const elementIds = new Set(store.model.elements.map(element => element.id))
   const checkedOut = hasCheckedOutSourceTree(repositoryRoot, store.model.elements)
   const nextRows = store.rows.filter(row => row !== current)
-  const flowIds = brokenResolvingFlowIds(store, nextRows)
+  const flowIds = brokenResolvingFlowIds(store, nextRows, parentFlows)
   const hasVirtualEnd = (sourceOwner !== undefined && isVirtualComponent(sourceOwner))
     || (targetOwner !== undefined && isVirtualComponent(targetOwner))
   const hasStaleEnd = isStaleRelationshipEndpoint(repositoryRoot, checkedOut, elementIds.has(current.source), sourceOwner !== undefined, current.source)

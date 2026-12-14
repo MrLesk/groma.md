@@ -1,5 +1,8 @@
 import type { ArchitectureGraph } from '../../../types.ts'
-import type { SourcePayload } from '../../source/read.ts'
+import type { WebDataSource } from '../data.ts'
+import { chromeButton } from '../atoms/button.ts'
+import { linkIssueCount, linkReviewCss, paintLinkIssues } from './links.ts'
+import { openLinkRepair } from './repair.ts'
 import { createSettingsDialog } from '../atoms/settings-dialog.ts'
 import { createDuplicatesControl } from '../duplicates/control.ts'
 
@@ -8,27 +11,93 @@ export const projectReviewControl = '<button id="duplicates-toggle" class="chrom
 export const projectReviewCss = `
   #duplicates-toggle { width: 32px; height: 32px; padding: 0; justify-content: center; color: var(--muted); position: relative; }
   #duplicates-toggle[data-findings="true"]::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  #duplicates-toggle[data-links]::after {
+    content: attr(data-links); position: absolute; top: -4px; right: -4px; box-sizing: border-box;
+    background: var(--highlight); color: var(--paper); border-radius: 9px;
+    min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; font-weight: 700; line-height: 16px;
+  }
   #project-review h2 { font-size: 13px; margin: 0; }
+  #review-pages { display: flex; gap: 6px; flex-wrap: wrap; }
+  #review-pages [aria-pressed=true] { color: var(--ink); background: var(--hover); border-color: var(--highlight); }
+  ${linkReviewCss}
 `
 
 interface Options {
   world(): ArchitectureGraph
   revision(): string | undefined
-  readSource(element: string, file: string, revision?: string): Promise<SourcePayload>
+  data: Pick<WebDataSource, 'readSource' | 'edit' | 'remove'>
   navigate(owner: string, file?: string, line?: number): void
 }
 
 /** Project review owns findings; plugin configuration lives in Settings. */
 export function createProjectReview(options: Options) {
   const toggle = document.getElementById('duplicates-toggle')!
-  const popup = createSettingsDialog('project-review', 'Project review', '<section id="duplicates-panel" aria-labelledby="duplicates-title"></section>', { onClose: () => duplicates.hide() })
-  const duplicates = createDuplicatesControl({ ...options, host: popup.dialog.querySelector<HTMLElement>('#duplicates-panel')!, close: popup.close })
+  const popup = createSettingsDialog('project-review', 'Project review',
+    '<nav id="review-pages" aria-label="Review"></nav>'
+    + '<section id="link-issues" aria-label="Broken links" hidden></section>'
+    + '<section id="duplicates-panel" aria-labelledby="duplicates-title" hidden></section>',
+    { onClose: () => duplicates.hide() })
+  const pages = popup.dialog.querySelector<HTMLElement>('#review-pages')!
+  const links = popup.dialog.querySelector<HTMLElement>('#link-issues')!
+  const duplicates = createDuplicatesControl({
+    world: options.world, revision: options.revision, navigate: options.navigate, readSource: options.data.readSource,
+    host: popup.dialog.querySelector<HTMLElement>('#duplicates-panel')!, close: popup.close,
+  })
+  const linkButton = chromeButton('Broken links')
+  const duplicateButton = chromeButton('Duplicates')
+  pages.append(linkButton, duplicateButton)
+  const { edit, remove } = options.data
+
   function paintIndicator() {
-    const count = options.world().findings?.length ?? 0
-    toggle.dataset.findings = String(count > 0)
-    toggle.title = count ? `Project review · ${count} duplicate ${count === 1 ? 'group' : 'groups'}` : 'Project review'
+    const world = options.world()
+    const issues = linkIssueCount(world)
+    const groups = world.findings?.length ?? 0
+    const label = ['Project review']
+    if (issues) label.push(`${issues} broken ${issues === 1 ? 'link' : 'links'}`)
+    if (groups) label.push(`${groups} duplicate ${groups === 1 ? 'group' : 'groups'}`)
+    toggle.dataset.findings = String(groups > 0)
+    if (issues) toggle.dataset.links = String(issues)
+    else delete toggle.dataset.links
+    toggle.title = label.join(' · ')
+    toggle.setAttribute('aria-label', toggle.title)
+    linkButton.textContent = `Broken links · ${issues}`
+    duplicateButton.textContent = `Duplicates · ${groups}`
   }
-  toggle.addEventListener('click', () => { popup.open(toggle); duplicates.show() })
+
+  function showLinks() {
+    duplicates.hide()
+    links.hidden = false
+    linkButton.setAttribute('aria-pressed', 'true')
+    duplicateButton.setAttribute('aria-pressed', 'false')
+    const world = options.world()
+    paintLinkIssues(links, world, edit && remove && options.revision() === undefined
+      ? (row, removeLink) => openLinkRepair(world, row, removeLink, { edit, remove })
+      : undefined)
+  }
+
+  function showDuplicates() {
+    links.hidden = true
+    linkButton.setAttribute('aria-pressed', 'false')
+    duplicateButton.setAttribute('aria-pressed', 'true')
+    duplicates.show()
+  }
+
+  linkButton.addEventListener('click', showLinks)
+  duplicateButton.addEventListener('click', showDuplicates)
+  toggle.addEventListener('click', () => {
+    pages.hidden = linkIssueCount(options.world()) === 0
+    if (pages.hidden) showDuplicates()
+    else showLinks()
+    popup.open(toggle)
+  })
   paintIndicator()
-  return { refresh() { duplicates.refresh(); paintIndicator() } }
+  return {
+    refresh() {
+      paintIndicator()
+      duplicates.refresh()
+      if (!popup.dialog.open) return
+      if (linkIssueCount(options.world())) pages.hidden = false
+      if (!links.hidden) showLinks()
+    },
+  }
 }

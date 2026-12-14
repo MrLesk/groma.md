@@ -15,7 +15,7 @@ Presents the collapsible hierarchy tree, element and group details, read-only so
 ## Members
 
 - [Revision comparison](../systems/groma-md/containers/browser-map/components/comparison.md "comparison")
-- [Duplicate review panel](../systems/groma-md/containers/browser-map/components/duplicate-review-panel.md "duplicate-review-panel")
+- [Project review panel](../systems/groma-md/containers/browser-map/components/duplicate-review-panel.md "duplicate-review-panel")
 - [Revision selector](../systems/groma-md/containers/browser-map/components/revision-selector.md "revision-selector")
 - [Source panel](../systems/groma-md/containers/browser-map/components/source-panel.md "source-panel")
 - [Architecture details](../systems/groma-md/containers/browser-map/components/web-details.md "web-details")

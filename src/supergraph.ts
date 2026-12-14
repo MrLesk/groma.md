@@ -5,15 +5,16 @@ import { buildArchitectureModel } from './architecture-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { annotateArchitecture, attachCodeLines, withDirectChildren } from './annotate.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
+import { reviewSuperprojectLinks } from './lint-drift.ts'
 import { gromaInitialization } from './project-state.ts'
 import { directoryIdentity, resolveProjectTree, type MountedProject, type ProjectTree } from './project-discovery.ts'
 import { loadProjectProfile } from './project-profile.ts'
 import { loadSuperprojectFlows } from './supergraph-flows.ts'
 import {
   buildSuperprojectLinkIndex,
-  loadSuperprojectRelationships,
+  readSuperprojectRelationships,
+  resolveSuperprojectRelationships,
   type ResolvedSuperprojectConnection,
-  type SuperprojectLinkIndex,
 } from './supergraph-links.ts'
 import type {
   AnnotatedArchitectureModel,
@@ -25,6 +26,7 @@ import type {
   FilesystemAccessHandler,
   LinkedGromaProject,
   RelationshipConnection,
+  UnresolvedFlowStep,
 } from './types.ts'
 
 import { qualifySupergraphId, sliceQualifiedId, splitSupergraphId, SUPERGRAPH_SEPARATOR } from './supergraph-id.ts'
@@ -90,11 +92,14 @@ function mergeTags(first?: string[], second?: string[]): string[] | undefined {
 
 async function loadSlice(
   node: Pick<MountedProject, 'key' | 'title' | 'domainTitle' | 'root' | 'identity'>,
-  onFilesystemAccess?: FilesystemAccessHandler,
+  options: MapLoadOptions,
 ): Promise<LoadedSlice> {
-  const records = await loadArchitecture(node.root, { onFilesystemAccess })
-  const rawElements = buildArchitectureModel(records.documents).elements
-  const model = annotateArchitecture(node.key === 'root' ? { ...records, flows: [] } : records)
+  const records = await loadArchitecture(node.root, options)
+  const raw = buildArchitectureModel(records.documents)
+  const model = annotateArchitecture(node.key === 'root' ? { ...records, flows: [] } : records, {
+    model: raw,
+    reviewRoot: options.reviewLinks ? node.root : undefined,
+  })
   await attachCodeLines(node.root, model.elements)
   return {
     key: node.key,
@@ -102,7 +107,7 @@ async function loadSlice(
     ...(node.domainTitle === undefined ? {} : { domainTitle: node.domainTitle }),
     root: node.root,
     ...(node.identity === undefined ? {} : { identity: node.identity }),
-    rawElements,
+    rawElements: raw.elements,
     model,
   }
 }
@@ -323,11 +328,16 @@ function composeSliceFlowsAndGroups(
   return { flows, groups, drafts: drafts.sort() }
 }
 
+interface MapLoadOptions {
+  onFilesystemAccess?: FilesystemAccessHandler
+  reviewLinks?: boolean
+}
+
 async function composeSupergraph(
   tree: ProjectTree,
-  onFilesystemAccess?: FilesystemAccessHandler,
-  options?: { skipBrokenFlows?: boolean },
-): Promise<{ slices: LoadedSlice[]; linkIndex: SuperprojectLinkIndex; model: AnnotatedArchitectureModel }> {
+  options: MapLoadOptions & { skipBrokenFlows?: boolean } = {},
+) {
+  const { onFilesystemAccess, reviewLinks } = options
   const rootIdentity = await directoryIdentity(tree.root)
   const canonicalTreeRoot = rootIdentity?.canonicalRoot ?? tree.root
   const slices: LoadedSlice[] = []
@@ -337,9 +347,9 @@ async function composeSupergraph(
       title: tree.title,
       root: canonicalTreeRoot,
       identity: rootIdentity?.identity,
-    }, onFilesystemAccess))
+    }, options))
   }
-  slices.push(...await Promise.all(tree.architectureProjects.map(project => loadSlice(project, onFilesystemAccess))))
+  slices.push(...await Promise.all(tree.architectureProjects.map(project => loadSlice(project, options))))
 
   const byIdentity = new Map<string, LoadedSlice>()
   for (const slice of slices) {
@@ -348,26 +358,37 @@ async function composeSupergraph(
 
   const { suppressed, linked } = await resolveExternalVisibility(slices, byIdentity)
   const linkIndex = buildSuperprojectLinkIndex(canonicalTreeRoot, slices, suppressed)
-  const superConnections = await loadSuperprojectRelationships(tree.root, linkIndex, onFilesystemAccess)
+  const rows = await readSuperprojectRelationships(tree.root, linkIndex, onFilesystemAccess)
+  const superConnections = resolveSuperprojectRelationships(rows, linkIndex)
   const elements = composeSupergraphElements(slices, suppressed, linked)
   const relationships = composeSupergraphRelationships(slices, suppressed, superConnections)
   const { flows: sliceFlows, groups, drafts } = composeSliceFlowsAndGroups(slices, suppressed, relationships)
+  const staleRelationships = reviewLinks ? [
+    ...reviewSuperprojectLinks(canonicalTreeRoot, slices, linkIndex, rows),
+    ...slices.flatMap(slice => (slice.model.staleRelationships ?? []).map(row => ({
+      ...row, projectKey: slice.key, projectTitle: slice.title,
+    }))),
+  ] : []
+  const unresolvedFlowSteps: UnresolvedFlowStep[] = slices.flatMap(({ key, model }) =>
+    (model.unresolvedFlowSteps ?? []).map(step => ({ ...step, flow: sliceQualifiedId(key, step.flow) })))
   const superFlows = await loadSuperprojectFlows(tree.root, linkIndex, relationships, onFilesystemAccess, {
-    skipBroken: options?.skipBrokenFlows,
+    skipBroken: options.skipBrokenFlows,
+    unresolved: reviewLinks ? unresolvedFlowSteps : undefined,
   })
-  return {
-    slices,
-    linkIndex,
-    model: { elements, relationships, flows: [...superFlows, ...sliceFlows], groups, drafts },
+  const model: AnnotatedArchitectureModel = {
+    elements, relationships, flows: [...superFlows, ...sliceFlows], groups, drafts,
+    ...(staleRelationships.length && { staleRelationships }),
+    ...(unresolvedFlowSteps.length && { unresolvedFlowSteps }),
   }
+  return { slices, linkIndex, model, suppressed, superConnections, superFlows }
 }
 
 /** Composes a superproject and all mounted descendant projects into one unified C4 architecture graph. */
 export async function loadSupergraphFromTree(
   tree: ProjectTree,
-  onFilesystemAccess?: FilesystemAccessHandler,
+  options: MapLoadOptions = {},
 ): Promise<AnnotatedArchitectureModel> {
-  const { slices, model } = await composeSupergraph(tree, onFilesystemAccess)
+  const { slices, model } = await composeSupergraph(tree, options)
   const findings = slices.flatMap(slice =>
     architectureFindingsFor(slice.root).map(finding => ({
       ...finding,
@@ -382,12 +403,27 @@ export async function loadSupergraphFromTree(
   return findings.length === 0 ? model : { ...model, findings }
 }
 
-export async function loadSuperprojectAuthoringContext(tree: ProjectTree): Promise<{
-  linkIndex: SuperprojectLinkIndex
-  model: AnnotatedArchitectureModel
-}> {
-  const { linkIndex, model } = await composeSupergraph(tree, undefined, { skipBrokenFlows: true })
-  return { linkIndex, model }
+export async function loadSuperprojectAuthoringContext(tree: ProjectTree) {
+  const { linkIndex, model, slices, superConnections, superFlows, suppressed } =
+    await composeSupergraph(tree, { reviewLinks: true, skipBrokenFlows: true })
+
+  /** The owner only has to preserve steps that no other project or shared row can supply. */
+  function flowsDependingOn(projectKey?: string): ArchitectureFlow[] {
+    if (!superFlows.length) return []
+    const otherEdges = composeSupergraphRelationships(
+      slices.filter(slice => slice.key !== projectKey), suppressed, projectKey === undefined ? [] : superConnections,
+    )
+    const remaining = new Set(otherEdges.map(edge => `${edge.source}\0${edge.target}`))
+    return superFlows.map(flow => ({
+      ...flow,
+      steps: flow.steps
+        .filter(step => !remaining.has(`${step.source}\0${step.target}`))
+        .map(step => projectKey === undefined ? step : {
+          ...step, source: splitSupergraphId(step.source).localId, target: splitSupergraphId(step.target).localId,
+        }),
+    }))
+  }
+  return { linkIndex, model, flowsDependingOn }
 }
 
 /** Returns the resolved project tree when `repositoryRoot` lists child projects in config.json, else undefined. */

@@ -9,39 +9,44 @@ import { storedRelationships, type StoredRelationship } from './relationship-mar
 import { hasCheckedOutSourceTree, isStaleRelationshipEndpoint } from './removable.ts'
 import { sourceIndex } from './source-index.ts'
 import {
-  aliasedSuperElements,
   buildSuperprojectLinkIndex,
   displaySuperEndpoint,
-  readParsedSuperFile,
+  readSuperprojectRelationships,
+  type SuperprojectLinkIndex,
   type SupergraphSliceElements,
 } from './supergraph-links.ts'
-import type { ArchitectureDocument, ArchitectureElement } from './types.ts'
+import type { ArchitectureDocument, ArchitectureElement, StaleRelationship } from './types.ts'
 
-function endpointDriftReason(
-  rootDir: string,
-  checkedOutSources: boolean,
-  diskEndpoint: string,
-  isElement: boolean,
-  isOwnedFile: boolean,
-  displayEndpoint = diskEndpoint,
-): string | undefined {
-  if (!isStaleRelationshipEndpoint(rootDir, checkedOutSources, isElement, isOwnedFile, diskEndpoint)) {
-    return undefined
+function staleRelationships(
+  root: string,
+  elements: readonly ArchitectureElement[],
+  rows: readonly StoredRelationship[],
+): StaleRelationship[] {
+  if (!rows.some(row => row.authored)) return []
+  const ids = new Set(elements.map(element => element.id))
+  const { byFile } = sourceIndex(elements)
+  const checkedOut = hasCheckedOutSourceTree(root, elements)
+  function issue(file: string) {
+    if (!isStaleRelationshipEndpoint(root, checkedOut, ids.has(file), byFile.has(file), file)) return
+    return existsSync(path.join(root, file)) ? 'unowned' : 'missing'
   }
-  if (checkedOutSources && !existsSync(path.join(rootDir, diskEndpoint))) {
-    return `missing file ${displayEndpoint}`
+
+  const stale: StaleRelationship[] = []
+  for (const row of rows) {
+    if (!row.authored) continue
+    const sourceIssue = issue(row.source)
+    const targetIssue = issue(row.target)
+    if (sourceIssue || targetIssue) stale.push({ ...row, sourceIssue, targetIssue })
   }
-  return existsSync(path.join(rootDir, diskEndpoint))
-    ? `unowned file ${displayEndpoint}`
-    : `missing file ${displayEndpoint}`
+  return stale
 }
 
-function formatStaleRelationshipItem(
-  source: string,
-  target: string,
-  document: string,
-  reasons: readonly string[],
-): string {
+function formatStaleRelationshipItem(row: StaleRelationship): string {
+  const { source, target, document, sourceIssue, targetIssue } = row
+  const reasons = [
+    sourceIssue && `${sourceIssue} file ${source}`,
+    targetIssue && `${targetIssue} file ${target}`,
+  ].filter(Boolean)
   return [
     `stale relationship  ${source} -> ${target}  ${document}`,
     `  ${reasons.join('; ')}`,
@@ -68,31 +73,44 @@ function collectWaitingComponentItems(
   return items
 }
 
+export function reviewRepositoryLinks(
+  repositoryRoot: string,
+  documents: readonly ArchitectureDocument[],
+  elements: readonly ArchitectureElement[],
+) {
+  const stored = storedRelationships(documents, elements, (_code, filename, message) => {
+    throw new Error(`${filename}: ${message}`)
+  })
+  return { stored, stale: staleRelationships(repositoryRoot, elements, stored) }
+}
+
+export function reviewSuperprojectLinks(
+  root: string,
+  slices: readonly SupergraphSliceElements[],
+  index: SuperprojectLinkIndex,
+  rows: readonly StoredRelationship[],
+): StaleRelationship[] {
+  return staleRelationships(root, index.elements, rows).map(row => ({
+    ...row,
+    source: displaySuperEndpoint(root, slices, index, row.source),
+    target: displaySuperEndpoint(root, slices, index, row.target),
+  }))
+}
+
 /** Reports stale authored/draft file relationships and waiting detached rows from saved single-repo Markdown alone. */
 export function collectRepositoryDriftItems(
   repositoryRoot: string,
   documents: readonly ArchitectureDocument[],
   elements: readonly ArchitectureElement[],
 ): string[] {
-  const index = sourceIndex(elements)
-  const elementIds = new Set(elements.map(element => element.id))
-  const checkedOutSources = hasCheckedOutSourceTree(repositoryRoot, elements)
-  const stored = storedRelationships(documents, elements, (_code, filename, message) => {
-    throw new Error(`${filename}: ${message}`)
-  })
-  const items: string[] = []
-  for (const row of stored) {
-    if (!row.authored) continue
-    const reasons = [
-      endpointDriftReason(repositoryRoot, checkedOutSources, row.source, elementIds.has(row.source), index.byFile.has(row.source)),
-      endpointDriftReason(repositoryRoot, checkedOutSources, row.target, elementIds.has(row.target), index.byFile.has(row.target)),
-    ].filter((reason): reason is string => reason !== undefined)
-    if (reasons.length > 0) {
-      items.push(formatStaleRelationshipItem(row.source, row.target, row.document, reasons))
-    }
-  }
-  items.push(...collectWaitingComponentItems(elements, stored))
-  return items
+  const { stored, stale } = reviewRepositoryLinks(repositoryRoot, documents, elements)
+  return [...stale.map(formatStaleRelationshipItem), ...collectWaitingComponentItems(elements, stored)]
+}
+
+export async function crossProjectDrift(root: string, slices: readonly SupergraphSliceElements[]): Promise<StaleRelationship[]> {
+  const index = buildSuperprojectLinkIndex(root, slices, new Set())
+  const rows = await readSuperprojectRelationships(root, index)
+  return reviewSuperprojectLinks(root, slices, index, rows)
 }
 
 /** Reports stale cross-repository relationships in `<superproject>/groma/relationships.md` without requiring scanners. */
@@ -113,23 +131,6 @@ export async function collectSuperprojectDriftItems(tree: ProjectTree): Promise<
     const records = await loadArchitecture(project.root)
     slices.push({ key: project.key, root: project.root, rawElements: buildArchitectureModel(records.documents).elements })
   }
-  const index = buildSuperprojectLinkIndex(canonicalTreeRoot, slices, new Set())
-  const doc = await readParsedSuperFile(filesystem, 'relationships.md')
-  const rows = storedRelationships([doc], aliasedSuperElements(index), (_code, filename, message) => {
-    throw new Error(`${filename}: ${message}`)
-  })
-
-  const checkedOutSources = hasCheckedOutSourceTree(canonicalTreeRoot, index.elements)
-  for (const row of rows) {
-    const displaySource = displaySuperEndpoint(canonicalTreeRoot, slices, index, row.source)
-    const displayTarget = displaySuperEndpoint(canonicalTreeRoot, slices, index, row.target)
-    const reasons = [
-      endpointDriftReason(canonicalTreeRoot, checkedOutSources, row.source, index.byId.has(row.source), index.ownerByDiskFile.has(row.source), displaySource),
-      endpointDriftReason(canonicalTreeRoot, checkedOutSources, row.target, index.byId.has(row.target), index.ownerByDiskFile.has(row.target), displayTarget),
-    ].filter((reason): reason is string => reason !== undefined)
-    if (reasons.length > 0) {
-      items.push(formatStaleRelationshipItem(displaySource, displayTarget, row.document, reasons))
-    }
-  }
-  return items
+  const stale = await crossProjectDrift(canonicalTreeRoot, slices)
+  return [...items, ...stale.map(formatStaleRelationshipItem)]
 }

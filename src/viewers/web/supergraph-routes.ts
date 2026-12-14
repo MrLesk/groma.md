@@ -95,6 +95,8 @@ function stripEndpointSlice(sliceKey: string, value: string): string {
 
 function relationWriteSliceKey(tree: ProjectTree, candidate: Record<string, unknown>): string | undefined | 'superproject' {
   if (typeof candidate.relation !== 'string') return undefined
+  // The combined map checks parent flows before routing a stored link to its owner.
+  if (candidate.relationProject !== undefined) return 'superproject'
   const rawSource = (candidate.thing === 'relation' || candidate.kind === 'relation')
     ? candidate.name
     : candidate.id

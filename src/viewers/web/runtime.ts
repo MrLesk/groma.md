@@ -28,15 +28,19 @@ export async function bundleRenderer(): Promise<string> {
 /** Loads and composes the current architecture map without optional work data. A tag filter keeps only its subset, before layout. */
 export async function loadMapRoot(
   repositoryRoot: string,
-  onProgress?: (phase: MapLoadPhase) => void | Promise<void>,
-  filter?: TagFocus,
+  options: {
+    onProgress?: (phase: MapLoadPhase) => void | Promise<void>
+    filter?: TagFocus
+    reviewLinks?: boolean
+  } = {},
 ): Promise<Pick<WebMapPayload, 'project' | 'world' | 'sheet' | 'timings'>> {
+  const { onProgress, filter, reviewLinks } = options
   onProgress?.('loading-architecture')
   const started = performance.now()
   const [architecture, project] = await Promise.all([
     (async () => {
       const loadStarted = performance.now()
-      const world = await loadAnnotatedArchitecture(repositoryRoot)
+      const world = await loadAnnotatedArchitecture(repositoryRoot, { reviewLinks })
       return { world, milliseconds: performance.now() - loadStarted }
     })(),
     loadEffectiveProjectProfile(repositoryRoot),

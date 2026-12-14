@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { buildArchitectureModel, draftRecordOf } from './architecture-model.ts'
+import { reviewRepositoryLinks } from './lint-drift.ts'
 import { moveBlocker } from './movable.ts'
 import { resolveFlows } from './flow-model.ts'
 import { resolveGroups } from './group-model.ts'
@@ -9,7 +10,9 @@ import { elementOrigin, relationshipOrigin } from './origin.ts'
 import type {
   AnnotatedArchitectureModel,
   AnnotatedElement,
+  ArchitectureModel,
   ArchitectureRecords,
+  UnresolvedFlowStep,
   ArchitectureRelationship,
 } from './types.ts'
 
@@ -63,12 +66,17 @@ function optionalAnnotatedFields(element: ReturnType<typeof buildArchitectureMod
 /** Resolves the stored records into the elements, relationships, groups and flows a viewer reads. */
 export function annotateArchitecture(
   records: ArchitectureRecords,
+  options: { model?: ArchitectureModel; reviewRoot?: string } = {},
 ): AnnotatedArchitectureModel {
-  const model = buildArchitectureModel(records.documents)
+  const model = options.model ?? buildArchitectureModel(records.documents)
   const counts = connectionCounts(model.relationships)
   const byId = new Map(model.elements.map(element => [element.id, element]))
   const documents = new Map(records.documents.map(document => [document.sourceFilename, document]))
-  const flows = resolveFlows(records.flows, model)
+  const unresolvedFlowSteps: UnresolvedFlowStep[] = []
+  const staleRelationships = options.reviewRoot === undefined
+    ? []
+    : reviewRepositoryLinks(options.reviewRoot, records.documents, model.elements).stale
+  const flows = resolveFlows(records.flows, model, options.reviewRoot === undefined ? undefined : unresolvedFlowSteps)
   const groups = resolveGroups(records.groups, model)
   const groupOfMember = new Map(groups.flatMap(group => group.memberIds.map(memberId => [memberId, group.id] as const)))
   const elements = model.elements.map<AnnotatedElement>(element => ({
@@ -90,6 +98,8 @@ export function annotateArchitecture(
   }))
 
   return {
+    ...(staleRelationships.length && { staleRelationships }),
+    ...(unresolvedFlowSteps.length && { unresolvedFlowSteps }),
     flows,
     groups: groups.map(({ memberIds, sourceFilename, ...group }) => group),
     drafts: records.drafts.map(document => draftRecordOf(document).id).sort(),
