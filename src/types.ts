@@ -1,4 +1,5 @@
 import type { ScanDiagnostic, ScannerIdentity } from '@groma/scanner'
+import type { WorkItem as SourceItem, WorkSnapshot as SourceSnapshot } from '@groma/work-source'
 import type { ColorName } from './colors.ts'
 import type { IconName } from './icons.ts'
 
@@ -91,10 +92,17 @@ export interface ScanSummary {
 export type {
   WorkChecklistItem,
   WorkComment,
-  WorkItem,
   WorkItemDetails,
-  WorkSnapshot,
 } from '@groma/work-source'
+
+export interface WorkItem extends SourceItem {
+  /** Confirmed current paths for map lookup. The task and its diff keep the recorded paths. */
+  renamedFiles?: Record<string, string>
+}
+
+export interface WorkSnapshot extends SourceSnapshot {
+  items: WorkItem[]
+}
 
 export interface LinkedGromaProject {
   path: string

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
 import { EMPTY_WORK_SOURCE } from '@groma/work-source'
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -17,7 +18,8 @@ import { noSelection, retainLiveSelection, selectTask } from '../src/viewers/web
 import { readView, writeView } from '../src/viewers/web/url.ts'
 import type { WebPayload } from '../src/viewers/web/payload.ts'
 import { startWebViewer } from '../src/viewers/web/server.ts'
-import { pinsOf, touchedElements } from '../src/work/pins.ts'
+import { workSourceSession } from '../src/work/sources.ts'
+import { elementWorkGroups, pinsOf, touchedElements } from '../src/work/pins.ts'
 import { createSupergraphWorkSource } from '../src/work/supergraph-work.ts'
 
 async function withWorkspaceFolder<T>(read: (folder: string) => Promise<T>): Promise<T> {
@@ -180,6 +182,80 @@ test.concurrent('combined tasks keep their local references and link only to the
       const prefix = item.projectKey === 'root' ? '' : `${item.projectKey}::`
       expect(touchedElements(item, world)).toEqual([`${prefix}app`, `${prefix}cart`])
       expect(touchedElements({ ...item, references: [], modifiedFiles: ['src/cart.ts'] }, world)).toEqual([`${prefix}cart`])
+    }
+  })
+})
+
+test.concurrent('related tasks follow Git moves in their own project without changing the saved file history', async () => {
+  await withWorkspaceFolder(async root => {
+    await writeSuperConfig(root, ['./first', './second'])
+    function git(project: string, ...args: string[]) {
+      const cwd = path.join(root, project)
+      execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args], { cwd })
+    }
+    const original = 'src/old cart.ts'
+    for (const project of ['first', 'second']) {
+      const folder = path.join(root, project)
+      await mkdir(path.join(folder, 'src'), { recursive: true })
+      await writeFile(path.join(folder, original), `export const ${project} = true\n`)
+      await writeFile(path.join(folder, 'inventory'), 'export const items = true\n')
+      await writeFile(path.join(folder, 'src/retired.ts'), 'export const obsolete = true\n')
+      await writeFile(path.join(folder, 'src/list.ts'), 'export const archive = true\n')
+      // A project may be a folder tracked by its parent or have its own checkout.
+      git(project === 'first' ? '.' : project, 'init', '--quiet')
+      git(project, 'add', 'src', 'inventory')
+      git(project, 'commit', '-qm', 'Original files')
+      git(project, 'mv', original, `src/${project}.ts`)
+      // A move away from list.ts before inventory arrives there belongs to different work.
+      git(project, 'mv', 'src/list.ts', 'src/archive.ts')
+      git(project, 'rm', '-q', 'src/retired.ts')
+      git(project, 'commit', '-qm', 'Move cart and delete retired code')
+      git(project, 'mv', 'inventory', 'src/list.ts')
+      await addCodeComponent(folder, 'web', project, project, `src/${project}.ts`)
+      await addCodeComponent(folder, 'web', 'items', 'Items', 'src/list.ts')
+      await addCodeComponent(folder, 'web', 'other', 'Other', 'other/retired.ts')
+    }
+    const task = {
+      id: 'TASK-1', title: 'Update cart', status: 'Doing', assignees: [], updatedAt: '',
+      references: ['inventory'], modifiedFiles: [original, 'src/retired.ts'],
+      acceptanceCriteriaCount: 0, acceptanceCriteriaCompleted: 0,
+    }
+    const source = await createSupergraphWorkSource(await resolveProjectTree(root), folder => workSourceSession(folder, {
+      ...EMPTY_WORK_SOURCE,
+      async read() { return { statuses: ['To Do', 'Doing', 'Done'], defaultStatus: 'To Do', items: [task] } },
+    }))
+    const work = await source.read()
+    const world = await loadAnnotatedArchitecture(root)
+    expect(pinsOf(work.items, world, 'Done').map(pin => pin.elementId)).toEqual(['first::first', 'second::second'])
+    for (const item of work.items) {
+      expect(item.modifiedFiles).toEqual([original, 'src/retired.ts'])
+      expect(item.references).toEqual(['inventory'])
+      expect(touchedElements(item, world)).toEqual([`${item.projectKey}::${item.projectKey}`, `${item.projectKey}::items`])
+    }
+    expect(elementWorkGroups(work, 'first::items', world)[0]?.items.map(item => item.id)).toEqual(['first:TASK-1'])
+
+    const first = path.join(root, 'first')
+    let updates = 0
+    const watch = source.watch(() => { updates++ })
+    try {
+      git('first', 'commit', '-qm', 'Commit list')
+      // The retired path was reused. The new move cannot connect the old work to this file.
+      await writeFile(path.join(first, 'src/retired.ts'), 'export const other = true\n')
+      git('first', 'add', 'src/retired.ts')
+      git('first', 'commit', '-qm', 'Reuse a deleted path')
+      await rm(path.join(first, 'other/retired.ts'))
+      git('first', 'mv', 'src/retired.ts', 'other/retired.ts')
+      git('first', 'mv', 'src/list.ts', 'src/products.ts')
+      await addCodeComponent(first, 'web', 'items', 'Items', 'src/products.ts')
+      await source.reconfigure()
+      expect(updates).toBe(1)
+      const refreshed = await source.read()
+      const current = await loadAnnotatedArchitecture(root)
+      expect(touchedElements(refreshed.items[0]!, current)).toEqual(['first::first', 'first::items'])
+      await source.reconfigure()
+      expect(updates).toBe(1)
+    } finally {
+      await watch.close()
     }
   })
 })

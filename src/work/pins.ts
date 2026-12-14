@@ -31,14 +31,18 @@ export function monogram(assignee: string): string {
 
 const taskNumber = (item: WorkItem): number => Number.parseFloat(localTaskId(item.id, item.projectKey).replace(/^\D+/, ''))
 
-function mapFile(item: WorkItem, file: string): string {
+function mapFile(item: WorkItem, original: string): string {
+  const current = item.renamedFiles?.[original]
+  const file = typeof current === 'string' ? current : original
   return item.projectKey && item.projectKey !== 'root' ? `${item.projectKey}/${file}` : file
 }
 
 /** Match one saved reference against this project's IDs and exact source paths. */
 export function resolveTaskReference(item: WorkItem, reference: string, world: Pick<ArchitectureGraph, 'elements'>) {
   const index = sourceIndex(world.elements)
-  if (!item.projectKey || item.projectKey === 'root') return index.resolve(reference)
+  if (!item.projectKey || item.projectKey === 'root') {
+    return index.resolve(reference) ?? index.owner(mapFile(item, reference))
+  }
   const local = index.resolve(qualifySupergraphId(item.projectKey, reference)) ?? index.owner(mapFile(item, reference))
   if (local) return local
   // Actors with the same ID share one identity across the combined map.

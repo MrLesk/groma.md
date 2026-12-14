@@ -39,6 +39,11 @@ When planning, reference the intended elements or their exact source files.
 Element IDs also link actors, systems, drafts, and architecture-only work.
 Titles, group IDs, and issue URLs remain context. A file only maps once
 the loaded architecture records its owner. A task reference cannot assign an owner.
+
+Keep the paths the task actually changed. When Git confirms a rename, the live map
+follows the file to its current owner within that project. Deleted or ambiguous
+paths do not create new links. The task and its change history keep the original paths.
+
 To check the link, select the element and open Tasks on the map in
 `backlog browser` or in `groma web --no-scan` with the Backlog plugin enabled.
 

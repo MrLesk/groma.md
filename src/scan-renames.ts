@@ -4,6 +4,7 @@ import type { ScanObservation } from '@groma/scanner'
 
 import { buildArchitectureModel } from './architecture-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
+import { detectGitFileRenames } from './history/file-renames.ts'
 import { resolveFlows } from './flow-model.ts'
 import { upsertCode } from './markdown-emitter.ts'
 import { storedConnections, storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
@@ -17,101 +18,6 @@ import type {
   CodeReference,
   RelationshipConnection,
 } from './types.ts'
-
-function isolatedGitEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env }
-  delete env.GIT_DIR
-  delete env.GIT_WORK_TREE
-  delete env.GIT_INDEX_FILE
-  return env
-}
-
-async function runGit(repositoryRoot: string, args: readonly string[]): Promise<string | undefined> {
-  const child = Bun.spawn(['git', '-C', repositoryRoot, ...args], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: isolatedGitEnv(),
-  })
-  const [code, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()])
-  return code === 0 ? stdout : undefined
-}
-
-function parseRenamePairs(stdout: string): Array<{ from: string; to: string }> {
-  const tokens = stdout.split('\0')
-  const pairs: Array<{ from: string; to: string }> = []
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index] ?? ''
-    if (!/^R\d+$/.test(token)) continue
-    const from = tokens[index + 1]
-    const to = tokens[index + 2]
-    if (from && to) pairs.push({ from, to })
-    index += 2
-  }
-  return pairs
-}
-
-async function baseCommitsForMissingFiles(
-  repositoryRoot: string,
-  missingFiles: readonly string[],
-): Promise<string[]> {
-  const bases = new Set<string>()
-  const head = (await runGit(repositoryRoot, ['rev-parse', '--verify', 'HEAD']))?.trim()
-  if (!head) return []
-  bases.add(head)
-  for (const file of missingFiles) {
-    const parents = (await runGit(repositoryRoot, ['log', '--diff-filter=D', '-n', '1', '--format=%P', '--', file]))?.trim()
-    const firstParent = parents?.split(/\s+/)[0]
-    if (firstParent) bases.add(firstParent)
-  }
-  return [...bases]
-}
-
-function selectUnambiguousRenames(
-  pairs: readonly { from: string; to: string }[],
-  missingFiles: ReadonlySet<string>,
-  eligibleTargets: ReadonlySet<string>,
-): Map<string, string> {
-  const targetsBySource = new Map<string, Set<string>>()
-  const sourcesByTarget = new Map<string, Set<string>>()
-  for (const { from, to } of pairs) {
-    if (!missingFiles.has(from) || !eligibleTargets.has(to)) continue
-    const targets = targetsBySource.get(from) ?? new Set<string>()
-    targets.add(to)
-    targetsBySource.set(from, targets)
-    const sources = sourcesByTarget.get(to) ?? new Set<string>()
-    sources.add(from)
-    sourcesByTarget.set(to, sources)
-  }
-  const resolved = new Map<string, string>()
-  for (const [from, targets] of targetsBySource) {
-    if (targets.size !== 1) continue
-    const [to] = targets
-    if (to !== undefined && sourcesByTarget.get(to)?.size === 1) {
-      resolved.set(from, to)
-    }
-  }
-  return resolved
-}
-
-/**
- * Resolves unambiguous 1-to-1 Git renames (`oldFile -> newFile`) from missing architecture paths
- * to currently unowned scanned files across staged index moves and committed Git history.
- */
-export async function detectGitFileRenames(
-  repositoryRoot: string,
-  missingFiles: ReadonlySet<string>,
-  eligibleTargets: ReadonlySet<string>,
-): Promise<Map<string, string>> {
-  if (missingFiles.size === 0 || eligibleTargets.size === 0) return new Map()
-  if (!existsSync(path.join(repositoryRoot, '.git'))) return new Map()
-  const bases = await baseCommitsForMissingFiles(repositoryRoot, [...missingFiles])
-  const pairs: Array<{ from: string; to: string }> = []
-  for (const base of bases) {
-    const out = await runGit(repositoryRoot, ['diff', '--cached', '--find-renames', '--diff-filter=R', '-z', '--name-status', base])
-    if (out) pairs.push(...parseRenamePairs(out))
-  }
-  return selectUnambiguousRenames(pairs, missingFiles, eligibleTargets)
-}
 
 function deduplicatedCode(references: readonly CodeReference[]): CodeReference[] {
   const byKey = new Map<string, CodeReference>()

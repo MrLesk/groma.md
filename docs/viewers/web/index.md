@@ -550,6 +550,8 @@ When `config.json` enables the Backlog work source, mapped tasks appear as pins
 on the element each task touched last (the owner of its newest modified file, or
 its first referenced element) and in the bottom-center **Backlog.md Tasks** bar:
 
+- When Git confirms that a file moved, the task follows its current owner within
+  the same project. Its original references, modified files and diff stay intact.
 - Each pin shows the assignee's badge (or a Backlog mark when unassigned), a
   progress ring for acceptance criteria, and the task ID.
 - The bottom bar filters pins and task chips by configured workflow status
