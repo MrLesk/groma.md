@@ -11,12 +11,6 @@ import type { GromaRevision } from '../../../history/revisions.ts'
 
 const legendKinds = [['actor', 'system'], ['container', 'component']] as const
 
-/** The first visible row, chosen so the cursor row stays inside the window. */
-export function scrollOffset(cursorIndex: number, rowCount: number, height: number, previous = 0): number {
-  const visible = Math.max(cursorIndex - height + 1, Math.min(previous, cursorIndex))
-  return Math.max(0, Math.min(visible, rowCount - height))
-}
-
 /** The selection mark in the first column. */
 function marker(theme: ViewerTheme, marked: boolean): TextChunk {
   return marked ? accent(theme, '▌') : plain(theme, ' ')

@@ -12,7 +12,6 @@ import { DETAILS_PANE_WIDTH, HIERARCHY_PANE_WIDTH, type terminalLayout } from '.
 import type { ViewerFocus } from '../navigation.ts'
 import { DETAILS_TABS, DETAILS_TAB_NAMES } from './details.ts'
 import { headerLine } from './chrome.ts'
-import { scrollOffset } from './hierarchy.ts'
 import { accent, plain, quietText, styledLines, type Line, type PaneLines } from './text.ts'
 
 /** Columns a hierarchy row may use: the pane minus its frame. */
@@ -133,10 +132,17 @@ function fitFooter(value: string, width: number): string {
   return `${line}${help ? `  ${help}` : ''}`
 }
 
-/** Reveal a cursor only when it leaves the viewport, then apply explicit reading scroll. */
+/** Reveal the whole selected item before applying any explicit reading scroll. */
 export function detailsScrollOffset(pane: PaneLines, requested: number, height: number, previous = 0): number {
-  const cursorStart = pane.cursor === undefined ? 0 : scrollOffset(pane.cursor, pane.lines.length, height, previous)
-  return Math.max(0, Math.min(cursorStart + requested, Math.max(0, pane.lines.length - height)))
+  const maxScroll = Math.max(0, pane.lines.length - height)
+  let top = 0
+  if (pane.cursor !== undefined) {
+    const rows = Math.min(height, pane.cursorHeight ?? 1)
+    const minimum = Math.max(0, pane.cursor + rows - height)
+    const maximum = Math.min(maxScroll, pane.cursor)
+    top = Math.max(minimum, Math.min(previous, maximum))
+  }
+  return Math.max(0, Math.min(top + requested, maxScroll))
 }
 
 /**

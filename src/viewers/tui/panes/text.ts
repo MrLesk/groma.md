@@ -12,6 +12,8 @@ export interface PaneLines {
   lines: Line[]
   /** The row the pane keeps in view: the hierarchy cursor, or the command row the details cursor rests on. */
   cursor?: number
+  /** Number of rows in the selected item, starting at cursor. Defaults to one. */
+  cursorHeight?: number
   /** What each row stands for, so a click can find it; rules and headings have no id. */
   ids?: readonly (string | undefined)[]
 }
@@ -53,8 +55,8 @@ export function styledLines(lines: readonly Line[]): StyledText {
   return new StyledText(lines.flatMap((line, index) => index === 0 ? line : [chunk('\n'), ...line]))
 }
 
-/** Word-wraps at the width, keeping a word that ends exactly on the last column. */
-export function wrap(value: string, width: number): string[] {
+/** Prose breaks between words. Code keeps exact spelling and breaks after a directory when possible. */
+export function wrap(value: string, width: number, mode: 'text' | 'code' = 'text'): string[] {
   if (width <= 0 || value.length === 0) return []
   const lines: string[] = []
   let rest = value
@@ -63,10 +65,11 @@ export function wrap(value: string, width: number): string[] {
       lines.push(rest)
       break
     }
-    const breakAt = rest.slice(0, width + 1).lastIndexOf(' ')
+    const breakAt = mode === 'code' ? rest.lastIndexOf('/', width - 1) + 1 : rest.lastIndexOf(' ', width)
     const take = breakAt <= 0 ? width : breakAt
     lines.push(rest.slice(0, take))
-    rest = rest.slice(take).trimStart()
+    rest = rest.slice(take)
+    if (mode === 'text') rest = rest.trimStart()
   }
   return lines
 }

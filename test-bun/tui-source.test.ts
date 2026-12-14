@@ -3,7 +3,8 @@ import { test } from 'bun:test'
 
 import type { WorkSnapshot } from '../src/types.ts'
 import { outlineStopKeys } from '../src/viewers/tui/navigation-details.ts'
-import { taskRecordView } from '../src/viewers/tui/panes/details.ts'
+import { detailsLines, taskRecordView } from '../src/viewers/tui/panes/details.ts'
+import { detailsScrollOffset } from '../src/viewers/tui/panes/screen.ts'
 import { viewerTheme } from '../src/viewers/tui/atoms/theme.ts'
 import { detailsContentWidth } from '../src/viewers/tui/layout.ts'
 
@@ -32,6 +33,9 @@ function workWithModifiedFile(): WorkSnapshot {
 
 test.concurrent('details declarations open source at their exact line and Escape returns', () => {
   const model = navigationWorld()
+  const owner = model.elements.find(element => element.id === 'pleft')!
+  const file = 'src/accounting/operations/order-book.ts'
+  owner.code = [{ scanner: 'typescript', file, lines: 120 }]
   let state: ViewerState = {
     ...initialState(model),
     currentId: 'observed:pleft',
@@ -40,33 +44,54 @@ test.concurrent('details declarations open source at their exact line and Escape
     codeStructure: {
       elementId: 'observed:pleft',
       files: [{
-        file: 'src/orders.ts',
+        file,
         declarations: [{
           kind: 'type',
           name: 'OrderBook',
           line: 5,
           visibility: 'public',
           entry: true,
-          members: [{ name: 'total', line: 6, visibility: 'public', entry: false }],
+          members: [{ name: 'totalWithOutstandingDiscounts', line: 6, visibility: 'public', entry: false }],
         }],
       }],
     },
   }
 
+  const width = detailsContentWidth(state)
+  const outline = () => {
+    const pane = detailsLines(viewerTheme(), owner, model, width, 'how', undefined, state.actionCursor, state.codeStructure?.files)
+    const rows = pane.lines.map(line => line.map(part => part.text).join(''))
+    for (const row of rows) assert.ok(row.length <= width, `Outline spills out of the pane: ${row}`)
+    const height = 8
+    const top = detailsScrollOffset(pane, 0, height)
+    const visible = rows.slice(top, top + height).map(row => row.trim()).join('')
+    return { rows, visible, selected: rows[pane.cursor ?? -1] }
+  }
   const stops = outlineStopKeys(state)
   assert.equal(stops.length, 2)
   state = reduceViewer(model, state, 'down')
   assert.equal(state.actionCursor, stops[0])
+  const type = outline()
+  assert.ok(type.rows.map(row => row.trim()).join('').includes(file))
+  assert.ok(type.rows.some(row => row.includes('order-book.ts')))
+  assert.ok(type.rows.some(row => row.includes('120 lines')))
+  assert.ok(type.selected?.includes('OrderBook'))
   state = reduceViewer(model, state, 'enter')
-  assert.deepEqual(state.sourceView, { file: 'src/orders.ts', line: 5, returnScroll: 0 })
+  assert.deepEqual(state.sourceView, { file, line: 5, returnScroll: 0 })
   assert.equal(state.detailsScroll, 2)
   state = reduceViewer(model, state, 'dismiss')
   assert.equal(state.sourceView, undefined)
   assert.equal(state.actionCursor, stops[0])
   state = reduceViewer(model, state, 'down')
+  assert.equal(state.actionCursor, stops[1])
+  const member = outline()
+  assert.ok(member.visible.includes('totalWithOutstandingDiscounts()'))
+  assert.ok(member.visible.includes('line 6'))
+  assert.ok(member.selected?.includes('totalWith'))
   for (let step = 0; step < 5; step++) state = reduceViewer(model, state, 'down')
   const before = state
   state = reduceViewer(model, state, 'enter')
+  assert.deepEqual(state.sourceView, { file, line: 6, returnScroll: before.detailsScroll })
   state = reduceViewer(model, state, 'down')
   state = reduceViewer(model, state, 'dismiss')
   assert.equal(state.detailsScroll, before.detailsScroll)

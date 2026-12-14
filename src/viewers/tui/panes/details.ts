@@ -23,7 +23,7 @@ import type {
 } from '../../../types.ts'
 import type { TaskFileDiff } from '../../source/diff.ts'
 import type { CodeDeclaration, CodeFile, CodeSymbol } from '../../source/structure.ts'
-import { accent, bold, chunk, dim, kindMark, plain, styleRow, wrap, type Line, type PaneLines } from './text.ts'
+import { accent, bold, chunk, dim, kindMark, lineWidth, plain, styleRow, wrap, type Line, type PaneLines } from './text.ts'
 
 export const DETAILS_TABS: readonly DetailsTab[] = ['what', 'how', 'tasks']
 export const DETAILS_TAB_NAMES: Record<DetailsTab, string> = { what: 'What', how: 'How', tasks: 'Tasks' }
@@ -46,7 +46,7 @@ function tagRows(theme: ViewerTheme, element: AnnotatedElement, width: number): 
 }
 
 /** A file's outline rows as the How tab lists them: each declaration, followed by a type's members. */
-export function outlineSymbols(file: CodeFile): CodeSymbol[] {
+export function outlineSymbols(file: CodeFile): (CodeDeclaration | CodeSymbol)[] {
   return file.declarations.flatMap(declaration => [declaration, ...(declaration.kind === 'type' ? declaration.members : [])])
 }
 
@@ -55,32 +55,44 @@ export function outlineRowKey(file: string, row: number): string {
   return `${file}#${row}`
 }
 
-/** A function with its parentheses, a type, or a member: its line and what it is. */
-function declarationRows(
-  theme: ViewerTheme,
-  file: string,
-  declaration: CodeDeclaration,
-  symbols: readonly CodeSymbol[],
-  width: number,
-  actionCursor: string | undefined,
-  findings: readonly ArchitectureFinding[],
-  indent = '',
-): PaneLines {
-  const facts = [declaration.entry ? 'entry' : undefined, declaration.visibility, declaration.kind === 'function' ? undefined : declaration.kind, `line ${declaration.line}`].filter(fact => fact !== undefined).join(' · ')
-  const name = declaration.kind === 'function' ? `${declaration.name}()` : declaration.name
-  const key = outlineRowKey(file, symbols.indexOf(declaration))
-  const lines: Line[] = [styleRow(theme, [plain(theme, `${indent}${name}`), dim(theme, ` · ${facts}`)], width, false, key === actionCursor)]
-  let cursor = key === actionCursor ? 0 : undefined
-  lines.push(...copyLines(theme, copiesOfSymbol(findings, file, declaration), width, `${indent}  `))
-  if (declaration.kind === 'type') {
-    for (const member of declaration.members) {
-      const memberKey = outlineRowKey(file, symbols.indexOf(member))
-      if (memberKey === actionCursor) cursor = lines.length
-      lines.push(styleRow(theme, [plain(theme, `${indent}  ${member.name}()`), dim(theme, ` · ${member.visibility} · line ${member.line}`)], width, false, memberKey === actionCursor))
-      lines.push(...copyLines(theme, copiesOfSymbol(findings, file, member), width, `${indent}    `))
-    }
+/** Wrap within the indentation, keeping short names and their details on one line. */
+function outlineLines(theme: ViewerTheme, width: number, indent: string, name: string, facts: string): Line[] {
+  const available = Math.max(1, width - indent.length)
+  const lines: Line[] = wrap(name, available, 'code').map(part => [plain(theme, indent + part)])
+  if (!facts) return lines
+  const last = lines.at(-1)
+  const suffix = ` · ${facts}`
+  if (last !== undefined && lineWidth(last) + suffix.length <= width) {
+    last.push(dim(theme, suffix))
+  } else {
+    for (const part of wrap(facts, available)) lines.push([dim(theme, indent + part)])
   }
-  return { lines, cursor }
+  return lines
+}
+
+function symbolRows(
+  theme: ViewerTheme,
+  width: number,
+  file: string,
+  symbol: CodeDeclaration | CodeSymbol,
+  selected: boolean,
+  findings: readonly ArchitectureFinding[],
+): { lines: Line[]; copies: Line[] } {
+  const kind = 'kind' in symbol ? symbol.kind : 'member'
+  const indent = kind === 'member' ? '    ' : '  '
+  const callable = kind === 'function' || kind === 'member'
+  const name = callable ? `${symbol.name}()` : symbol.name
+  const facts = [
+    symbol.entry && kind !== 'member' ? 'entry' : undefined,
+    symbol.visibility,
+    callable ? undefined : kind,
+    `line ${symbol.line}`,
+  ]
+  const lines = outlineLines(theme, width, indent, name, facts.filter(fact => fact !== undefined).join(' · '))
+  return {
+    lines: lines.map(line => styleRow(theme, line, width, false, selected)),
+    copies: copyLines(theme, copiesOfSymbol(findings, file, symbol), width, `${indent}  `),
+  }
 }
 
 function copyLines(
@@ -91,47 +103,48 @@ function copyLines(
 ): Line[] {
   if (copies === undefined) return []
   const lines: Line[] = []
+  const available = Math.max(1, width - indent.length)
   for (const copy of copies.copies) {
-    lines.push(...wrap(`${copy.name}()`, Math.max(1, width - indent.length)).map(row => [plain(theme, `${indent}${row}`)]))
-    lines.push(...wrap(`${copy.file}:${copy.startLine}`, Math.max(1, width - indent.length)).map(row => [dim(theme, `${indent}${row}`)]))
+    lines.push(...wrap(`${copy.name}()`, available, 'code').map(row => [plain(theme, `${indent}${row}`)]))
+    lines.push(...wrap(`${copy.file}:${copy.startLine}`, available, 'code').map(row => [dim(theme, `${indent}${row}`)]))
   }
   if (copies.similar) lines.push([dim(theme, `${indent}not identical`)])
   return lines
 }
 
 /** Each file with its line count, then its declarations in authored order once the structure is read. */
-function codeRows(
+function howLines(
   theme: ViewerTheme,
   element: AnnotatedElement,
+  world: TerminalViewModel,
   width: number,
-  structure: readonly CodeFile[] | undefined,
   actionCursor: string | undefined,
-  findings: readonly ArchitectureFinding[],
+  structure: readonly CodeFile[] | undefined,
 ): PaneLines {
-  if (element.code.length === 0) return { lines: [] }
-  const lines: Line[] = [[], heading(theme, 'Code', width)]
-  let cursor: number | undefined
+  const lines = technologyRows(theme, element, width)
+  const pane: PaneLines = { lines }
+  if (element.code.length === 0) return pane
+  lines.push([], heading(theme, 'Code', width))
+  const findings = world.findings ?? []
   const seen = new Set<string>()
   for (const reference of element.code) {
     if (seen.has(reference.file)) continue
     seen.add(reference.file)
-    const count = reference.lines === undefined ? '' : ` · ${reference.lines} lines`
-    lines.push([plain(theme, reference.file), dim(theme, count)])
+    const count = reference.lines === undefined ? '' : `${reference.lines} lines`
+    lines.push(...outlineLines(theme, width, '', reference.file, count))
     const outline = structure?.find(file => file.file === reference.file)
-    const symbols = outline === undefined ? [] : outlineSymbols(outline)
-    for (const declaration of outline?.declarations ?? []) {
-      const rows = declarationRows(theme, reference.file, declaration, symbols, width, actionCursor, findings, '  ')
-      if (rows.cursor !== undefined) cursor = lines.length + rows.cursor
-      lines.push(...rows.lines)
+    if (outline === undefined) continue
+    for (const [index, symbol] of outlineSymbols(outline).entries()) {
+      const selected = outlineRowKey(reference.file, index) === actionCursor
+      const rows = symbolRows(theme, width, reference.file, symbol, selected, findings)
+      if (selected) {
+        pane.cursor = lines.length
+        pane.cursorHeight = rows.lines.length
+      }
+      lines.push(...rows.lines, ...rows.copies)
     }
   }
-  return { lines, cursor }
-}
-
-function howLines(theme: ViewerTheme, element: AnnotatedElement, world: TerminalViewModel, width: number, actionCursor: string | undefined, structure: readonly CodeFile[] | undefined): PaneLines {
-  const code = codeRows(theme, element, width, structure, actionCursor, world.findings ?? [])
-  const technology = technologyRows(theme, element, width)
-  return { lines: [...technology, ...code.lines], cursor: code.cursor === undefined ? undefined : technology.length + code.cursor }
+  return pane
 }
 
 /** Beneath a lit row: each relationship it summarizes with both exact ends, led by its description when there are several. */
@@ -234,6 +247,7 @@ export function detailsLines(
     ? howLines(theme, element, world, width, actionCursor, structure)
     : whatLines(theme, element, world, byId, width, pickedId, actionCursor)
   return {
+    ...body,
     lines: [head, ...body.lines],
     ...(body.cursor === undefined ? {} : { cursor: body.cursor + 1 }),
   }
