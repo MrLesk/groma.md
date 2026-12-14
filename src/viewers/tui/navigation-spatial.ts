@@ -1,11 +1,8 @@
 import type { AnnotatedElement, Bounds, C4Kind, TerminalLevel } from '../../types.ts'
 import type { TerminalViewModel } from './model.ts'
 import type { MapDirection, ViewerState } from './navigation.ts'
+import { elementsById } from './navigation-selection.ts'
 import { mapAnchors } from './projection.ts'
-
-function elementsById(model: TerminalViewModel): Map<string, AnnotatedElement> {
-  return new Map(model.elements.map(element => [element.representationId, element]))
-}
 
 export function ancestorOfKind(
   element: AnnotatedElement | undefined,

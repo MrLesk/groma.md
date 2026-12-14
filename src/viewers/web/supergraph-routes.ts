@@ -8,7 +8,7 @@ import {
 } from '../../history/supergraph-history.ts'
 import type { ProjectTree } from '../../project-discovery.ts'
 import { splitSupergraphId } from '../../supergraph.ts'
-import { hasSuperprojectFlow } from '../../supergraph-links.ts'
+import { hasSuperprojectFlow } from '../../supergraph-flows.ts'
 import type { ArchitectureGraph } from '../../types.ts'
 import type { WebPayload } from './payload.ts'
 import { readSource, type SourcePayload } from '../source/read.ts'

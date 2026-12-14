@@ -5,7 +5,7 @@ import { renderFrontmatter } from 'comark/render'
 import { parseArchitectureMarkdown } from './architecture-markdown.ts'
 
 import { GromaFileSystem } from './groma-filesystem.ts'
-import { gromaInitialization } from './initialize.ts'
+import { gromaInitialization } from './project-state.ts'
 import { requireProjectMetadata, requireProjectOverview } from './okf-profile.ts'
 import { parseProjectMarkdown } from './project-markdown.ts'
 import type { MarkdownBlock } from './project-markdown.ts'

@@ -22,8 +22,6 @@ import type {
   RelationshipConnection,
 } from './types.ts'
 
-export { hasSuperprojectFlow } from './supergraph-flows.ts'
-
 const RELATIONSHIPS_REL = 'relationships.md'
 const RELATIONSHIPS_HEADER = `---\ntype: Groma Relationships\ntitle: Relationships\n---\n\nCross-repository interactions between mounted projects.\n`
 

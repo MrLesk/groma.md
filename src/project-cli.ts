@@ -10,7 +10,7 @@ import {
   type MountedProject,
 } from './project-discovery.ts'
 import { superprojectTreeIfConfigured } from './supergraph.ts'
-import { hasSuperprojectFlow } from './supergraph-links.ts'
+import { hasSuperprojectFlow } from './supergraph-flows.ts'
 
 /** Resolves the active Groma repository root from CWD (respecting `.git` boundaries) and optional `--in <project>`. */
 export async function resolveCommandRoot(cwd = process.cwd(), inProject?: string): Promise<string> {

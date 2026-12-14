@@ -1,5 +1,7 @@
 import type { TerminalViewModel } from './model.ts'
-import { syncTree, toggleFlow, type ViewerAction, type ViewerState } from './navigation.ts'
+import type { ViewerAction, ViewerState } from './navigation.ts'
+import { syncTree } from './navigation-selection.ts'
+import { toggleFlow } from './flow-navigation.ts'
 import { levelFor } from './navigation-spatial.ts'
 import { semanticTreeRows, type TreeRow, type TreeState } from './tree.ts'
 

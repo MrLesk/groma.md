@@ -1,6 +1,6 @@
 import type { ArchitectureSearch } from '../../search.ts'
 import type { TerminalViewModel } from './model.ts'
-import { syncTree } from './navigation.ts'
+import { syncTree } from './navigation-selection.ts'
 import type { ViewerState } from './navigation.ts'
 import { levelFor } from './navigation-spatial.ts'
 import type { AnnotatedElement, TerminalLevel } from '../../types.ts'

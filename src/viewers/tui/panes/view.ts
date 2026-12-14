@@ -2,7 +2,8 @@ import { hasComponents, isEmptyWorld, noComponentsHint, noComponentsTitle } from
 import type { ViewerTheme } from '../atoms/theme.ts'
 import type { ProjectedFlowStep } from '../flow.ts'
 import type { TerminalViewModel } from '../model.ts'
-import { detailsTabs, pickedCommandId, type LitAction, type ViewerState } from '../navigation.ts'
+import type { LitAction, ViewerState } from '../navigation.ts'
+import { detailsTabs, elementsById, pickedCommandId } from '../navigation-selection.ts'
 import { detailsContentWidth, terminalLayout } from '../layout.ts'
 import { ancestorOfKind, canEnter } from '../navigation-spatial.ts'
 import type { TerminalProjection } from '../projection.ts'
@@ -45,7 +46,7 @@ function actionTitle(world: TerminalViewModel, lit: LitAction, step: ProjectedFl
 /** Inside a container map: the scope path with its component count. */
 function scopeStats(world: TerminalViewModel, state: ViewerState, selected: AnnotatedElement | undefined): string | undefined {
   if (state.level !== 'components') return undefined
-  const byId = new Map(world.elements.map(item => [item.representationId, item]))
+  const byId = elementsById(world)
   const container = ancestorOfKind(selected, 'container', byId)
   if (container === undefined) return undefined
   const system = ancestorOfKind(container, 'system', byId)

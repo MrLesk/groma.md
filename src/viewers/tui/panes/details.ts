@@ -7,7 +7,9 @@ import type { ProjectProfile } from '../../../project-profile.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
 import type { TerminalViewModel } from '../model.ts'
 import { KEYS_BOX } from '../keys.ts'
-import { selectionFlows, selectionPairs, type DetailsTab } from '../navigation.ts'
+import type { DetailsTab } from '../navigation.ts'
+import { elementsById, selectionPairs } from '../navigation-selection.ts'
+import { flowsThrough } from '../../flows.ts'
 import { workRowId, workRows, workRowSelection, type WorkListSettings } from '../work/model.ts'
 import { workListLines } from './hierarchy.ts'
 import { taskFileRows } from './code.ts'
@@ -195,7 +197,7 @@ function whatLines(theme: ViewerTheme, element: AnnotatedElement, world: Termina
     const active = row.relationships[0]!.id === pickedId
     lines.push(...relationshipLines(theme, row, byId, width, active, atCursor))
   }
-  const flows = selectionFlows(world, element.representationId)
+  const flows = flowsThrough(element.representationId, world)
   if (flows.length > 0) lines.push([], heading(theme, 'Flows', width))
   for (const flow of flows) {
     const atCursor = flow.id === actionCursor
@@ -219,7 +221,7 @@ export function detailsLines(
   structure: readonly CodeFile[] | undefined,
   workList?: WorkListSettings,
 ): PaneLines {
-  const byId: Elements = new Map(world.elements.map(item => [item.representationId, item]))
+  const byId = elementsById(world)
   const head: Line = [
     kindMark(theme, element.kind, element.external),
     chunk(` ${kindLabel(element.kind, element.external)}`, theme.foreground, element.external ? TextAttributes.DIM : 0),

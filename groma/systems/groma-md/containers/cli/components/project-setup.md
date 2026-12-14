@@ -21,6 +21,8 @@ groma:
       file: src/project-markdown.ts
     - scanner: typescript
       file: src/project-discovery.ts
+    - scanner: typescript
+      file: src/project-state.ts
   color: blue
   icon: wand
 description: Creates project records and guides first-time scanner selection

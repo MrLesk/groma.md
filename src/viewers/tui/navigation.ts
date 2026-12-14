@@ -1,7 +1,6 @@
 import type { TaskDiffPayload } from '../source/diff.ts'
 import { flowsThrough } from '../flows.ts'
-import { parentOfElements, relationshipPairs, type RelationshipPair } from '../relationship-text.ts'
-import { reduceFlowReading } from './flow-navigation.ts'
+import { reduceFlowReading, toggleFlow } from './flow-navigation.ts'
 import type { PaneVisibility } from './layout.ts'
 import {
   canEnter,
@@ -12,7 +11,8 @@ import {
   moveView,
 } from './navigation-spatial.ts'
 import { compareSemanticElements } from '../../element-order.ts'
-import { ancestorsOf, initialTree } from './tree.ts'
+import { detailsTabs, elementsById, pickedCommandId, pickedPair, selectionPairs, syncTree } from './navigation-selection.ts'
+import { initialTree } from './tree.ts'
 import type { TreeState } from './tree.ts'
 import type { TerminalViewModel } from './model.ts'
 import type { SearchState } from './navigation-search.ts'
@@ -99,10 +99,6 @@ export interface ViewerState {
   workList?: WorkListSettings
 }
 
-function elementsById(world: TerminalViewModel): Map<string, AnnotatedElement> {
-  return new Map(world.elements.map(element => [element.representationId, element]))
-}
-
 export function defaultSelection(
   world: TerminalViewModel,
   level: TerminalLevel,
@@ -130,13 +126,6 @@ export function initialState(world: TerminalViewModel): ViewerState {
   }
 }
 
-/** Actor flows have no build tab; component tasks remain beside meaning and evidence. */
-export function detailsTabs(world: TerminalViewModel, currentId: string | undefined): DetailsTab[] {
-  const element = world.elements.find(item => item.representationId === currentId)
-  if (element?.kind === 'actor') return ['what']
-  return element?.kind === 'component' ? ['what', 'how', 'tasks'] : ['what', 'how']
-}
-
 /** The pickable command rows the details pane shows for its tab. */
 export function detailsCommands(
   world: TerminalViewModel,
@@ -146,31 +135,7 @@ export function detailsCommands(
   if (state.currentId === undefined) return []
   // A relationship pair is picked by its first relationship.
   const relationships = selectionPairs(world, state.currentId).map(pair => pair.relationships[0]!)
-  return [...relationships, ...selectionFlows(world, state.currentId)]
-}
-
-/** Authored flows containing this element or an endpoint inside it. */
-export function selectionFlows(world: TerminalViewModel, elementId: string): ArchitectureFlow[] {
-  return flowsThrough(elementId, world)
-}
-
-/** The selection's relationship pairs in the details pane's order: outgoing pairs, then incoming ones. */
-export function selectionPairs(world: TerminalViewModel, elementId: string): RelationshipPair[] {
-  const pairs = relationshipPairs(world.relationships, elementId, parentOfElements(world.elements))
-  return [...pairs.filter(pair => pair.outgoing), ...pairs.filter(pair => !pair.outgoing)]
-}
-
-/** The selection's pair holding the picked relationship. */
-function pickedPair(world: TerminalViewModel, state: Pick<ViewerState, 'currentId' | 'activeActionId'>): RelationshipPair | undefined {
-  if (state.currentId === undefined) return undefined
-  return selectionPairs(world, state.currentId)
-    .find(pair => pair.relationships.some(relationship => relationship.id === state.activeActionId))
-}
-
-/** The details command id of the picked action: a flow's own id, or the first relationship of the pair holding the picked relationship. */
-export function pickedCommandId(world: TerminalViewModel, state: Pick<ViewerState, 'currentId' | 'activeActionId'>): string | undefined {
-  const pair = pickedPair(world, state)
-  return pair === undefined ? state.activeActionId : pair.relationships[0]!.id
+  return [...relationships, ...flowsThrough(state.currentId, world)]
 }
 
 /** One focused flow or relationship, with every relationship a picked details pair summarizes. */
@@ -200,26 +165,6 @@ function resolve(
     ? defaultSelection(world, state.level)
     : byId.get(state.currentId) ?? defaultSelection(world, state.level)
   return { selected, currentId: selected?.representationId }
-}
-
-/**
- * Selection changes keep the panes in step: the tree cursor follows, its path unhides, and the details scroll
- * returns to the top. A newly opened element starts on What, as the web details do; the same one keeps its tab.
- */
-export function syncTree(world: TerminalViewModel, previous: ViewerState, changes: Partial<ViewerState>): ViewerState {
-  const state = { ...previous, ...changes }
-  const path = ancestorsOf(state.currentId, elementsById(world))
-  const collapsed = new Set(
-    [...state.tree.collapsed].filter(id => !path.has(id)),
-  )
-  const kept = state.currentId === previous.currentId && detailsTabs(world, state.currentId).includes(state.detailsTab)
-  return {
-    ...state,
-    tree: { ...state.tree, cursor: state.currentId, collapsed },
-    flowReading: false,
-    detailsScroll: 0,
-    detailsTab: kept ? state.detailsTab : 'what',
-  }
 }
 
 function reduceMapNavigation(world: TerminalViewModel, state: ViewerState, action: MapViewerAction): ViewerState {
@@ -266,7 +211,7 @@ function reduceShortcuts(world: TerminalViewModel, current: ViewerState, action:
     return reducePaneKeys(world, current, action)
   }
   if (action === 'dismiss') return dismissDetailsMode(current) ?? reduceFlowReading(world, current, action)
-  return reduceFlowKeys(world, current, action) ?? reduceFlowReading(world, current, action)
+  return reduceFlowReading(world, current, action)
 }
 
 function dismissDetailsMode(current: ViewerState): ViewerState | undefined {
@@ -276,29 +221,6 @@ function dismissDetailsMode(current: ViewerState): ViewerState | undefined {
   if (current.keys) return { ...current, keys: false, focus: 'architecture', detailsScroll: 0 }
   if (current.profile) return { ...current, profile: false, focus: 'architecture', detailsScroll: 0 }
   return undefined
-}
-
-function reduceFlowKeys(world: TerminalViewModel, current: ViewerState, action: MapViewerAction): ViewerState | undefined {
-  if (action === 'clear-action') {
-    return clearFlow(current)
-  }
-  if (action !== 'step-action') return undefined
-  const flow = world.flows.find(flow => flow.id === current.activeActionId)
-  return flow === undefined ? current : { ...current, actionStep: ((current.actionStep ?? -1) + 1) % flow.steps.length, flowReading: true, focus: 'details' }
-}
-
-function clearFlow(current: ViewerState): ViewerState {
-  return { ...current, activeActionId: undefined, flowReading: false, actionStep: undefined, detailsScroll: 0 }
-}
-
-/** Opening a flow changes its reader and route emphasis, never map scope or geometry. */
-export function toggleFlow(current: ViewerState, id: string): ViewerState {
-  if (current.activeActionId === id) return clearFlow(current)
-  return {
-    ...current, activeActionId: id, actionStep: undefined, flowReading: true, focus: 'details',
-    profile: false, keys: false, sourceView: undefined, taskRecord: undefined, work: undefined,
-    panes: { ...current.panes, details: true }, detailsScroll: 0,
-  }
 }
 
 function reduceSelectionDetails(world: TerminalViewModel, current: ViewerState, action: MapViewerAction): ViewerState {

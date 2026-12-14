@@ -9,9 +9,9 @@ import {
   initializeGroma,
   type GromaInitInput,
   type GromaInitResult,
-  gromaInitialization,
   type GromaInitPrompts,
 } from './initialize.ts'
+import { gromaInitialization } from './project-state.ts'
 import { formatScanSummary, scanRepository } from './scanner.ts'
 import { NOT_INITIALIZED, type GromaDirectory } from './groma-filesystem.ts'
 import { c4Kind } from './okf-profile.ts'

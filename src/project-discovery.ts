@@ -7,6 +7,7 @@ import { readGromaConfig, updateGromaConfig, writeGromaConfig } from './config.t
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { kebabCase } from './naming.ts'
 import { loadProjectProfile } from './project-profile.ts'
+import { hasArchitectureBundle } from './project-state.ts'
 
 const MAX_PROJECT_DEPTH = 16
 
@@ -50,7 +51,7 @@ export interface ProjectTree {
 function hasInitializedGromaMarker(folder: string): boolean {
   const filesystem = GromaFileSystem.find(folder)
   if (filesystem === undefined) return false
-  return filesystem.exists('config.json') || (filesystem.exists('index.md') && filesystem.exists('project.md'))
+  return filesystem.exists('config.json') || hasArchitectureBundle(filesystem)
 }
 
 /**
@@ -79,11 +80,6 @@ export async function directoryIdentity(folder: string): Promise<{ canonicalRoot
   } catch {
     return undefined
   }
-}
-
-function hasArchitectureBundle(folder: string): boolean {
-  const filesystem = GromaFileSystem.find(folder)
-  return filesystem?.exists('index.md') === true && filesystem.exists('project.md')
 }
 
 function formatRelative(fromRoot: string, targetRoot: string): string {
@@ -181,8 +177,9 @@ export async function resolveProjectTree(repositoryRoot: string): Promise<Projec
   const root = path.resolve(repositoryRoot)
   const rootProfile = await loadProjectProfile(root).catch(() => undefined)
   const rootDirInfo = await directoryIdentity(root)
-  const rootHasBundle = hasArchitectureBundle(root)
-  const rootConfig = GromaFileSystem.find(root) !== undefined ? await readGromaConfig(root) : { projects: undefined }
+  const filesystem = GromaFileSystem.find(root)
+  const rootHasBundle = hasArchitectureBundle(filesystem)
+  const rootConfig = filesystem !== undefined ? await readGromaConfig(root) : { projects: undefined }
   const visited = new Map<string, MountedProject>()
   const ordered: MountedProject[] = []
 
@@ -199,7 +196,7 @@ export async function resolveProjectTree(repositoryRoot: string): Promise<Projec
 
     const { canonicalRoot, identity } = dirInfo!
     const profile = await loadProjectProfile(canonicalRoot).catch(() => undefined)
-    const hasBundle = hasArchitectureBundle(canonicalRoot)
+    const hasBundle = hasArchitectureBundle(GromaFileSystem.find(canonicalRoot))
     const childConfig = await readNodeChildPaths(canonicalRoot)
     const uninitializedError = nodeInitError(hasBundle, canonicalRoot, relativePath, childConfig)
 

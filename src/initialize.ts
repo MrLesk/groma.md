@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { initializeAgentInstructions } from './agent-instructions.ts'
 import { recordDefaultWebHost } from './config.ts'
 import {
@@ -26,26 +25,6 @@ export interface GromaInitResult {
   directory: GromaDirectory
   projectName: string
   status: 'initialized' | 'unchanged' | 'updated'
-}
-
-function hasConfiguredProjects(filesystem: GromaFileSystem | undefined): boolean {
-  if (filesystem === undefined || !filesystem.exists('config.json')) return false
-  try {
-    const parsed = JSON.parse(readFileSync(filesystem.absolute('config.json'), 'utf8')) as { projects?: unknown } | null
-    return Array.isArray(parsed?.projects) && parsed.projects.some(entry => typeof entry === 'string' && entry.trim() !== '')
-  } catch {
-    return false
-  }
-}
-
-/** A storage folder is initialized when it holds a project bundle or lists child projects in config.json. */
-export function gromaInitialization(repositoryRoot: string): { directory?: GromaDirectory; initialized: boolean } {
-  const filesystem = GromaFileSystem.find(repositoryRoot)
-  const hasBundle = filesystem?.exists('index.md') === true && filesystem.exists('project.md')
-  return {
-    directory: filesystem?.directory,
-    initialized: hasBundle || hasConfiguredProjects(filesystem),
-  }
 }
 
 async function existingProjectProfile(

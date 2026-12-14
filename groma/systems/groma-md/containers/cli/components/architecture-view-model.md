@@ -11,6 +11,7 @@ groma:
   code:
     - scanner: typescript
       file: src/core.ts
+      symbol: loadAnnotatedArchitecture
     - scanner: typescript
       file: src/plain-world.ts
     - scanner: typescript
@@ -27,6 +28,8 @@ groma:
       file: src/supergraph-links.ts
     - scanner: typescript
       file: src/supergraph-flows.ts
+    - scanner: typescript
+      file: src/annotate.ts
   color: blue
   icon: eye
 description: Prepares element details and display order for the viewers

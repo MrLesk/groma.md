@@ -7,7 +7,7 @@ import {
   setUpBacklog,
   type RepositoryInitDependencies,
 } from '../../init-command.ts'
-import { gromaInitialization } from '../../initialize.ts'
+import { gromaInitialization } from '../../project-state.ts'
 import { pluginPresence, restoreMissingPlugins } from '../../plugins/management.ts'
 import { loadProjectProfile } from '../../project-profile.ts'
 import { discoverScanners, type ScannerDiscovery } from '../../scanner/modules/discovery.ts'
