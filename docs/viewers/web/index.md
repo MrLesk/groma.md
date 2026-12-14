@@ -176,6 +176,13 @@ Open Graph generation for both export and live delivery.
 
 ## Layout and panels
 
+Below 900 CSS pixels, the standalone and embedded maps start with the hierarchy
+collapsed. Opening an item replaces the hierarchy with its details. Close the
+panel to return to the map. A direct link still opens the selected item. Fit
+uses the map width behind the panel, so opening a reader leaves the camera
+room to show the selection. At 900 pixels and wider the two panels can stay
+open side by side.
+
 ### Empty states and first-scan curation
 
 - An empty world shows a welcome card with the project name and **Set up scanners**

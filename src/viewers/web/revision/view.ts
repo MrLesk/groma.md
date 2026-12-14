@@ -100,7 +100,6 @@ export const revisionCss = `
     #revision[data-editing] .revision-search { flex: 1 1 0; width: auto; }
     .time-machine:has(#revision[data-editing]) { flex: 1 1 auto; }
   }
-  /* At the page's minimum width both short IDs still read whole once the gaps tighten. */
   @media (max-width: 1000px) {
     .revision-field { padding: 0 3px; }
     .revision-vs { margin: 0; padding: 0 4px; }

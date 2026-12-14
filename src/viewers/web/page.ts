@@ -31,7 +31,7 @@ import { colorSwatchesCss } from './organisms/color-swatches.ts'
 import { iconPickerCss } from './organisms/icon-picker.ts'
 import { glyphCss } from './icons/glyph-element.ts'
 import { motionCss } from './chrome/motion.ts'
-import { detailsPanelCss } from './chrome/shell.ts'
+import { detailsPanelCss, mobileMapCss } from './chrome/shell.ts'
 import { flowRowCss } from './flow/row.ts'
 import { mapCss } from './iso/painting/style.ts'
 import { factRowCss } from './atoms/fact-row.ts'
@@ -92,7 +92,7 @@ const style = `
     --hierarchy-inset: var(--hierarchy-column);
     --details-inset: var(--details-column);
   }
-  html { margin: 0; height: 100%; overflow-x: auto; overflow-y: hidden; background: var(--paper); }
+  html { margin: 0; height: 100%; overflow: hidden; background: var(--paper); }
   *, *::before, *::after { box-sizing: border-box; }
   /*
    * The chrome is placed from the body's edges and the map from the window's, so an inset moves only the chrome.
@@ -103,7 +103,6 @@ const style = `
     --chrome-width: calc(100vw - 2 * var(--chrome-inset, 0px));
     margin: var(--chrome-inset, 0px);
     height: calc(100% - 2 * var(--chrome-inset, 0px));
-    min-width: 900px;
     overflow: hidden;
     background: transparent;
     position: relative;
@@ -112,12 +111,11 @@ const style = `
     line-height: 1.5;
     color: var(--ink);
   }
-  body[data-embed="backlog"] { min-width: 0; }
   .repository-link { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
   body.hierarchy-collapsed { --hierarchy-inset: 44px; }
   body.details-hidden { --details-inset: 0px; }
   body[data-delivery="published"] .project-edit { display: none; }
-  body.hud-hidden { min-width: 0; display: block; padding: 0; }
+  body.hud-hidden { display: block; padding: 0; }
   body.hud-hidden #header,
   body.hud-hidden #hierarchy,
   body.hud-hidden #details,
@@ -314,7 +312,7 @@ const style = `
 ${floatingBarCss}${chromeCss}${anchoredPopoverCss}${creditsCss}${motionCss}${revisionCss}${searchCss}${highlightCss}${sourceCss}${fileDiffCss}${taskDiffCss}${comparisonDetailsCss}${hierarchyComparisonCss}${comparisonControlCss}${backlogMarkCss}${workBadgeCss}${workDetailsCss}${flowRowCss}${mapCss}${pinsCss}${workCss}${tipCss}${projectEditorCss}
 ${emptyStateCss}
 ${addDialogCss}${editorCss}
-${relationshipCardCss}${selectionDetailsCss}${writeFormCss}${writeViewCss}${factRowCss}${tagsFieldCss}${mapDebugCss}${detailsPanelCss}${tagFocusCss}${tagListCss}${mapViewCss}${c4FilterCss}${choiceFieldCss}${colorSwatchesCss}${iconPickerCss}${glyphCss}`
+${relationshipCardCss}${selectionDetailsCss}${writeFormCss}${writeViewCss}${factRowCss}${tagsFieldCss}${mapDebugCss}${detailsPanelCss}${tagFocusCss}${tagListCss}${mapViewCss}${c4FilterCss}${choiceFieldCss}${colorSwatchesCss}${iconPickerCss}${glyphCss}${mobileMapCss}`
 
 function legend(): string {
   return legendKinds.map(line => {
@@ -428,7 +426,7 @@ export function renderPage(payload: WebBootPayload, url?: URL): string {
   const homeLabel = payload.delivery.kind === 'live' ? (payload.delivery.workspaceLabel ?? 'Projects') : 'Projects'
   const brand = payload.delivery.kind === 'live' && payload.delivery.workspaceUrl !== undefined && switcher === ''
     ? `<a class="header-home" href="${escaped(payload.delivery.workspaceUrl)}${suffix}" title="${escaped(homeLabel)}">${lockup}<span class="header-label">${escaped(homeLabel)}</span></a>` : lockup
-  return `<!doctype html><html${themeAttr}><head><meta charset="utf-8"><title>${escaped(payload.project?.title ?? 'Groma')}</title>`
+  return `<!doctype html><html${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escaped(payload.project?.title ?? 'Groma')}</title>`
     + sharingMetadata(payload.project, payload.themes, url)
     + `<style>${style}${themeCss(payload.themes)}</style></head><body data-delivery="${payload.delivery.kind}"${inBacklog ? ' data-embed="backlog"' : ''}${chromeInset(url)}>`
     + `<header id="header"><div class="header-context">${brand}${switcher}<span id="stats"></span>${readOnly}${revisionControl(payload, { history: historyIcon, loader: revisionLoader })}</div>`

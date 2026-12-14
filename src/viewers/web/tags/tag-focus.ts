@@ -193,7 +193,6 @@ export const tagFocusCss = `
   @container (max-width: 520px) {
     #tag-control { position: static; }
   }
-  /* At the page's minimum width of 900px the toolbar has 212px. Keep room for the chips to scroll. */
   @container (max-width: 260px) {
     .tag-bar { gap: 3px; padding-inline: 3px; }
     .tags-button { gap: 3px; padding-inline: 4px; }

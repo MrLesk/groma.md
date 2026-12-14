@@ -5,10 +5,26 @@ import { withFixture } from './helpers.ts'
 import { sheetScene } from '../src/sheet/scene.ts'
 import type { Point } from '../src/types.ts'
 import { fitArchitecture, fitCamera, zoomAbout, type Camera } from '../src/viewers/web/iso/camera/camera.ts'
+import { mapFrame } from '../src/viewers/web/chrome/frame.ts'
 import { boundsOf, projectScene } from '../src/viewers/web/iso/projection/project.ts'
 import { sceneAtSeparation } from '../src/viewers/web/iso/projection/separation.ts'
 
 const viewport = { width: 800, height: 600 }
+
+test.concurrent('Fit on a phone keeps the same map behind either open panel', () => {
+  const rect = (width: number, height: number) => ({ width, height, left: 0, top: 0, right: width, bottom: height })
+  const phone = rect(390, 740)
+  const header = rect(390, 96)
+  const bounds = { x: 0, y: 0, width: 800, height: 300 }
+  const fit = (hierarchyWidth: number, detailsOpen: boolean) => {
+    const frame = mapFrame(phone, header, rect(hierarchyWidth, 740), { left: 18, hidden: !detailsOpen }, true)
+    return fitCamera(bounds, frame)
+  }
+  const mapOnly = fit(0, false)
+  expect(mapOnly.k).toBeGreaterThan(0)
+  expect(fit(360, false)).toEqual(mapOnly)
+  expect(fit(0, true)).toEqual(mapOnly)
+})
 
 async function map(separation: number) {
   const world = await withFixture(path.resolve(import.meta.dir, '../test/fixtures/flows'), loadAnnotatedArchitecture)

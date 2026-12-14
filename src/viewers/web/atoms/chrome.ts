@@ -63,6 +63,10 @@ export const chromeCss = `
 /** Below this width the header is narrow: it names revisions by tag or short ID and drops the words it can do without. */
 export const NARROW_HEADER = '(max-width: 1080px)'
 
+/** Below this width the hierarchy and details overlay the map instead of taking camera space. */
+export const MOBILE_MAP_WIDTH = 900
+export const MOBILE_MAP = `(width < ${MOBILE_MAP_WIDTH}px)`
+
 /** A small line icon that marks a control in the chrome. `body` is the SVG drawing inside a 24 by 24 box. */
 export const controlIcon = (body: string, className = ''): string => `<svg class="control-icon${className === '' ? '' : ` ${className}`}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
 
@@ -196,8 +200,5 @@ export const mapHeaderCss = `
   /* Below this width a pair's two short IDs fit only once Search folds to its icon as well. */
   @media (max-width: 1000px) {
     body[data-comparison] #header > #web-search:not([data-open]) { ${foldSearch} }
-  }
-  @media (max-width: 860px) {
-    #header:has(#project-switcher) > #web-search:not([data-open]) { ${foldSearch} }
   }
 `
