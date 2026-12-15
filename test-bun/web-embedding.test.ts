@@ -16,7 +16,6 @@ function page(embedded: boolean) {
   const self = {
     parent: undefined as unknown,
     location: new URL('http://localhost/?embed=backlog'),
-    document: { getElementById: () => null },
     addEventListener(_type: string, listener: (event: Message) => void) { deliver = listener },
   }
   self.parent = embedded ? parent : self

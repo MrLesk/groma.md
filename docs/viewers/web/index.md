@@ -69,7 +69,7 @@ Superprojects compose recursively across nested levels:
 
 - Opening `groma web` in a superproject serves one combined C4 map across all mounted repositories at `/` without starting language compiler sessions on startup.
 - A combined map, at the root or at a nested superproject, runs no scanners, so it shows no scanning warning and no **Plugins** entry. Each project's scanner state and plugins are managed on its own map at `/projects/<key>/`. Set up the superproject root's own scanners with `groma scanner setup` in its folder.
-- The header project switcher navigates between `All projects` (`/`) and any mounted subproject or leaf repository (`/projects/<key>/`), where single-repository scanning and per-repository Git history live. When the superproject root is a Git repository and every mounted `projects` entry is tracked inside its Git tree (as subdirectories or submodule gitlinks), Time Machine is also enabled at `/` and expands submodule gitlinks automatically; for loose sibling checkouts, `/` stays live-only.
+- The header project switcher navigates between `All projects` (`/`) and any mounted subproject or leaf repository (`/projects/<key>/`), where single-repository scanning and per-repository Git history live. A map embedded in Backlog (`?embed=backlog`) has no switcher: Backlog's project sidebar chooses the project it shows. When the superproject root is a Git repository and every mounted `projects` entry is tracked inside its Git tree (as subdirectories or submodule gitlinks), Time Machine is also enabled at `/` and expands submodule gitlinks automatically; for loose sibling checkouts, `/` stays live-only.
 - An external system (`externals/<id>.md`) can declare `groma.project: "../shop-be"` (or `../shop-be#orders`). When opened standalone, its details pane offers switching into that project at `/linked/<id>/`. When both repositories are mounted in the same superproject, Groma hides that external placeholder and its coarse external-system edges so internal `C4 System` and `C4 Container` elements never become route endpoints.
 - Cross-repository relationships and multi-repository flows live in the superproject's own `<groma-root>/relationships.md` (linking exact source files, virtual components, actors, or unmounted external systems) and `<groma-root>/flows/<id>.md` (linking component documents across mounted repositories).
 
@@ -333,8 +333,9 @@ Historical and exported maps are read-only and expose no write controls.
 
 ### Header, search, and controls
 
-The top header groups the groma.md lockup (with the word **Projects** it is the link back
-when a [workspace](#several-projects) serves the project), the project title from `project.md`,
+The top header groups the groma.md lockup (on a project
+[opened from another project's map](#multi-repository-superprojects-and-linked-external-systems),
+the lockup and the other project's name link back to it), the project title from `project.md`,
 system/container/component counts, the revision picker, **Search**, and the view
 controls (**Fit**, `-`, zoom readout, `+`, **Settings**, **Help**, and **Info**):
 

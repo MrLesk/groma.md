@@ -27,6 +27,9 @@ export function bindChromeActions(actions: ShortcutActions): void {
   document.getElementById('details-close')!.addEventListener('click', actions.deselect)
   bindPopover(document.getElementById('help')!)
   bindPopover(document.getElementById('credits')!)
+  // Only a workspace map outside Backlog has a project switcher.
+  const switcher = document.getElementById('project-switcher')
+  if (switcher !== null) bindPopover(switcher)
 }
 
 /** The page elements map orchestration paints into, looked up once. */

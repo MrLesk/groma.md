@@ -416,3 +416,27 @@ test.concurrent('combined superproject maps offer no plugin settings, while a mo
     }
   })
 })
+
+test.concurrent('a map embedded in Backlog leaves project switching to Backlog, while the standalone map keeps its switcher', async () => {
+  await withWorkspaceFolder(async folder => {
+    await writeSuperConfig(folder, ['./first', './second'])
+    const viewer = await startWebViewer(folder, { port: 0, scan: false })
+    try {
+      const headerProjectLinks = async (address: string, search = '') => {
+        await fetch(`${viewer.url}${address}ready`)
+        const links: string[] = []
+        await new HTMLRewriter()
+          .on('#header #project-switcher', { element() { links.push('switcher') } })
+          .on('#header .header-home', { element() { links.push('back link') } })
+          .transform(await fetch(`${viewer.url}${address}${search}`)).text()
+        return links
+      }
+      expect(await headerProjectLinks('/')).toEqual(['switcher'])
+      expect(await headerProjectLinks('/projects/first/')).toEqual(['switcher'])
+      expect(await headerProjectLinks('/', '?embed=backlog')).toEqual([])
+      expect(await headerProjectLinks('/projects/first/', '?embed=backlog')).toEqual([])
+    } finally {
+      await viewer.close()
+    }
+  })
+})

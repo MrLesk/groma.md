@@ -149,7 +149,7 @@ export const mapHeaderCss = `
   body[data-embed="backlog"] #credits,
   body[data-embed="backlog"] #theme,
   body[data-embed="backlog"] #settings-menu:not(:has(#plugins-settings:not([hidden]))) { display: none; }
-  body[data-embed="backlog"][data-comparison] .header-context:not(:has(#project-switcher, .header-home, #read-only)) > .time-machine { margin-left: 0; }
+  body[data-embed="backlog"][data-comparison] .header-context:not(:has(.header-home, #read-only)) > .time-machine { margin-left: 0; }
   #project-switcher { position: relative; flex: 0 1 auto; min-width: 44px; --popover-width: 260px; }
   #project-switcher summary { list-style: none; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border: 1px solid var(--hairline); border-radius: var(--control-radius); background: color-mix(in srgb, var(--paper) 60%, transparent); cursor: pointer; font-weight: 500; color: var(--ink); }
   #project-switcher summary::-webkit-details-marker { display: none; }
@@ -179,7 +179,7 @@ export const mapHeaderCss = `
   @media (max-width: 1180px) {
     .header-context:has(#project-switcher) > svg { display: none; }
     body[data-embed="backlog"] #stats .world-counts { display: none; }
-    body[data-embed="backlog"] .header-context:not(:has(#project-switcher, .header-home, #read-only)) > .time-machine { margin-left: 0; }
+    body[data-embed="backlog"] .header-context:not(:has(.header-home, #read-only)) > .time-machine { margin-left: 0; }
   }
   /* Collapse Search to its icon while choosing a comparison. It expands again on focus. */
   @media (max-width: 1320px) {

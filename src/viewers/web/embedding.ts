@@ -1,6 +1,5 @@
 import { localTaskId } from '../../supergraph-id.ts'
 import type { WorkItem } from '../../types.ts'
-import { bindPopover } from './atoms/popover.ts'
 import type { Camera } from './iso/camera/camera.ts'
 import type { createCameraSession } from './iso/camera/session.ts'
 
@@ -79,8 +78,6 @@ export function bindEmbeddedHost(
     setTheme?: (mode: string) => void
   },
 ): EmbeddedHostBridge {
-  const switcher = page.document.getElementById('project-switcher') as HTMLDetailsElement | null
-  if (switcher !== null) bindPopover(switcher)
   listenForEmbeddedViews(page, options.openView)
   if (!isBacklogMap(page)) return { openTask: () => false }
   if (options.savedCamera) {
@@ -94,7 +91,7 @@ export function bindEmbeddedHost(
     const data = event.data as { gromaTheme?: unknown; gromaClearTask?: unknown } | null
     if (typeof data?.gromaTheme === 'string') {
       options.setTheme?.(data.gromaTheme)
-      for (const anchor of page.document.querySelectorAll<HTMLAnchorElement>('#project-switcher a[href], .header-home[href]')) {
+      for (const anchor of page.document.querySelectorAll<HTMLAnchorElement>('.header-home[href]')) {
         const nextUrl = new URL(anchor.getAttribute('href')!, page.location.href)
         nextUrl.searchParams.set('theme', data.gromaTheme)
         anchor.setAttribute('href', `${nextUrl.pathname}${nextUrl.search}`)

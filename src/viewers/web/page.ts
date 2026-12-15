@@ -422,9 +422,12 @@ export function renderPage(payload: WebBootPayload, url?: URL): string {
   const inBacklog = url?.searchParams.get('embed') === 'backlog'
   const theme = inBacklog ? readTheme(url, AUTO_THEME, payload.themes) : AUTO_THEME
   const themeAttr = theme === AUTO_THEME ? '' : ` data-theme="${escaped(theme)}"`
-  const switcher = projectSwitcher(payload, url)
+  // Backlog's project sidebar chooses which project its embedded map shows, so that map has no switcher of its own.
+  const switcher = inBacklog ? '' : projectSwitcher(payload, url)
   const homeLabel = payload.delivery.kind === 'live' ? (payload.delivery.workspaceLabel ?? 'Projects') : 'Projects'
-  const brand = payload.delivery.kind === 'live' && payload.delivery.workspaceUrl !== undefined && switcher === ''
+  // Only a project opened from another project's map links back to it. A workspace project reaches the others through
+  // the switcher, or inside Backlog through Backlog's sidebar.
+  const brand = payload.delivery.kind === 'live' && payload.delivery.workspaceUrl !== undefined && !payload.delivery.workspaceProjects?.length
     ? `<a class="header-home" href="${escaped(payload.delivery.workspaceUrl)}${suffix}" title="${escaped(homeLabel)}">${lockup}<span class="header-label">${escaped(homeLabel)}</span></a>` : lockup
   return `<!doctype html><html${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escaped(payload.project?.title ?? 'Groma')}</title>`
     + sharingMetadata(payload.project, payload.themes, url)
