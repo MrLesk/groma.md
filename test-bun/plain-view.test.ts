@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test'
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { writes } from '../src/authoring.ts'
 import { annotateArchitecture } from '../src/core.ts'
 import { loadArchitecture } from '../src/architecture-reader.ts'
 import { parseListWindow } from '../src/list-window.ts'
@@ -91,6 +94,58 @@ test.concurrent('an empty section and the closing command print on the page that
   await expectPagesRejoin(overview(plainViewFixture), 4, 0)
   await expectPagesRejoin(record(plainViewFixture, 'shop', true), 2, 1)
   await withFixture(fixture, root => expectPagesRejoin(record(root, 'src/entry.ts', false), 1, 1))
+})
+
+/** The lines of the answer's Steps section. */
+function stepLines(text: string): string[] {
+  const steps = blocks(text).find(block => block.startsWith('Steps\n'))
+  return steps === undefined ? [] : steps.split('\n').slice(2)
+}
+
+test.concurrent('a plain flow numbers its resolved steps in order and keeps the numbers on a later page', async () => {
+  await withFixture(fixture, async root => {
+    const flow = record(root, 'process-request', true)
+    const text = await flow({})
+    expect(text).not.toStartWith('---')
+    expect(text).not.toContain('.md')
+    expect(blocks(text)[0]).toContain('description: Complete two units of requested work.')
+    expect(stepLines(text)).toEqual([
+      '1. requester -> entry | Submit the request',
+      '2. entry -> worker | Run the first unit',
+      '3. worker -> entry | Report progress',
+      '4. entry -> worker | Run the second unit',
+    ])
+    expect(stepLines(await flow({ skip: '2', maxCount: '1' }))).toEqual(['3. worker -> entry | Report progress'])
+    expect(await record(root, 'process-request', false)({})).toStartWith('---')
+  })
+})
+
+test.concurrent('at a superproject root, plain root and mounted flows name the combined map IDs', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'groma-plain-superproject-'))
+  try {
+    await cp(fixture, path.join(root, 'service'), { recursive: true })
+    await mkdir(path.join(root, 'groma'))
+    await writeFile(path.join(root, 'groma/config.json'), JSON.stringify({ projects: ['./service'] }))
+    const rootFlow = await writes.add(root, {
+      thing: 'flow',
+      name: 'Hand off work',
+      overview: 'The requester hands work to the service.',
+      steps: [
+        '| From | To | Action |',
+        '| --- | --- | --- |',
+        '| [Requester](requester) | [Entry](service::entry) | Hand off |',
+        '| [Entry](service::entry) | [Worker](service::worker) | Delegate |',
+      ].join('\n'),
+    })
+    expect(stepLines(await record(root, rootFlow, true)({}))).toEqual([
+      '1. requester -> service::entry | Hand off',
+      '2. service::entry -> service::worker | Delegate',
+    ])
+    expect(stepLines(await record(root, 'service::process-request', true)({}))[0])
+      .toBe('1. requester -> service::entry | Submit the request')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 test.concurrent('a draft summary pages the elements it touches', async () => {

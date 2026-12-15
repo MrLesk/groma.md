@@ -359,7 +359,7 @@ withListWindowOptions(program
   .command('view')
   .description('Open the terminal map or inspect a saved element or source file')
   .argument('[target]', 'element or flow id for complete Markdown, draft id, or exact source file for its owner and file relationships')
-  .option('--plain', 'print actors, systems, their relationships and flows; with an element id, that element, its children, and its incoming and outgoing relationships'))
+  .option('--plain', 'print actors, systems, their relationships and flows; with an element id, that element, its children, and its incoming and outgoing relationships; with a flow id, its numbered steps'))
   .action(async (target: string | undefined, options) => {
     try {
       // A window pages the plain answers; with a record target, --plain alone chooses them over its Markdown.

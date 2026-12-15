@@ -50,7 +50,9 @@ block opts that file out until the next setup.
    systems, the relationships between them, and indexes of flows and drafts.
    `groma view <element-id> --plain` goes one level down: the element, its
    direct children, and the relationships crossing its boundary, split into
-   incoming and outgoing.
+   incoming and outgoing. `groma view <flow-id> --plain` prints the flow's
+   title, description, and overview, then its steps numbered in order, each
+   naming the source and target element IDs and the action.
    Every command whose plain output lists items prints one page of 50 items and
    ends with the printed range, the total, and the command for the following
    items; `--max-count <n>` and `--skip <n>` choose the window as in `git log`,

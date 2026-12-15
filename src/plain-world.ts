@@ -17,6 +17,7 @@ import { ancestorIds, parentOfElements, showsRelationshipText } from './viewers/
 import type {
   AnnotatedElement,
   AnnotatedRelationship,
+  ArchitectureFlow,
   ArchitectureGraph,
   ArchitectureRecords,
 } from './types.ts'
@@ -198,6 +199,34 @@ function formatPlainElement(world: ArchitectureGraph, element: AnnotatedElement,
   }, window)
 }
 
+function flowDetails(flow: ArchitectureFlow): string[] {
+  const lines = [`${flow.id}  flow  ${flow.title}`]
+  if (flow.description !== undefined) lines.push(`description: ${flow.description}`)
+  lines.push(...flow.overview.split(/\n\s*\n/))
+  return lines
+}
+
+/**
+ * A flow as the map walks it: its title, description and overview, then its resolved steps in order as
+ * `n. source -> target | action`. Each step keeps its number in the whole flow, so a later page continues the numbering.
+ */
+function formatPlainFlow(flow: ArchitectureFlow, window: ListWindow): string {
+  const steps = flow.steps.map((step, index) => `${index + 1}. ${step.source} -> ${step.target} | ${step.action}`)
+  return pagedAnswer({
+    head: [plainBlock('Flow', flowDetails(flow))],
+    sections: [{ title: 'Steps', items: steps }],
+  }, window)
+}
+
+/** The plain answer for an element or a flow of the loaded model, or undefined when the target names neither. */
+function plainModelAnswer(model: ArchitectureGraph, target: string, window: ListWindow): string | undefined {
+  const element = model.elements.find(item => item.id === target)
+  if (element !== undefined) return formatPlainElement(model, element, window)
+  const flow = model.flows.find(item => item.id === target)
+  if (flow !== undefined) return formatPlainFlow(flow, window)
+  return undefined
+}
+
 export async function renderPlainWorld(repositoryRoot: string, window: ListWindow): Promise<string> {
   const superTree = await superprojectTreeIfConfigured(repositoryRoot)
   if (superTree !== undefined) {
@@ -296,7 +325,11 @@ async function fileAnswer(
   return { ok: true, text: `${text}\n` }
 }
 
-/** Resolves the target in order: element drill-down (plain only), element, flow or group Markdown, draft summary, source file answer, unknown target. */
+/**
+ * Resolves the target in order: element drill-down or flow steps (plain only), element, flow or group Markdown,
+ * draft summary, source file answer, unknown target. At a superproject root the plain answers name the combined
+ * map's IDs; a qualified target the combined map does not show is answered by its own project.
+ */
 export async function renderPlainRecord(
   repositoryRoot: string,
   target: string,
@@ -306,8 +339,8 @@ export async function renderPlainRecord(
   const superTree = await superprojectTreeIfConfigured(repositoryRoot)
   if (superTree !== undefined) {
     const model = await loadSupergraphFromTree(superTree)
-    const element = plain ? model.elements.find(item => item.id === target) : undefined
-    if (element !== undefined) return { ok: true, text: `${formatPlainElement(model, element, window)}\n` }
+    const answer = plain ? plainModelAnswer(model, target, window) : undefined
+    if (answer !== undefined) return { ok: true, text: `${answer}\n` }
     const { projectKey, localId } = splitSupergraphId(target)
     if (projectKey !== undefined) {
       const child = superTree.architectureProjects.find(project => project.key === projectKey)
@@ -322,8 +355,8 @@ export async function renderPlainRecord(
   return GromaFileSystem.open(repositoryRoot).withRead(async () => {
     const records = await loadArchitecture(repositoryRoot)
     const model = annotateArchitecture(records)
-    const element = plain ? model.elements.find(item => item.id === target) : undefined
-    if (element !== undefined) return { ok: true, text: `${formatPlainElement(model, element, window)}\n` }
+    const answer = plain ? plainModelAnswer(model, target, window) : undefined
+    if (answer !== undefined) return { ok: true, text: `${answer}\n` }
     const documents = [...records.documents, ...records.flows, ...records.groups]
     const documentById = new Map(documents.map(document => [
       requireGromaMapping(document.frontmatter, document.sourceFilename).id,
