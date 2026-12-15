@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { expect, test } from 'bun:test'
 import { createTestRenderer } from '@opentui/core/testing'
 import { mountWelcome } from '../src/welcome.ts'
@@ -27,9 +28,9 @@ test.concurrent('welcome waits for terminal suspension before handing off an act
 })
 
 test.concurrent('the launcher keeps project status and shortcuts visible after resizing to 80 by 24', async () => {
-  const setup = await createTestRenderer({ width: 160, height: 40 })
+  const setup = await createTestRenderer({ width: 200, height: 40 })
   const model = await loadWelcomeModel(viewerFixtureRoot)
-  const folder = `/workspaces/${'subproject/'.repeat(7)}${model.project}`
+  const folder = `/workspaces/${'subproject/'.repeat(7)}${path.basename(viewerFixtureRoot)}`
   try {
     const closed = mountWelcome(setup.renderer, { ...model, folder })
     await setup.renderOnce()

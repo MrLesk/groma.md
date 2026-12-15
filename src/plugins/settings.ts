@@ -64,9 +64,10 @@ function installedSetting(module: ScannerModuleLocation, proposal: ScannerDiscov
 /**
  * The scanner rows and the notice they produce; `readPluginSettings` adds the rows of the other plugin kinds.
  * Product state shared by terminal, web and CLI; no architecture concepts or guessed coverage scores.
+ * `mountsProjects` is true when the folder's config.json lists projects (see scannerNotice).
  */
 export function scannerSettingsState(
-  proposal: ScannerDiscovery, modules: readonly ScannerModuleLocation[], checks: readonly ProjectReadiness[] = [],
+  proposal: ScannerDiscovery, modules: readonly ScannerModuleLocation[], mountsProjects: boolean, checks: readonly ProjectReadiness[] = [],
 ): { plugins: ScannerSetting[]; notice: PluginSettings['notice']; limits: string[] } {
   const scanners = modules.map(module => installedSetting(module, proposal, checks))
   const covered = new Set(scanners.filter(item => item.match === 'matched' && ['ready', 'unchecked'].includes(item.status)).flatMap(item => item.technologies))
@@ -84,7 +85,7 @@ export function scannerSettingsState(
       message: candidate.reason, installSource: candidate.installSource,
     })
   }
-  return { plugins: scanners, notice: scannerNotice(scanners, proposal.limits), limits: proposal.limits }
+  return { plugins: scanners, notice: scannerNotice(scanners, proposal.limits, mountsProjects), limits: proposal.limits }
 }
 
 function workSourceSetting(work: WorkSourceSelection): WorkSourceSetting {
@@ -109,7 +110,8 @@ export async function readPluginSettings(root: string, checks: readonly ProjectR
     const [proposal, modules, workSources, config] = await Promise.all([
       discoverScanners(root, options), configuredScannerModules(root, options), workSourceSettings(root), readGromaConfig(root),
     ])
-    const state = scannerSettingsState(proposal, modules, checks)
+    const mountsProjects = (config.projects ?? []).length > 0
+    const state = scannerSettingsState(proposal, modules, mountsProjects, checks)
     return { ...state, automaticUpdates: config.automaticUpdates !== false, plugins: [...state.plugins, ...workSources] }
   } catch (error) {
     return { automaticUpdates: true, plugins: [], notice: { tone: 'error', message: error instanceof Error ? error.message : String(error) }, limits: [] }

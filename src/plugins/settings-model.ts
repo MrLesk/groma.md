@@ -45,7 +45,12 @@ export function pluginUpgradeAction(plugin: PluginSetting, upgrades: PluginSetti
   return version ? { action: 'update', id: plugin.id, source: `${plugin.name}@${version}` } : undefined
 }
 
-export function scannerNotice(scanners: readonly ScannerSetting[], limits: readonly string[]): PluginSettings['notice'] {
+/**
+ * The scanner line of one folder. `mountsProjects` is true when the folder's config.json lists projects: `groma scan`
+ * there scans each mounted project with that project's own scanners, so the folder has source even when no scanner of
+ * its own matches.
+ */
+export function scannerNotice(scanners: readonly ScannerSetting[], limits: readonly string[], mountsProjects: boolean): PluginSettings['notice'] {
   if (scanners.some(scanner => scanner.status === 'blocked')) return { tone: 'error', message: 'A scanner needs attention. Saved architecture is available.' }
   const matched = scanners.filter(scanner => scanner.match === 'matched')
   const useful = matched.filter(scanner => scanner.status === 'ready' || scanner.status === 'unchecked')
@@ -55,7 +60,9 @@ export function scannerNotice(scanners: readonly ScannerSetting[], limits: reado
   if (gaps.length) return { tone: 'hint', message: 'More scanner support available.' }
   if (limits.length) return { tone: 'hint', message: 'Scanner support could not be fully determined.' }
   if (scanners.some(scanner => scanner.match === 'unknown')) return { tone: 'hint', message: 'Project match unknown for some scanners.' }
-  return { tone: 'neutral', message: matched.length ? '' : 'No source project detected. Showing saved architecture.' }
+  if (matched.length) return { tone: 'neutral', message: '' }
+  if (mountsProjects) return { tone: 'neutral', message: 'Mounted projects scan with their own scanners.' }
+  return { tone: 'neutral', message: 'No source project detected. Showing saved architecture.' }
 }
 
 export function pluginSettingLabel(plugin: PluginSetting): string {

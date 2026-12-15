@@ -8,14 +8,21 @@ function setting(id: string, status: ScannerSetting['status'], match: ScannerSet
 }
 
 test.concurrent('support notices distinguish empty, partial, ready, unknown and failed projects', () => {
-  expect(scannerNotice([], []).tone).toBe('neutral')
-  expect(scannerNotice([setting('rust', 'available')], []).tone).toBe('warning')
-  expect(scannerNotice([setting('react', 'ready'), setting('rust', 'missing')], []).tone).toBe('hint')
-  expect(scannerNotice([setting('react', 'ready'), setting('rust', 'ready')], []).tone).toBe('neutral')
-  expect(scannerNotice([setting('react', 'blocked'), setting('rust', 'ready')], []).tone).toBe('error')
-  expect(scannerNotice([setting('custom', 'ready', 'unknown')], []).tone).toBe('hint')
-  expect(scannerNotice([setting('unrelated', 'unchecked', 'none')], []).tone).toBe('neutral')
-  expect(scannerNotice([], ['Declaration is invalid']).tone).toBe('hint')
+  expect(scannerNotice([], [], false).tone).toBe('neutral')
+  expect(scannerNotice([setting('rust', 'available')], [], false).tone).toBe('warning')
+  expect(scannerNotice([setting('react', 'ready'), setting('rust', 'missing')], [], false).tone).toBe('hint')
+  expect(scannerNotice([setting('react', 'ready'), setting('rust', 'ready')], [], false).tone).toBe('neutral')
+  expect(scannerNotice([setting('react', 'blocked'), setting('rust', 'ready')], [], false).tone).toBe('error')
+  expect(scannerNotice([setting('custom', 'ready', 'unknown')], [], false).tone).toBe('hint')
+  expect(scannerNotice([setting('unrelated', 'unchecked', 'none')], [], false).tone).toBe('neutral')
+  expect(scannerNotice([], ['Declaration is invalid'], false).tone).toBe('hint')
+})
+
+test.concurrent('a folder that mounts projects says they scan on their own unless a scanner of its own matches', () => {
+  expect(scannerNotice([], [], true).message).toContain('Mounted projects')
+  for (const own of [[setting('rust', 'available')], [setting('react', 'ready')]]) {
+    expect(scannerNotice(own, [], true)).toEqual(scannerNotice(own, [], false))
+  }
 })
 
 test.concurrent('an installed equivalent plugin suppresses duplicate official recommendations but unknown plugins do not', () => {
@@ -25,13 +32,13 @@ test.concurrent('an installed equivalent plugin suppresses duplicate official re
     recommendations: [{ id: 'react', package: '@groma/scanner-react', status: 'installable', evidence: [finding], reason: '', installSource: '@groma/scanner-react@1.0.0' }],
   }
   const custom = { id: 'custom', name: 'custom', version: '1.0.0', source: '/plugins/custom', entry: '/plugins/custom/index.ts', include: ['**/*.custom'], status: 'found' as const }
-  const known = scannerSettingsState(proposal, [{ ...custom, discovery: { technologies: ['react'], rules: [] } }])
+  const known = scannerSettingsState(proposal, [{ ...custom, discovery: { technologies: ['react'], rules: [] } }], false)
   expect(known.plugins.map(item => item.id)).toEqual(['custom'])
   expect(known.plugins[0]?.matches).toEqual(['ui/package.json'])
-  const unknown = scannerSettingsState(proposal, [custom])
+  const unknown = scannerSettingsState(proposal, [custom], false)
   expect(unknown.plugins.map(item => item.id)).toEqual(['custom', 'react'])
   expect(unknown.plugins[0]?.match).toBe('unknown')
-  const blocked = scannerSettingsState(proposal, [{ ...custom, discovery: { technologies: ['react'], rules: [] } }], [
+  const blocked = scannerSettingsState(proposal, [{ ...custom, discovery: { technologies: ['react'], rules: [] } }], false, [
     { id: 'custom', package: 'found', project: 'blocked', message: 'Tool unavailable' },
   ])
   expect(blocked.plugins.map(item => item.id)).toEqual(['custom', 'react'])
@@ -53,16 +60,16 @@ test.concurrent('scanner groups follow local availability while preserving proje
   expect(pluginSettingAction(installed)).toEqual({ action: 'retry' })
   expect(pluginSettingAction({ ...installed, status: 'unchecked' })).toBeUndefined()
   expect(pluginSettingAction({ ...installed, status: 'ready' })).toBeUndefined()
-  expect(scannerNotice([{ ...installed, status: 'unchecked' }], []).tone).toBe('neutral')
+  expect(scannerNotice([{ ...installed, status: 'unchecked' }], [], false).tone).toBe('neutral')
 })
 
 test.concurrent('an incompatible recommendation does not make a missing project selection appear installed', () => {
   const proposal: ScannerDiscovery = { findings: [], inventory: [], limits: [], recommendations: [
     { id: 'react', package: '@groma/scanner-react', status: 'incompatible', evidence: [], reason: 'Unsupported technology version' },
   ] }
-  const state = scannerSettingsState(proposal, [{ id: 'react', source: '@groma/scanner-react@1.0.0', status: 'missing' }])
+  const state = scannerSettingsState(proposal, [{ id: 'react', source: '@groma/scanner-react@1.0.0', status: 'missing' }], false)
   expect(state.plugins[0]?.status).toBe('missing')
-  const removed = scannerSettingsState(proposal, [{ id: 'react', source: '@groma/scanner-react@1.0.0', status: 'missing' }], [{ id: 'react', package: 'found', project: 'ready', message: '' }])
+  const removed = scannerSettingsState(proposal, [{ id: 'react', source: '@groma/scanner-react@1.0.0', status: 'missing' }], false, [{ id: 'react', package: 'found', project: 'ready', message: '' }])
   expect(removed.plugins[0]?.status).toBe('missing')
   expect(pluginSettingAction(state.plugins[0]!)).toEqual({ action: 'restore', id: 'react' })
 })

@@ -6,6 +6,7 @@ import packageJson from '../../package.json' with { type: 'json' }
 import { humanInstructionGuides } from '../instructions.ts'
 import { pluginPresence } from '../plugins/management.ts'
 import { readPluginSettings, type PluginSettings } from '../plugins/settings.ts'
+import { loadProjectProfile } from '../project-profile.ts'
 
 export const documentationUrl = 'https://groma.md'
 export const welcomeVersion = packageJson.version
@@ -116,6 +117,7 @@ export interface WelcomeModel {
   pluginSettings?: PluginSettings
   /** The names of the plugins config.json lists that this computer lacks. */
   missingPlugins?: string[]
+  /** The title in project.md, or the folder name when the project has none. */
   project: string
   folder: string
   status: string
@@ -167,8 +169,9 @@ export function fittedFolder(folder: string, width: number): string {
 
 export async function loadWelcomeModel(repositoryRoot: string): Promise<WelcomeModel> {
   const root = path.resolve(repositoryRoot)
+  const profile = await loadProjectProfile(root)
   return {
-    project: path.basename(root),
+    project: profile?.title ?? path.basename(root),
     folder: displayFolder(root),
     status: 'Architecture ready',
     pluginSettings: await readPluginSettings(root),
