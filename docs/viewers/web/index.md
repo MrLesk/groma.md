@@ -68,6 +68,7 @@ A superproject lists relative repository paths under `projects` in `<groma-root>
 Superprojects compose recursively across nested levels:
 
 - Opening `groma web` in a superproject serves one combined C4 map across all mounted repositories at `/` without starting language compiler sessions on startup.
+- A combined map, at the root or at a nested superproject, runs no scanners, so it shows no scanning warning and no **Plugins** entry. Each project's scanner state and plugins are managed on its own map at `/projects/<key>/`. Set up the superproject root's own scanners with `groma scanner setup` in its folder.
 - The header project switcher navigates between `All projects` (`/`) and any mounted subproject or leaf repository (`/projects/<key>/`), where single-repository scanning and per-repository Git history live. When the superproject root is a Git repository and every mounted `projects` entry is tracked inside its Git tree (as subdirectories or submodule gitlinks), Time Machine is also enabled at `/` and expands submodule gitlinks automatically; for loose sibling checkouts, `/` stays live-only.
 - An external system (`externals/<id>.md`) can declare `groma.project: "../shop-be"` (or `../shop-be#orders`). When opened standalone, its details pane offers switching into that project at `/linked/<id>/`. When both repositories are mounted in the same superproject, Groma hides that external placeholder and its coarse external-system edges so internal `C4 System` and `C4 Container` elements never become route endpoints.
 - Cross-repository relationships and multi-repository flows live in the superproject's own `<groma-root>/relationships.md` (linking exact source files, virtual components, actors, or unmounted external systems) and `<groma-root>/flows/<id>.md` (linking component documents across mounted repositories).
@@ -185,8 +186,8 @@ open side by side.
 
 ### Empty states and first-scan curation
 
-- An empty world shows a welcome card with the project name and **Set up scanners**
-  (which opens the Plugins settings dialog in live web delivery).
+- An empty world shows a welcome card with the project name. On a map with
+  **Settings -> Plugins**, it also offers **Set up scanners**, which opens that dialog.
 - A world with existing architecture but no components shows a dismissible notice
   pointing to `groma scanner setup`.
 - When components exist but no element has a description or overview, the
@@ -618,7 +619,8 @@ pins over the same event stream.
 
 ## Settings and project review
 
-- **Settings -> Plugins** (live web only) groups installed scanners, missing team
+- **Settings -> Plugins** (on a project's own live map, not on a combined superproject
+  map) groups installed scanners, missing team
   selections, and detected recommendations (`groma scanner discover`), allowing
   you to install, restore, update, remove, or retry scanners without restarting
   `groma web`. See [Select scanners and check project readiness](../../scanners/setup.md).

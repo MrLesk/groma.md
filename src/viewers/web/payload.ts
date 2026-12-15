@@ -72,6 +72,11 @@ export type WebDelivery =
   | {
     kind: 'live'
     readOnly?: boolean
+    /**
+     * True when the server runs this project's scanners and answers `plugin-settings`. A combined superproject map scans
+     * nothing itself and a read-only map runs no scanner, so neither shows Plugins or a scanning warning.
+     */
+    hasPluginSettings?: boolean
     workspaceUrl?: string
     workspaceLabel?: string
     workspaceProjects?: readonly WorkspaceScopeItem[]

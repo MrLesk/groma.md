@@ -3,8 +3,9 @@
 [`config.json`](../config.md) lists the project's plugins; its page explains how a colleague
 restores them. This page covers the plugins screen and scanner setup.
 
-Open **Plugins** from the groma.md splash screen (`s`), the terminal map
-(`Shift+S`), or **Settings → Plugins** in the web toolbar.
+Open **Plugins** from the groma.md splash screen (`s`), or on a project's own map
+with `Shift+S` in the terminal or **Settings → Plugins** in the web toolbar; a combined
+superproject map has none.
 `groma scanner settings` opens the same terminal
 screen; without a terminal it prints the shared settings snapshot as JSON.
 
@@ -15,7 +16,7 @@ origin and available action together. **Matching files** expands the source
 detection evidence; **Scanner details** reveals diagnostics for failures.
 The web offers bulk installation when a group has multiple installable scanners. A single
 recommendation has one **Install** button; multiple recommendations also offer
-**Install all**. Settings is always available in live web.
+**Install all**.
 A warning appears only when scanning needs attention and opens the affected
 scanner in Settings. Potential duplicates belong to the separate Project review.
 

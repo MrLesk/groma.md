@@ -3,12 +3,13 @@ import type { SavedAsset } from '../../assets.ts'
 import type { AcceptInput, AddInput, DraftInput, EditArchitectureInput, RemoveInput } from '../../authoring.ts'
 import type { WorkItemDetails } from '../../types.ts'
 import { PUBLISHED_EVENT, PUBLISHED_VERSION_EVENT } from './payload.ts'
-import type { WebBootPayload, WebPayload, WebRevision, WebWorkPayload } from './payload.ts'
+import type { WebBootPayload, WebDelivery, WebPayload, WebRevision, WebWorkPayload } from './payload.ts'
 import type { SourcePayload } from '../source/read.ts'
 import type { CodeFile } from '../source/structure.ts'
 import type { TaskDiffPayload } from '../source/diff.ts'
 
 export interface WebDataSource {
+  // The two plugin settings functions are present only when the server runs the project's scanners.
   readPluginSettings?(checkUpdates?: boolean): Promise<PluginSettings>
   changePluginSettings?(action: PluginSettingsAction): Promise<PluginSettings>
   onPluginSettings?: (state: PluginSettings) => void
@@ -78,14 +79,21 @@ function selected(path: string, values: Record<string, string | undefined>): str
  * `/projects/<key>/` on a workspace server, and the same addresses reach that project in both places.
  */
 
-/** The writers of a live map. Without them the map offers no write controls, as for a published one. */
-const liveWriters: Pick<WebDataSource, 'readPluginSettings' | 'changePluginSettings' | 'draft' | 'add' | 'remove' | 'edit' | 'accept' | 'uploadAsset'> = {
+/**
+ * The plugin settings of a live map whose server runs the project's scanners. Without them the map shows no Plugins
+ * entry, scanning warning or Set up scanners action.
+ */
+const livePluginSettings: Pick<WebDataSource, 'readPluginSettings' | 'changePluginSettings'> = {
   readPluginSettings: checkUpdates => responseJson(checkUpdates ? 'plugin-settings?updates' : 'plugin-settings'),
   async changePluginSettings(action) {
     const response = await fetch('plugin-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
     if (!response.ok) throw new Error(await response.text())
     return response.json() as Promise<PluginSettings>
   },
+}
+
+/** The writers of a live map. Without them the map offers no write controls, as for a published one. */
+const liveWriters: Pick<WebDataSource, 'draft' | 'add' | 'remove' | 'edit' | 'accept' | 'uploadAsset'> = {
   draft: input => send('draft', input),
   add: input => sendForId('add', input),
   remove: input => send('remove', input),
@@ -100,9 +108,10 @@ const liveWriters: Pick<WebDataSource, 'readPluginSettings' | 'changePluginSetti
   },
 }
 
-function liveDataSource(readOnly: boolean): WebDataSource {
+function liveDataSource(delivery: Extract<WebDelivery, { kind: 'live' }>): WebDataSource {
   return {
-    ...readOnly ? {} : liveWriters,
+    ...delivery.readOnly ? {} : liveWriters,
+    ...delivery.hasPluginSettings ? livePluginSettings : {},
     readRevisions() {
       return responseJson('revisions.json')
     },
@@ -221,5 +230,5 @@ export function openWebBoot(boot: WebBootPayload, url: Pick<Location, 'search'>)
 }
 
 export function createWebDataSource(boot: WebBootPayload): WebDataSource {
-  return boot.delivery.kind === 'live' ? liveDataSource(boot.delivery.readOnly === true) : publishedDataSource(boot)
+  return boot.delivery.kind === 'live' ? liveDataSource(boot.delivery) : publishedDataSource(boot)
 }

@@ -16,7 +16,8 @@ import { buildMarkdownRecords, lookupRecordMap } from '../src/viewers/web/markdo
 import { autolinkTextNodes } from '../src/viewers/web/markdown/render-markdown.ts'
 import { noSelection, retainLiveSelection, selectTask } from '../src/viewers/web/selection.ts'
 import { readView, writeView } from '../src/viewers/web/url.ts'
-import type { WebPayload } from '../src/viewers/web/payload.ts'
+import { createWebDataSource } from '../src/viewers/web/data.ts'
+import type { WebBootPayload, WebPayload } from '../src/viewers/web/payload.ts'
 import { startWebViewer } from '../src/viewers/web/server.ts'
 import { workSourceSession } from '../src/work/sources.ts'
 import { elementWorkGroups, pinsOf, touchedElements } from '../src/work/pins.ts'
@@ -382,6 +383,34 @@ test.concurrent('superprojects suppress mounted external capsules and store cros
       const bare = await fetch(`${viewer.url}/projects/second?system=app`, { redirect: 'manual' })
       expect([bare.status, bare.headers.get('location')]).toEqual([308, '/projects/second/?system=app'])
       expect((await fetch(`${viewer.url}/projects/absent/`)).status).toBe(404)
+    } finally {
+      await viewer.close()
+    }
+  })
+})
+
+/** The data source a page builds from the boot payload its server embeds. */
+async function pageDataSource(page: Response) {
+  let json = ''
+  const bootReader = new HTMLRewriter().on('script#world', { text(chunk) { json += chunk.text } })
+  await bootReader.transform(page).text()
+  return createWebDataSource(JSON.parse(json) as WebBootPayload)
+}
+
+test.concurrent('combined superproject maps offer no plugin settings, while a mounted project map keeps them', async () => {
+  await withWorkspaceFolder(async folder => {
+    await writeSuperConfig(path.join(folder, 'commerce'), ['../first', '../second'])
+    await writeSuperConfig(folder, ['./commerce'])
+    const viewer = await startWebViewer(folder, { port: 0, scan: false })
+    try {
+      const offersPluginSettings = async (address: string) => {
+        await fetch(`${viewer.url}${address}ready`)
+        const data = await pageDataSource(await fetch(`${viewer.url}${address}`))
+        return data.readPluginSettings !== undefined
+      }
+      expect(await offersPluginSettings('/')).toBe(false)
+      expect(await offersPluginSettings('/projects/commerce/')).toBe(false)
+      expect(await offersPluginSettings('/projects/first/')).toBe(true)
     } finally {
       await viewer.close()
     }

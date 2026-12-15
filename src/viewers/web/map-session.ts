@@ -249,6 +249,7 @@ export async function createWebMapSession(
   }
 
   let initialScan = true
+  // A combined superproject map scans nothing itself: each mounted project scans on its own map.
   const scannerSession = (options.readOnly || superTree !== undefined) ? undefined : await createScannerSession(repositoryRoot, {
     onPluginsChanged: () => workSource.reconfigure(),
     scan: options.scan,
@@ -371,6 +372,7 @@ export async function createWebMapSession(
     const delivery = {
       kind: 'live' as const,
       readOnly: options.readOnly,
+      hasPluginSettings: scannerSession !== undefined,
       workspaceUrl: options.mount?.workspaceUrl,
       workspaceLabel: options.mount?.workspaceLabel,
       ...(workspaceProjects === undefined || workspaceProjects.length === 0 ? {} : { workspaceProjects }),
