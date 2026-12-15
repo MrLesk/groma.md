@@ -11,6 +11,7 @@ import { agentGuideNames, firstScanAgentNote, readAgentGuide, refreshAgentInstru
 import { loadArchitecture } from './architecture-reader.ts'
 import { buildArchitectureModel } from './architecture-model.ts'
 import { stopOnSignal } from './cli-lifecycle.ts'
+import { commanderSuggestion } from './command-suggestion.ts'
 import { defaultWebPort } from './config.ts'
 import { awaitsCuration, firstScanHint, firstScanTitle } from './empty-world.ts'
 import { ensureInitialized, runInitCommand } from './init-command.ts'
@@ -279,6 +280,16 @@ async function runInteractiveWelcome(screen: WelcomeScreen = 'launcher'): Promis
   }
 }
 
+/**
+ * Bare `groma` opens the launcher, so Commander hands the root any word that is not a command, such as `veiw` in
+ * `groma veiw`. Fail on it with the error and hint Commander gives an unknown subcommand, chosen from the commands
+ * `groma --help` lists.
+ */
+function rejectUnknownCommand(word: string): never {
+  const listed = program.createHelp().visibleCommands(program).map(command => command.name())
+  return program.error(`error: unknown command '${word}'${commanderSuggestion(word, listed)}`)
+}
+
 program
   .name('groma')
   .version(packageJson.version)
@@ -286,6 +297,8 @@ program
   .option('--plain', 'print as plain text')
   .option('--in <project>', 'target a mounted child repository by key or path')
   .hook('preAction', async (_, command) => {
+    // First, so a mistyped command fails before anything runs or writes.
+    if (command === program && program.args.length > 0) rejectUnknownCommand(program.args[0])
     if (command.name() === 'init') return
     const target = selectedInOption()
     // Leave selection errors to the command that normally reports them.
@@ -438,4 +451,6 @@ program
     console.log(selected)
   })
 
-await program.parseAsync()
+// The root receives a mistyped command as a word and its preAction hook reports it. Commander copies this setting
+// into commands created after it, so it is set only as parsing starts: subcommands keep rejecting extra words.
+await program.allowExcessArguments().parseAsync()

@@ -27,6 +27,9 @@ groma:
       symbol: stopOnSignal
     - scanner: typescript
       file: src/project-cli.ts
+    - scanner: typescript
+      file: src/command-suggestion.ts
+      symbol: commanderSuggestion
   color: blue
   icon: terminal
 description: Reads CLI commands and starts the requested Groma action
