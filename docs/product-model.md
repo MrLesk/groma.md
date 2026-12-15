@@ -171,7 +171,7 @@ block opts that file out until the next setup.
      that no source shows. `groma add component <name> --parent <container-id>
      --overview <prose>` creates it in an internal container. It accepts an
      optional `--description` and `--technology`.
-   - **Removing** takes the id alone: `groma remove <id>` deletes a person, an
+   - **Removing** takes the id alone: `groma remove <id>` deletes an actor, an
      external, a virtual component, a ghost, or a draft record no ghost belongs to. It refuses and
      names what blocks it while other elements relate to the part, while a
      ghost still contains parts, or while ghosts still carry the draft's tag.

@@ -132,7 +132,7 @@ export function registerWriteCommands(program: Command): void {
 
   program
     .command('remove')
-    .description('Remove a person, external, ghost, virtual component, empty system/container, unused draft, relation, or group')
+    .description('Remove an actor, external, ghost, virtual component, empty system/container, unused draft, relation, or group')
     .argument('<id>', 'element id, draft id, flow id, group id, or relation')
     .argument('[ids...]', 'with relation: the source and target endpoints')
     .action(async (id: string, ids: string[]) => {
