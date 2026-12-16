@@ -64,9 +64,9 @@ test.concurrent('a draft row of a nested superproject that an edit would move of
     // The outer root also takes each file behind the key of the superproject that mounts it; commerce does not.
     for (const typed of ['', 'commerce/']) {
       const repoint = writes.edit(root, { id: typed + planned.name, relation: typed + planned.relation, newTarget: 'identity/src/entry.ts' })
-      await expect(repoint).rejects.toThrow('groma --in commerce remove relation front/src/worker.ts back/src/entry.ts')
+      await expect(repoint).rejects.toThrow('groma remove relation front/src/worker.ts back/src/entry.ts')
     }
-    await writes.remove(commerce, { id: planned.name, relation: planned.relation })
+    await writes.remove(root, { id: planned.name, relation: planned.relation })
     expect(await readFile(path.join(commerce, 'groma/relationships.md'), 'utf8')).not.toContain('Plans')
   })
 })

@@ -376,10 +376,10 @@ function refuseEditOffOwnMap(
   const stored = `${target.key} stores this relationship in ${sliceQualifiedFile(target.key, filename)}, and its map `
     + `shows only the projects it mounts, not ${outside}.`
   const add = `groma add relation ${newSource} ${newTarget} --description <text> --technology <text>`
-  if (superRowRemovalBlocker(rows, current, target, activeFlows) === undefined) {
-    const remove = `groma --in ${target.key} remove relation ${shownSuperEndpoint(target.ownMap, current.source)} `
+  if (superRowRemovalBlocker(rows, current, target, []) === undefined) {
+    const remove = `groma remove relation ${shownSuperEndpoint(target.ownMap, current.source)} `
       + shownSuperEndpoint(target.ownMap, current.target)
-    throw new Error(`${stored} Remove it there with: ${remove}, then add the new relationship here with: ${add}`)
+    throw new Error(`${stored} Remove it here with: ${remove}, then add the new relationship here with: ${add}`)
   }
   throw new Error(`${stored} The new relationship can be added here with: ${add}. The existing row stays in `
     + `${target.key}'s map: Groma has no command that removes a current authored relationship.`)

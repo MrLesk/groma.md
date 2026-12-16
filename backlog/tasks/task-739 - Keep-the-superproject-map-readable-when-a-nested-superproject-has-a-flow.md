@@ -5,11 +5,11 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-15T22:31:52Z'
-updated_date: '2026-12-16T07:17:30Z'
+updated_date: '2026-12-16T07:34:09Z'
 field_updated_at:
   status: '2026-12-16T01:16:34.383Z'
   assignee: '2026-12-16T00:16:55.263Z'
-  content: '2026-12-16T07:17:30.383Z'
+  content: '2026-12-16T07:34:09.571Z'
 labels: []
 dependencies: []
 modified_files:
@@ -153,6 +153,8 @@ Structure: src/supergraph-links.ts went over 500 lines, so the two rules the edi
 Tests: test-bun/nested-superproject-writes.test.ts adds a commerce flow over the row and expects "used by flows commerce::hand-over" for the repoint, and a new test checks that the refusal for a draft row names `groma --in commerce remove relation front/src/worker.ts back/src/entry.ts` and that this removal works. Both fail on the third-round commit 8c674609 (each received the old "Remove the row from that file" message) and pass now.
 
 Verified the final correction with nested write tests. Suggested removal commands now use the nested map's endpoints even when the caller supplied outer paths.
+
+Final review found that a nested project can use different keys when opened on its own. The move guidance now gives a remove command for the map already open, where those keys are valid. The outer command routes to the nested file. All three nested write tests passed, including both spelling forms, plus TypeScript, lint and hygiene.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
