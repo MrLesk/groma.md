@@ -1,6 +1,11 @@
 # Web viewer
 
-The web plugin shows groma.md's world in a browser. `groma web` starts it.
+The web plugin shows groma.md's world in a browser. `groma web` starts it and
+prints its address. Started from an interactive terminal, it also opens that
+address in the default browser while the startup continues; `--no-open` keeps the
+browser closed. Agents and scripts that run commands without a terminal, and
+Backlog.md, get only the printed address. Automation that runs `groma web` inside
+a terminal, such as a tmux pane, should pass `--no-open`.
 
 If the architecture directory, index, or project record is missing, the local server
 shows browser setup for the project name and architecture folder. An existing

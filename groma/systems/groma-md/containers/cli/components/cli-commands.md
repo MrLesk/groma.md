@@ -30,6 +30,9 @@ groma:
     - scanner: typescript
       file: src/command-suggestion.ts
       symbol: commanderSuggestion
+    - scanner: typescript
+      file: src/browser-launch.ts
+      symbol: openBrowserForPerson
   color: blue
   icon: terminal
 description: Reads CLI commands and starts the requested Groma action

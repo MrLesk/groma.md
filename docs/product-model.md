@@ -41,7 +41,9 @@ The instruction version changes independently of CLI releases. Removing a
 block opts that file out until the next setup.
 
 1. Open a viewer: see the world. `groma web` scans the repository and starts
-   the browser map. On a TTY, `groma view` scans and starts the terminal map.
+   the browser map; started from an interactive terminal, it also opens the map
+   in the default browser unless `--no-open` is given. On a TTY, `groma view`
+   scans and starts the terminal map.
    Each live process then starts the same watch as `groma scan --watch`, so a
    later source change folds and the map updates. An architecture Markdown
    change reloads the world without scanning. `groma view --plain`, or `groma

@@ -10,6 +10,7 @@ import packageJson from '../package.json' with { type: 'json' }
 import { agentGuideNames, firstScanAgentNote, readAgentGuide, refreshAgentInstructions } from './agent-instructions.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { buildArchitectureModel } from './architecture-model.ts'
+import { openBrowserForPerson } from './browser-launch.ts'
 import { stopOnSignal } from './cli-lifecycle.ts'
 import { commanderSuggestion } from './command-suggestion.ts'
 import { defaultWebPort } from './config.ts'
@@ -37,17 +38,34 @@ import type { WelcomeActionId, WelcomeScreen } from './welcome.ts'
 
 const program = new Command()
 
+/**
+ * Standard input and standard output are both a terminal, as when a person types the command, so prompts can be
+ * answered and a browser can open. Backlog.md, and agents and scripts that run commands without a terminal, redirect at
+ * least one of them.
+ */
 function interactiveTerminal(): boolean {
   return process.stdin.isTTY === true && process.stdout.isTTY === true
 }
 
+/** How `groma web` starts. */
+interface WebStartOptions {
+  port?: number
+  /** False for --no-scan. */
+  scan: boolean
+  /** False for --no-open. */
+  open: boolean
+  themeFiles?: readonly string[]
+}
+
 /**
  * Every start of `groma web` prints through here: the address, then on standard error the warning the server gives
- * when config.json's webHost lets other computers use it.
+ * when config.json's webHost lets other computers use it. A person at a terminal then gets the map in the browser,
+ * while the initial scan still runs.
  */
-function announceWeb({ url, networkWarning }: WebListening): void {
+function announceWeb({ url, networkWarning }: WebListening, open: boolean): void {
   console.log(`groma web at ${url}`)
   if (networkWarning !== undefined) console.error(networkWarning)
+  openBrowserForPerson(url, { open, interactiveTerminal: interactiveTerminal() })
 }
 
 function selectedInOption(): string | undefined {
@@ -57,30 +75,32 @@ function selectedInOption(): string | undefined {
 /**
  * Starts `groma web` for the discovered project or superproject, respecting `--in <project>` when provided.
  */
-async function startWeb(port: number | undefined, scan: boolean, themeFiles?: readonly string[]) {
+async function startWeb({ port, scan, open, themeFiles }: WebStartOptions) {
   const root = await resolveCommandRoot(process.cwd(), selectedInOption())
   const resolvedThemeFiles = themeFiles?.map(file => path.resolve(file))
   const { startWebViewer } = await import('./viewers/web/server.ts')
-  return startWebViewer(root, { port, scan, themeFiles: resolvedThemeFiles, onListening: announceWeb })
+  return startWebViewer(root, {
+    port, scan, themeFiles: resolvedThemeFiles, onListening: listening => announceWeb(listening, open),
+  })
 }
 
-async function startWebOnNextPort(port: number, scan: boolean, themeFiles?: readonly string[]) {
+async function startWebOnNextPort(port: number, options: WebStartOptions) {
   while (true) {
     try {
-      return await startWeb(++port, scan, themeFiles)
+      return await startWeb({ ...options, port: ++port })
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
     }
   }
 }
 
-async function openWeb(port?: number, scan = true, themeFiles?: readonly string[]): Promise<void> {
+async function openWeb(options: WebStartOptions): Promise<void> {
   try {
     let viewer: { close: () => Promise<void> }
     try {
-      viewer = await startWeb(port, scan, themeFiles)
+      viewer = await startWeb(options)
     } catch (error) {
-      if (port === 0 || (error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
+      if (options.port === 0 || (error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
       const message = error instanceof Error ? error.message : String(error)
       if (!interactiveTerminal()) throw new Error(`${message} Run groma web --port 0 to use an available port.`)
       const accepted = await confirm({
@@ -88,7 +108,7 @@ async function openWeb(port?: number, scan = true, themeFiles?: readonly string[
         initialValue: false,
       })
       if (accepted !== true) return
-      viewer = await startWebOnNextPort(port ?? defaultWebPort, scan, themeFiles)
+      viewer = await startWebOnNextPort(options.port ?? defaultWebPort, options)
     }
     stopOnSignal(() => viewer.close())
   } catch (error) {
@@ -154,7 +174,7 @@ async function initializeProject(
       directory,
       interactive: interactiveTerminal(),
     }, {
-      openWeb: () => openWeb(undefined, false),
+      openWeb: () => openWeb({ scan: false, open: true }),
     })
     if (outcome === 'cancelled') process.exitCode = 1
   } catch (error) {
@@ -255,7 +275,7 @@ function unhandledWelcomeAction(action: never): never {
 
 async function runWelcomeAction(action: WelcomeActionId): Promise<void> {
   switch (action) {
-    case 'web': return openWeb()
+    case 'web': return openWeb({ scan: true, open: true })
     case 'scan': return scanOnce()
     case 'plugins': return openTerminalFromWelcome('scanner', 'settings')
     default: return unhandledWelcomeAction(action)
@@ -334,7 +354,8 @@ program
   .command('web')
   .description('Scan this repo and open the browser map')
   .option('--port <number>', 'port to listen on', Number)
-  .option('--no-scan', 'open without running an initial scan')
+  .option('--no-scan', 'start without running an initial scan')
+  .option('--no-open', 'do not open the browser (only a start from an interactive terminal opens it)')
   .option(
     '--theme-file <path>',
     'load an extra *.theme.json file for this web session (repeatable)',
@@ -342,7 +363,7 @@ program
     [],
   )
   .action(async options => {
-    await openWeb(options.port, options.scan, options.themeFile)
+    await openWeb({ port: options.port, scan: options.scan, open: options.open, themeFiles: options.themeFile })
   })
 
 program
