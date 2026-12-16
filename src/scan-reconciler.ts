@@ -415,8 +415,7 @@ function observationPlacements(world: World, observation: ScanObservation): Map<
 async function placeEntries(repositoryRoot: string, world: World, observations: ScanObservation[], summary: ScanSummary, pending: WorldRecord[]): Promise<void> {
   const parents = new Map<string, string>()
   const newIds = new Set(pending.map(record => record.id))
-  const findContainer = (name: string, system: WorldRecord) => existingChild(world, 'container', name, system)
-  for (const placement of entryPointPlacements(world, observations, findContainer)) {
+  for (const placement of entryPointPlacements(world, observations)) {
     const container = placement.container ?? await createRecord(repositoryRoot, world, {
       kind: 'container', name: placement.name, parent: placement.system,
     })
