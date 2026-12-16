@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
+import path from 'node:path'
 
+import { resolveProjectTree } from '../src/project-discovery.ts'
 import type { WorkItem, WorkSnapshot } from '../src/types.ts'
+import { readTaskDiff } from '../src/viewers/source/diff.ts'
 import { initialState, reduceViewer, type ViewerState } from '../src/viewers/tui/navigation.ts'
 import { projectWorld } from '../src/viewers/tui/projection.ts'
 import {
@@ -13,7 +18,7 @@ import {
   selectedWorkId,
   workGroups,
 } from '../src/viewers/tui/work/model.ts'
-import { mapViewportOf, navigationWorld } from './helpers.ts'
+import { mapViewportOf, mountProjects, navigationWorld, repositoryRoot, withFixture } from './helpers.ts'
 
 const snapshot = (items: WorkItem[] = []): WorkSnapshot => ({
   statuses: ['To Do', 'In Progress', 'Done'],
@@ -32,6 +37,36 @@ const item = (id: string, extra: Partial<WorkItem> = {}): WorkItem => ({
   acceptanceCriteriaCount: 0,
   updatedAt: '2026-08-30T12:00:00Z',
   ...extra,
+})
+
+test.concurrent('live and completed task diffs read the mounted project’s own file in a shared checkout', async () => {
+  await withFixture(path.join(repositoryRoot, 'test/fixtures/workspace'), async root => {
+    const git = (...args: string[]) => execFileSync('git', [
+      '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args,
+    ], { cwd: root })
+    await mountProjects(root, ['./first'])
+    const tree = await resolveProjectTree(root)
+    const file = 'cart.ts'
+    const local = path.join(root, 'first', file)
+    await writeFile(path.join(root, file), 'parent\n')
+    await writeFile(local, 'before\n')
+    git('init', '--quiet')
+    git('add', '.')
+    git('commit', '-qm', 'Initial files')
+    await writeFile(local, 'after\n')
+
+    const active = item('first:TASK-1', { projectKey: 'first', title: 'Update cart', modifiedFiles: [file] })
+    const working = await readTaskDiff(root, active, snapshot([active]), tree)
+    git('commit', '-qam', 'TASK-1 - Update cart')
+    const done = { ...active, status: 'Done' }
+    const committed = await readTaskDiff(root, done, snapshot([done]), tree)
+    for (const diff of [working, committed]) {
+      const [change] = diff.files
+      assert.equal(change?.file, file)
+      assert.equal(change.status, 'modified')
+      assert.deepEqual(change.hunks[0]?.lines.map(line => line.text), ['before', 'after'])
+    }
+  })
 })
 
 const beforeWork = () => ({

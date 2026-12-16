@@ -100,7 +100,7 @@ export async function readGitText(
   filename: string,
 ): Promise<string | undefined> {
   try {
-    return await runGit(['show', `${revisionId}:${filename}`], repositoryRoot)
+    return await runGit(['show', `${revisionId}:./${filename}`], repositoryRoot)
   } catch {
     return undefined
   }
