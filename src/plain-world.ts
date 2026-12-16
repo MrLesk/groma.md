@@ -285,8 +285,11 @@ async function fileAnswer(
   const owner = sourceIndex(world.elements).owner(file)
   if (owner === undefined) return { ok: false, message: await missingOwnerReason(repositoryRoot, file) }
   const { incoming, outgoing } = fileConnections(world, file)
+  const details = [`${owner.id}  ${owner.kind}  ${owner.title}`, `parent: ${owner.parent}`]
+  if (owner.technology !== undefined) details.push(`technology: ${owner.technology}`)
+  if (owner.description !== undefined) details.push(`description: ${owner.description}`)
   const text = pagedAnswer({
-    head: [plainBlock('Owner', [`${owner.id}  ${owner.kind}  ${owner.title}`, `parent: ${owner.parent}`])],
+    head: [plainBlock('Owner', details)],
     sections: [
       plainRelationshipSection('Incoming relationships', incoming),
       plainRelationshipSection('Outgoing relationships', outgoing),

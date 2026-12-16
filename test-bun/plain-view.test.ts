@@ -95,6 +95,16 @@ async function expectPagesRejoin(render: Render, size: number, headBlocks: numbe
   expect([...first, ...second.slice(headBlocks)]).toEqual(complete)
 }
 
+test.concurrent('a source file shows only the technology and description its owner declares', async () => {
+  const orders = await record(plainViewFixture, 'src/orders.ts', false)({})
+  expect(orders).toContain('technology: TypeScript')
+  expect(orders).toContain('description: Processes')
+
+  const stock = await record(plainViewFixture, 'src/stock.ts', true)({})
+  expect(stock).not.toContain('technology:')
+  expect(stock).not.toContain('description:')
+})
+
 test.concurrent('consecutive overview pages print the complete answer once, in order', async () => {
   await expectPagesRejoin(overview(viewerViewFixture), 10, 2)
 })
