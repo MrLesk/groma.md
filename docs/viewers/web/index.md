@@ -184,6 +184,10 @@ uses the map width behind the panel, so opening a reader leaves the camera
 room to show the selection. At 900 pixels and wider the two panels can stay
 open side by side.
 
+A map whose address names no selection opens on the whole map with nothing
+selected. At 900 pixels and wider, a map of the current working tree with
+exactly one internal system opens on that system instead, with its details open.
+
 ### Empty states and first-scan curation
 
 - An empty world shows a welcome card with the project name. On a map with

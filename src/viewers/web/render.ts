@@ -43,7 +43,7 @@ import { createSearchSession } from './search/session.ts'
 import { createWorkIsland } from './work/island.ts'
 import { openWorkSelection, toggleWorkSelection } from './work/selection.ts'
 import type { WebBootPayload, WebPayload, WebWorkPayload } from './payload.ts'
-import { isKnownArchitecture, noSelection, primarySelection, primarySystem, retainLiveSelection, retainSelection, selectArchitecture, selectMapArchitecture, selectOne, selectedArchitecture, selectTask, type Selection } from './selection.ts'
+import { initialSystem, isKnownArchitecture, noSelection, primarySelection, retainLiveSelection, retainSelection, selectArchitecture, selectMapArchitecture, selectOne, selectedArchitecture, selectTask, type Selection } from './selection.ts'
 import { createSourceControl } from './source/control.ts'
 import { createTaskDiffControl } from './task-diff/control.ts'
 import { readView, writeView } from './url.ts'
@@ -91,7 +91,7 @@ const themeControl = bindThemeControl(document.getElementById('theme') as HTMLDe
 let hudVisible = opened.hudVisible
 shell.setHud(hudVisible)
 let activeFlows: WebFlowRef[] = opened.flows
-const initial = shell.mobile ? undefined : primarySystem(world)
+const initial = shell.mobile ? undefined : initialSystem(world)
 if (boot.revision === null && selection.kind === 'none' && initial !== undefined) {
   selection = selectOne(initial.representationId)
 }

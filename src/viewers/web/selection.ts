@@ -1,4 +1,3 @@
-import { compareSemanticElements } from '../../element-order.ts'
 import type { Zone } from '../../sheet/types.ts'
 import type { AnnotatedElement, AnnotatedGroup, ArchitectureGraph, WorkItem } from '../../types.ts'
 
@@ -10,11 +9,14 @@ export type Selection =
 
 export const noSelection: Selection = { kind: 'none' }
 
-/** The internal system a current map selects when its address names nothing. */
-export function primarySystem(world: ArchitectureGraph): AnnotatedElement | undefined {
-  return world.elements
-    .filter(element => element.kind === 'system' && !element.external)
-    .sort(compareSemanticElements)[0]
+/**
+ * The system a desktop map of the current working tree opens on when its address names no selection: its only
+ * internal system. A map with several internal systems, such as a combined map, opens with nothing selected, because
+ * none of them is a better place to start than the others.
+ */
+export function initialSystem(world: ArchitectureGraph): AnnotatedElement | undefined {
+  const systems = world.elements.filter(element => element.kind === 'system' && !element.external)
+  return systems.length === 1 ? systems[0] : undefined
 }
 
 export function primarySelection(selection: Selection): string | undefined {
