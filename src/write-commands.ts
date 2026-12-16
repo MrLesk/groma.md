@@ -8,6 +8,9 @@ import type { StructuralResult } from './curate.ts'
 import { resolveWriteCommandRoot } from './project-cli.ts'
 import { scanRepository } from './scanner.ts'
 
+/** The --steps help of add flow and edit <flow>: an endpoint links an element's document or its ID. */
+const STEPS_HELP = 'flow Steps table: From | To | Action; link each endpoint to its document or element ID, such as [Entry](entry)'
+
 function printWriteResult(result: string | StructuralResult): void {
   console.log('ok')
   console.log(typeof result === 'string' ? result : result.id)
@@ -102,7 +105,7 @@ export function registerWriteCommands(program: Command): void {
     .argument('[ids...]', 'target file or concept ID of a relation, or the component IDs a group lists')
     .option('--overview <markdown>', 'full Markdown explanation, or the outcome of a draft')
     .option('--parent <container-id>', 'internal container for a virtual component')
-    .option('--steps <markdown>', 'flow Steps table: From | To | Action, with Markdown endpoint links')
+    .option('--steps <markdown>', STEPS_HELP)
     .option('--description <text>', 'optional short summary, or how the source uses the target')
     .option('--technology <text>', 'technology of an external system or virtual component, or the mechanism of a relation')
     .option('--project <path>', 'relative folder path to another Groma project for an external system')
@@ -156,7 +159,7 @@ export function registerWriteCommands(program: Command): void {
     .argument('[ids...]', 'more elements taking the same tag changes, color and icon, or the two endpoints of a relation')
     .option('--title <text>', 'new title; the id stays')
     .option('--overview <markdown>', 'full Markdown explanation, or the outcome of a draft')
-    .option('--steps <markdown>', 'flow Steps table: From | To | Action, with Markdown endpoint links')
+    .option('--steps <markdown>', STEPS_HELP)
     .option('--description <text>', 'optional short summary (empty removes it), or how a relation works')
     .option('--technology <text>', 'technology of an element (empty removes it) or of a relation')
     .option('--project <path>', 'relative folder path to another Groma project on an external system (empty removes it)')

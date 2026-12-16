@@ -650,7 +650,10 @@ The customer submits an order. Ordering checks the payment before recording it.
 `title`, a unique stable `groma.id`, overview prose, and the Steps table are
 required. `description` is optional. From and To accept normal inline or
 reference-style Markdown links to C4 documents. groma.md stores an inline one
-as an [element link](#element-links), whatever text was typed. Each row must resolve exactly
+as an [element link](#element-links), whatever text was typed. When authoring
+steps with `--steps`, an inline link may name the element ID instead, such as
+`[Entry](entry)`, or `[Cart](storefront-web::cartdrawer)` at a superproject
+root; groma.md stores the same element link. Each row must resolve exactly
 one existing directed relationship in the loaded revision. Missing endpoints,
 missing relationships, and ambiguous endpoint pairs are errors.
 

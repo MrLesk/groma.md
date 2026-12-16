@@ -53,6 +53,26 @@ export function withElementLinks(
   sections: ReadonlySet<string>,
   elements: readonly LinkedElement[],
 ): string {
+  return linkEndpoints(source, sourceFilename, sections, elements)
+}
+
+/** Only newly authored steps can address endpoints by ID. Stored links always use document paths. */
+export function withElementLinksAcceptingIds(
+  source: string,
+  sourceFilename: string,
+  sections: ReadonlySet<string>,
+  elements: readonly LinkedElement[],
+): string {
+  return linkEndpoints(source, sourceFilename, sections, elements, new Map(elements.map(element => [element.id, element])))
+}
+
+function linkEndpoints(
+  source: string,
+  sourceFilename: string,
+  sections: ReadonlySet<string>,
+  elements: readonly LinkedElement[],
+  byId?: ReadonlyMap<string, LinkedElement>,
+): string {
   const byDocument = new Map(elements.map(element => [element.sourceFilename, element]))
   // Keep the carriage returns in the text we write, but not when recognizing headings and fences.
   const lines = source.split('\n')
@@ -61,7 +81,7 @@ export function withElementLinks(
     if (!sections.has(sectionOf[index] ?? '')) return line
     const [ends, rest] = endsAndRest(line)
     return ends.replace(inlineLink, (link, target: string) => {
-      const element = byDocument.get(relationshipTargetFilename(sourceFilename, target) ?? '')
+      const element = byId?.get(target) ?? byDocument.get(relationshipTargetFilename(sourceFilename, target) ?? '')
       return element === undefined ? link : elementLink(sourceFilename, element)
     }) + rest
   }).join('\n')

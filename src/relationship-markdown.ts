@@ -34,6 +34,25 @@ export function allowsNamedElements(source: ArchitectureElement | undefined, tar
   return named.every(isVirtualComponent)
 }
 
+/**
+ * Refuses the endpoints a command names when allowsNamedElements does not allow them. For each named
+ * element that owns code, the error lists its files as `typedFile` writes them: in the form the command
+ * accepts where it runs, such as storefront-web/src/components/CartDrawer.tsx at a superproject root.
+ */
+export function requireAllowedNamedElements(
+  source: ArchitectureElement | undefined,
+  target: ArchitectureElement | undefined,
+  typedFile: (file: string) => string,
+): void {
+  if (allowsNamedElements(source, target)) return
+  const filesToUse = [source, target].flatMap(element => {
+    if (element === undefined || element.code.length === 0) return []
+    const files = [...new Set(element.code.map(reference => typedFile(reference.file)))]
+    return [`Name ${element.id} by one of its files: ${files.join(', ')}.`]
+  })
+  throw new Error(['code relationships require source-file endpoints.', ...filesToUse].join(' '))
+}
+
 /** Reads one endpoint cell: the file or element ID it links to, and the element when the link names one. */
 function endpoint(
   cell: MarkdownElement | undefined,

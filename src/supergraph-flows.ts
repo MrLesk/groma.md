@@ -2,10 +2,10 @@ import path from 'node:path'
 
 import { renderFrontmatter } from 'comark/render'
 
-import { inlineLinkTarget, leadingSectionSource } from './architecture-markdown.ts'
+import { leadingSectionSource } from './architecture-markdown.ts'
 import { ArchitectureModelError } from './architecture-model.ts'
 import { checkEdit, type EditValues } from './authoring-conflict.ts'
-import { elementLink, withElementLinks } from './element-links.ts'
+import { withElementLinksAcceptingIds } from './element-links.ts'
 import { stepsSection } from './flow-authoring.ts'
 import { resolveFlows, type FlowResolutionModel } from './flow-model.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
@@ -106,14 +106,6 @@ export function loadSuperprojectFlows(
   })
 }
 
-function expandStepElementIds(source: string, flowFilename: string, index: SuperprojectLinkIndex): string {
-  const inlinePattern = new RegExp(String.raw`\[(?:\\.|[^[\]\\])*\]${inlineLinkTarget}`, 'g')
-  return source.replace(inlinePattern, (full, target: string) => {
-    const byId = index.byId.get(target.trim())
-    return byId === undefined ? full : elementLink(flowFilename, byId)
-  })
-}
-
 async function allocateSuperFlowId(filesystem: GromaFileSystem, index: SuperprojectLinkIndex, title: string): Promise<string> {
   const base = kebabCase(title) || 'flow'
   const taken = new Set(index.elements.map(el => el.id))
@@ -162,7 +154,7 @@ export async function addSuperprojectFlow(
   const filesystem = GromaFileSystem.open(tree.root)
   const id = await allocateSuperFlowId(filesystem, index, title)
   const filename = filesystem.sourceFilename(`flows/${id}.md`)
-  const rawSteps = expandStepElementIds(requireText(input.steps, '--steps'), filename, index)
+  const rawSteps = requireText(input.steps, '--steps')
   const frontmatter = renderFrontmatter({
     type: FLOW_TYPE,
     title,
@@ -170,7 +162,7 @@ export async function addSuperprojectFlow(
     groma: { id },
   })
   const rawDoc = `---\n${frontmatter}\n---\n\n${requireText(input.overview, '--overview')}\n\n${STEPS_HEADING}\n\n${rawSteps}\n`
-  const linked = withElementLinks(rawDoc, filename, stepsSection, index.elements)
+  const linked = withElementLinksAcceptingIds(rawDoc, filename, stepsSection, index.elements)
   await validateAndSaveSuperFlow(filesystem, filename, linked, index, relationships)
   return id
 }
@@ -196,9 +188,9 @@ export async function editSuperprojectFlow(
   source = withDescription(source, input.description)
   source = withTags(source, input)
   if (input.steps !== undefined) {
-    const expanded = expandStepElementIds(requireText(input.steps, '--steps'), filename, index)
-    source = source.replace(new RegExp(`\\n${STEPS_HEADING}\\s*\\n[\\s\\S]*$`), `\n${STEPS_HEADING}\n\n${expanded}\n`)
-    source = withElementLinks(source, filename, stepsSection, index.elements)
+    const steps = requireText(input.steps, '--steps')
+    source = source.replace(new RegExp(`\\n${STEPS_HEADING}\\s*\\n[\\s\\S]*$`), `\n${STEPS_HEADING}\n\n${steps}\n`)
+    source = withElementLinksAcceptingIds(source, filename, stepsSection, index.elements)
   }
   await validateAndSaveSuperFlow(filesystem, filename, source, index, relationships)
   return flowId

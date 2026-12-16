@@ -97,6 +97,19 @@ Links resolve relative to that flow document, not the shell's working
 directory, and work the same under `groma/` and `.groma/`. Table order is
 execution order, and each row must match an existing directed relationship.
 
+An endpoint link may name the element ID instead of the document path, and
+groma.md stores the same link the path gives:
+
+```sh
+groma edit submit-a-request --steps '| From | To | Action |
+| --- | --- | --- |
+| [Requester](requester) | [Entry](entry) | Submit work |
+| [Entry](entry) | [Worker](worker) | Process the request |'
+```
+
+At a superproject root, every ID except an actor's starts with its project
+key, such as `storefront-web::cartdrawer`.
+
 The browser groups a flow under the actor that starts its first step, so this
 flow appears under Requester. In that actor's details, its flows appear
 directly without repeating the actor heading.

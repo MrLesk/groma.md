@@ -7,7 +7,7 @@ import { GromaFileSystem } from './groma-filesystem.ts'
 import { parsedDocument } from './markdown-emitter.ts'
 import { requireText } from './naming.ts'
 import { findRecordProject, type ProjectTree } from './project-discovery.ts'
-import { allowsNamedElements, storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
+import { requireAllowedNamedElements, storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
 import { withStoredRelationships } from './relationship-storage.ts'
 import type { RelationInput } from './relation.ts'
 import { sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
@@ -301,8 +301,9 @@ function requireSuperRow(
 ): StoredRelationship {
   const found = storedSuperRow(rows, input, tree, target.root, target.ownMap)
   if (found !== undefined) return found
-  canonicalEndpoint(input.source, 'source', target.ownMap)
-  canonicalEndpoint(input.target, 'target', target.ownMap)
+  const source = canonicalEndpoint(input.source, 'source', target.ownMap)
+  const destination = canonicalEndpoint(input.target, 'target', target.ownMap)
+  requireAllowedNamedElements(source.namedElement, destination.namedElement, file => shownSuperEndpoint(target.ownMap, file))
   throw new Error(`${input.source} does not relate to ${input.target}`)
 }
 
@@ -399,9 +400,7 @@ function applyEditedSuperRows(
   const newTargetInput = input.newTarget ?? input.target
   const nextSrc = canonicalEndpoint(newSourceInput, 'source', index)
   const nextTgt = canonicalEndpoint(newTargetInput, 'target', index)
-  if (!allowsNamedElements(nextSrc.namedElement, nextTgt.namedElement)) {
-    throw new Error('code relationships require source-file endpoints')
-  }
+  requireAllowedNamedElements(nextSrc.namedElement, nextTgt.namedElement, file => shownSuperEndpoint(index, file))
   const changed = nextSrc.stored !== current.source || nextTgt.stored !== current.target
   if (changed && findSuperRow(rows, nextSrc.stored, nextTgt.stored)?.authored) {
     throw new Error(`${newSourceInput} already relates to ${newTargetInput}; use groma edit relation`)
@@ -444,9 +443,7 @@ function computeNextSuperRows(
   }
   const src = canonicalEndpoint(input.source, 'source', index)
   const tgt = canonicalEndpoint(input.target, 'target', index)
-  if (!allowsNamedElements(src.namedElement, tgt.namedElement)) {
-    throw new Error('code relationships require source-file endpoints')
-  }
+  requireAllowedNamedElements(src.namedElement, tgt.namedElement, file => shownSuperEndpoint(index, file))
   const current = findSuperRow(rows, src.stored, tgt.stored)
   if (action === 'accept') {
     if (current === undefined) throw new Error(`${input.source} does not relate to ${input.target}`)

@@ -5,7 +5,7 @@ import { checkEdit, type EditValues } from './authoring-conflict.ts'
 import { resolveFlows } from './flow-model.ts'
 import { requireText } from './naming.ts'
 import { isVirtualComponent } from './origin.ts'
-import { allowsNamedElements, storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
+import { requireAllowedNamedElements, storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
 import { placeRelationships, saveRelationships } from './relationship-storage.ts'
 import { hasCheckedOutSourceTree, isStaleRelationshipEndpoint, relationshipRemovalBlocker } from './removable.ts'
 import { sourceIndex } from './source-index.ts'
@@ -64,9 +64,8 @@ function resolveLiveEnds(index: ElementSourceIndex, rawInput: RelationEnds): Liv
   if (!target) throw new Error(`unknown target "${rawInput.target}"`)
   const namedSource = index.byFile.has(input.source) ? undefined : source
   const namedTarget = index.byFile.has(input.target) ? undefined : target
-  if (!allowsNamedElements(namedSource, namedTarget)) {
-    throw new Error('code relationships require source-file endpoints')
-  }
+  // In one project a command names a file by its repository path, the path the Code reference stores.
+  requireAllowedNamedElements(namedSource, namedTarget, file => file)
   return { input, source, target }
 }
 
