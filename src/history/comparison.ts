@@ -4,11 +4,11 @@ import { projectFileDiff, type FileDiff } from '../viewers/source/diff-lines.ts'
 
 export type ChangeStatus = FileDiff['status']
 export type SourceTexts = Record<string, string | undefined>
-export interface ComponentChange {
+export interface ComponentChange<FileChange = FileDiff> {
   status: ChangeStatus
   before?: AnnotatedElement
   after?: AnnotatedElement
-  files: FileDiff[]
+  files: FileChange[]
 }
 export interface Comparison {
   from: GitRevision | null
@@ -26,13 +26,27 @@ function ownContent(element: AnnotatedElement): string {
   return JSON.stringify({ title, description, overview, parent, external, group, technology, tags, color, icon, origin, draft, code })
 }
 
-function componentChange(before: AnnotatedElement | undefined, after: AnnotatedElement | undefined,
-  oldSources: SourceTexts, newSources: SourceTexts): ComponentChange {
-  const paths = [...new Set([...(after?.code ?? []), ...(before?.code ?? [])].map(code => code.file))]
-  const files = paths.map(file => projectFileDiff(file, oldSources[file], newSources[file]))
-  const status = before === undefined ? 'added' : after === undefined ? 'removed'
-    : ownContent(before) !== ownContent(after) || files.some(file => file.status !== 'unchanged') ? 'modified' : 'unchanged'
-  return { status, before, after, files }
+/** Match owners by ID. The browser needs full diffs, while the CLI only needs Git's status for each path. */
+export function compareComponents<FileChange extends { status: ChangeStatus }>(
+  start: AnnotatedArchitectureModel,
+  end: AnnotatedArchitectureModel,
+  fileChange: (path: string) => FileChange,
+): Record<string, ComponentChange<FileChange>> {
+  const old = new Map(start.elements.filter(item => item.kind === 'component').map(item => [item.id, item]))
+  const next = new Map(end.elements.filter(item => item.kind === 'component').map(item => [item.id, item]))
+  const components: Record<string, ComponentChange<FileChange>> = {}
+  for (const id of new Set([...old.keys(), ...next.keys()])) {
+    const before = old.get(id)
+    const after = next.get(id)
+    const paths = new Set([...(after?.code ?? []), ...(before?.code ?? [])].map(code => code.file))
+    const files = [...paths].map(fileChange)
+    let status: ChangeStatus = 'unchanged'
+    if (!before) status = 'added'
+    else if (!after) status = 'removed'
+    else if (ownContent(before) !== ownContent(after) || files.some(file => file.status !== 'unchanged')) status = 'modified'
+    components[id] = { status, before, after, files }
+  }
+  return components
 }
 
 /** Relationships have no persisted ID: their directed endpoints and origin identify one collaboration. */
@@ -123,12 +137,7 @@ function withChangedKindsApart(before: AnnotatedArchitectureModel, after: Annota
 export function compareArchitecture(start: AnnotatedArchitectureModel, after: AnnotatedArchitectureModel,
   oldSources: SourceTexts, newSources: SourceTexts) {
   const before = withChangedKindsApart(start, after)
-  const old = new Map(before.elements.filter(item => item.kind === 'component').map(item => [item.id, item]))
-  const next = new Map(after.elements.filter(item => item.kind === 'component').map(item => [item.id, item]))
-  const components: Record<string, ComponentChange> = {}
-  for (const id of new Set([...old.keys(), ...next.keys()])) {
-    components[id] = componentChange(old.get(id), next.get(id), oldSources, newSources)
-  }
+  const components = compareComponents(before, after, file => projectFileDiff(file, oldSources[file], newSources[file]))
   const { relationships, changes } = compareRelationships(before, after)
   const world: AnnotatedArchitectureModel = {
     ...after, groups: combinedGroups(before, after), elements: combinedElements(before, after, relationships), relationships,

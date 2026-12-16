@@ -33,8 +33,8 @@ export interface ScannerRegistry {
     signal?: AbortSignal,
   ): Promise<ScanBatch>
   watchesFile(relativePath: string): boolean
-  /** In scanner id order, the scanners whose listing reads this file before their exclusions, and those whose listing failed. */
-  readersOfFile(repositoryRoot: string, file: string): Promise<FileReaders>
+  /** List the readers of repository files before exclusions, in scanner ID order, without scanning. */
+  sourceReaders(repositoryRoot: string, listing: readonly string[]): Promise<FileReaders>
 }
 
 /** One scanner invocation starts once, may report progress details, and ends on success or failure; skipped scanners emit none. */
@@ -43,7 +43,7 @@ export type ScanEvent =
   | { scanner: string; type: 'progress'; detail: string }
 
 export interface FileReaders {
-  readers: string[]
+  byFile: Map<string, string[]>
   /** Each scanner whose listing threw, with the first line of its error. */
   failures: { scanner: string; message: string }[]
 }
@@ -222,16 +222,22 @@ export function createScannerRegistry(scanners: readonly ConfiguredPlugin[], use
   return {
     scannerIds: scanners.map(({ plugin }) => plugin.id),
     useGitignore,
-    async readersOfFile(root, file) {
-      const answer: FileReaders = { readers: [], failures: [] }
+    async sourceReaders(root, listing) {
+      const answer: FileReaders = { byFile: new Map(), failures: [] }
       const byId = [...scanners].sort((left, right) => (left.plugin.id < right.plugin.id ? -1 : 1))
-      const listing = await repositoryListing(root, useGitignore)
       const listings = await Promise.allSettled(byId.map(async ({ plugin, settings = {}, included }) =>
         await plugin.listSourceFiles?.(root, settings, listing.filter(included))))
-      for (const [index, listing] of listings.entries()) {
+      for (const [index, result] of listings.entries()) {
         const scanner = byId[index]!.plugin.id
-        if (listing.status === 'rejected') answer.failures.push({ scanner, message: firstLine(listing.reason) })
-        else if (listing.value?.includes(file)) answer.readers.push(scanner)
+        if (result.status === 'rejected') {
+          answer.failures.push({ scanner, message: firstLine(result.reason) })
+          continue
+        }
+        for (const file of result.value ?? []) {
+          const readers = answer.byFile.get(file) ?? []
+          readers.push(scanner)
+          answer.byFile.set(file, readers)
+        }
       }
       return answer
     },
