@@ -117,7 +117,7 @@ const review = createProjectReview({ world: () => world, revision: () => revisio
 })
 const taskDiff = createTaskDiffControl({
   host: detailsHost, world: () => world, readDetails: data.readTask, readDiff: data.readTaskDiff,
-  repaint: paintViewState, select,
+  repaint: paintViewState, select, openFlow(id) { markdownSession.clearHistory(); activeFlows = [{ id }]; activeTaskIds = []; showFlows() },
 })
 const markdownSession = bindMarkdownDetailsSession({
   detailsHost, getWorld: () => world, getTasks: () => work.items, uploadAsset: data.uploadAsset,

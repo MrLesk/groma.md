@@ -1,10 +1,16 @@
 import { expect, test } from 'bun:test'
 import path from 'node:path'
+import type { WorkItem } from '../src/types.ts'
 import { loadTerminalModel } from '../src/view-host.ts'
-import { initialState, reduceViewer, litAction } from '../src/viewers/tui/navigation.ts'
+import { initialState, reduceViewer, litAction, type ViewerState } from '../src/viewers/tui/navigation.ts'
 import { toggleFlow } from '../src/viewers/tui/flow-navigation.ts'
 import { litLegs, projectFlowStep } from '../src/viewers/tui/flow.ts'
 import { projectWorld } from '../src/viewers/tui/projection.ts'
+import { viewerTheme } from '../src/viewers/tui/atoms/theme.ts'
+import { detailsContentWidth } from '../src/viewers/tui/layout.ts'
+import { taskRecordView } from '../src/viewers/tui/panes/details.ts'
+import { openWorkTask } from '../src/viewers/tui/work/navigation.ts'
+import { pinsOf } from '../src/work/pins.ts'
 import { mapViewportOf, withFixture } from './helpers.ts'
 
 const fixture = path.resolve(import.meta.dir, '../test/fixtures/flows')
@@ -58,4 +64,39 @@ test.concurrent('stepping a flow keeps the map and marks each endpoint on the sh
     const exact = projectFlowStep(model, inside, selected.activeActionId, selected.actionStep)!
     expect([exact.source.visibleKey, exact.target.visibleKey]).toEqual(['entry', 'worker'])
   }
+})
+
+test.concurrent('a flow reference in a task record lights the flow of the task\'s own project and opens its reader', async () => {
+  const base = await withFixture(fixture, loadTerminalModel)
+  const flow = base.flows[0]!
+  const task = (id: string, projectKey?: string): WorkItem => ({
+    id, title: id, status: 'In Progress', assignees: [], references: [flow.id], modifiedFiles: [],
+    acceptanceCriteriaCompleted: 0, acceptanceCriteriaCount: 0, updatedAt: '', ...(projectKey === undefined ? {} : { projectKey }),
+  })
+  // A combined map keys a mounted project's flow as shop::<local id>, so both projects can own the same local ID.
+  const model = {
+    ...base,
+    flows: [...base.flows, { ...flow, id: `shop::${flow.id}` }],
+    work: { statuses: ['To Do', 'In Progress', 'Done'], defaultStatus: 'To Do', items: [task('TASK-1'), task('shop:TASK-1', 'shop')] },
+  }
+  const enterReference = (state: ViewerState, item: WorkItem): ViewerState => {
+    // The record lists its rows once the reader has delivered the task's details.
+    const details = { id: item.id, description: '', acceptanceCriteria: [], definitionOfDone: [], implementationPlan: '', implementationNotes: '', comments: [] }
+    const opened = openWorkTask(model, state, item.id)
+    let record: ViewerState = { ...opened, taskRecord: { ...opened.taskRecord!, details } }
+    const row = taskRecordView(viewerTheme(), item, details, detailsContentWidth(record), undefined).links
+      .findIndex(link => link !== undefined && 'reference' in link)
+    while (record.taskRecord!.row < row) record = reduceViewer(model, record, 'down')
+    return reduceViewer(model, record, 'enter')
+  }
+  for (const [item, flowId] of [[model.work.items[0]!, flow.id], [model.work.items[1]!, `shop::${flow.id}`]] as const) {
+    const opened = enterReference(initialState(model), item)
+    expect(opened.work).toBeUndefined()
+    expect(opened.flowReading).toBe(true)
+    expect(litAction(model, opened).id).toBe(flowId)
+    // A reference opens its flow; it does not toggle off a flow that is already lit.
+    expect(litAction(model, enterReference(opened, item)).id).toBe(flowId)
+  }
+  // A flow has no single element to stand on, so a task naming only a flow places no pin.
+  expect(pinsOf(model.work.items, model, 'Done')).toEqual([])
 })

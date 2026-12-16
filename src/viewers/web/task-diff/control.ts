@@ -15,6 +15,8 @@ interface TaskDiffControlOptions {
   readDiff(id: string): Promise<TaskDiffPayload>
   repaint(): void
   select(id: string, additive: boolean): void
+  /** Opens a flow's walkthrough from the task's References. */
+  openFlow(id: string): void
 }
 
 function diffKey(item: WorkItem): string {
@@ -148,6 +150,7 @@ export function createTaskDiffControl(options: TaskDiffControlOptions): TaskDiff
           payload,
           error,
           options.select,
+          options.openFlow,
           open,
         )
       }

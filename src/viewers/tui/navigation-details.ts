@@ -1,5 +1,6 @@
-import { resolveTaskReference } from '../../work/pins.ts'
+import { resolveTaskFlow, resolveTaskReference } from '../../work/pins.ts'
 import type { CodeFile } from '../source/structure.ts'
+import { openFlow } from './flow-navigation.ts'
 import type { TerminalViewModel } from './model.ts'
 import type { ViewerAction, ViewerState } from './navigation.ts'
 import { syncTree } from './navigation-selection.ts'
@@ -102,7 +103,8 @@ function openTaskRow(world: TerminalViewModel, current: ViewerState): ViewerStat
       focus: 'architecture',
     })
   }
-  return current
+  const flow = resolveTaskFlow(task, link.reference, world)
+  return flow === undefined ? current : openFlow(current, flow.id)
 }
 
 function moveDetailsCursor(current: ViewerState, stops: readonly string[], step: 1 | -1): ViewerState {

@@ -1,6 +1,6 @@
-import type { ArchitectureGraph, C4Kind, WorkItem, WorkItemDetails } from '../../../types.ts'
+import type { AnnotatedElement, ArchitectureFlow, ArchitectureGraph, C4Kind, WorkItem, WorkItemDetails } from '../../../types.ts'
 import { splitSupergraphId } from '../../../supergraph-id.ts'
-import { resolveTaskReference } from '../../../work/pins.ts'
+import { resolveTaskFlow, resolveTaskReference } from '../../../work/pins.ts'
 import { updateTaskSummary, updateTaskText } from './updates.ts'
 import { kindGlyph } from '../../atoms/kind.ts'
 import { showIdOnHover } from '../atoms/text.ts'
@@ -101,6 +101,48 @@ function textSection(body: Element, label: string, text: string): void {
   body.append(title, content)
 }
 
+function linkButton(onClick: (event: MouseEvent) => void): HTMLButtonElement {
+  const link = document.createElement('button')
+  link.type = 'button'
+  link.className = 'link'
+  link.onclick = onClick
+  return link
+}
+
+function elementLink(element: AnnotatedElement, reference: string, onSelect: (id: string, additive: boolean) => void): HTMLElement {
+  const link = linkButton(event => onSelect(element.representationId, event.shiftKey))
+  const named = reference === splitSupergraphId(element.id).localId
+  link.append(marked(element.kind, element.external, named ? element.title : reference))
+  // A reference by id reads as the element's title; a reference to a file reads as that file.
+  if (named) showIdOnHover(link, element.id)
+  return link
+}
+
+function flowLink(flow: ArchitectureFlow, onOpenFlow: (id: string) => void): HTMLElement {
+  const link = linkButton(() => onOpenFlow(flow.id))
+  link.textContent = flow.title
+  showIdOnHover(link, flow.id)
+  return link
+}
+
+/** A reference to an element or a flow of the task's project is a link; any other reference stays text. */
+function referenceRow(
+  item: WorkItem,
+  reference: string,
+  world: ArchitectureGraph,
+  onSelect: (id: string, additive: boolean) => void,
+  onOpenFlow: (id: string) => void,
+): HTMLElement {
+  const row = document.createElement('li')
+  row.dataset.taskKey = reference
+  const element = resolveTaskReference(item, reference, world)
+  const flow = element === undefined ? resolveTaskFlow(item, reference, world) : undefined
+  if (element !== undefined) row.append(elementLink(element, reference, onSelect))
+  else if (flow !== undefined) row.append(flowLink(flow, onOpenFlow))
+  else row.textContent = reference
+  return row
+}
+
 /** Paints a task summary and its on-demand file status rows. */
 export function paintTaskSummary(
   host: HTMLElement,
@@ -111,6 +153,7 @@ export function paintTaskSummary(
   payload: TaskDiffPayload | undefined,
   error: string | undefined,
   onSelect: (id: string, additive: boolean) => void,
+  onOpenFlow: (id: string) => void,
   onOpen: (file: string) => void,
 ): void {
   leaveFileDiff(host)
@@ -144,24 +187,7 @@ export function paintTaskSummary(
     section(body, 'done', `Definition of Done · ${done} of ${details.definitionOfDone.length}`, checklistRows(details.definitionOfDone))
   }
   textSection(body, 'Implementation plan', details?.implementationPlan ?? '')
-  section(body, 'references', 'References', item.references.map(reference => {
-    const row = document.createElement('li')
-    row.dataset.taskKey = reference
-    const element = resolveTaskReference(item, reference, world)
-    if (element === undefined) row.textContent = reference
-    else {
-      const link = document.createElement('button')
-      link.type = 'button'
-      link.className = 'link'
-      const named = reference === splitSupergraphId(element.id).localId
-      link.append(marked(element.kind, element.external, named ? element.title : reference))
-      // A reference by id reads as the element's title; a reference to a file reads as that file.
-      if (named) showIdOnHover(link, element.id)
-      link.onclick = event => onSelect(element.representationId, event.shiftKey)
-      row.append(link)
-    }
-    return row
-  }))
+  section(body, 'references', 'References', item.references.map(reference => referenceRow(item, reference, world, onSelect, onOpenFlow)))
   const fileRows = item.modifiedFiles.map(file => {
     const loaded = payload?.files.find(candidate => candidate.file === file)
     if (loaded === undefined) return pendingFileRow(file, error !== undefined)

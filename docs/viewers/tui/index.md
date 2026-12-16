@@ -130,9 +130,10 @@ Right fold or open a status group; Enter on a header toggles expansion. Folding 
 selected task moves the cursor to its header. Enter on a task opens its full record.
 The component Tasks tab opens that same record and map highlight. Within a
 record, Up and Down move a visible reading cursor through every row, including
-long definitions and notes. A file
-or architecture reference becomes selectable when its row is reached. Enter
-opens that file diff or architecture element. Escape from a diff restores the
+long definitions and notes. A file, element
+or flow reference becomes selectable when its row is reached. Enter
+opens that file diff or element, or lights that flow and opens its reader.
+Escape from a diff restores the
 same reading row. Both record
 entry points show title, description, acceptance criteria and Definition of Done
 before execution status, assignees, plan, modified files, notes and comments.

@@ -1,4 +1,4 @@
-import type { ArchitectureGraph, WorkItem, WorkSnapshot } from '../types.ts'
+import type { ArchitectureFlow, ArchitectureGraph, WorkItem, WorkSnapshot } from '../types.ts'
 import { sourceIndex } from '../source-index.ts'
 import { localTaskId, qualifySupergraphId, taskLabelFor } from '../supergraph-id.ts'
 
@@ -37,17 +37,25 @@ function mapFile(item: WorkItem, original: string): string {
   return item.projectKey && item.projectKey !== 'root' ? `${item.projectKey}/${file}` : file
 }
 
+/** A task saves IDs local to its own project; the combined map qualifies a mounted project's IDs with its key. */
+function mapId(item: WorkItem, localId: string): string {
+  return item.projectKey && item.projectKey !== 'root' ? qualifySupergraphId(item.projectKey, localId) : localId
+}
+
 /** Match one saved reference against this project's IDs and exact source paths. */
 export function resolveTaskReference(item: WorkItem, reference: string, world: Pick<ArchitectureGraph, 'elements'>) {
   const index = sourceIndex(world.elements)
-  if (!item.projectKey || item.projectKey === 'root') {
-    return index.resolve(reference) ?? index.owner(mapFile(item, reference))
-  }
-  const local = index.resolve(qualifySupergraphId(item.projectKey, reference)) ?? index.owner(mapFile(item, reference))
+  const local = index.resolve(mapId(item, reference)) ?? index.owner(mapFile(item, reference))
   if (local) return local
   // Actors with the same ID share one identity across the combined map.
   const shared = index.resolve(reference)
   return shared?.kind === 'actor' ? shared : undefined
+}
+
+/** Match one saved reference against this project's flow IDs. A flow has no single element, so it places no pin. */
+export function resolveTaskFlow(item: WorkItem, reference: string, world: Pick<ArchitectureGraph, 'flows'>): ArchitectureFlow | undefined {
+  const id = mapId(item, reference)
+  return world.flows.find(flow => flow.id === id)
 }
 
 /** The elements a task touches, each once: those whose code holds one of its modified files, newest file first, then those it references. */

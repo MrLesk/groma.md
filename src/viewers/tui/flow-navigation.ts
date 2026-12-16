@@ -7,9 +7,13 @@ function clearFlow(current: ViewerState): ViewerState {
   return { ...current, activeActionId: undefined, flowReading: false, actionStep: undefined, detailsScroll: 0 }
 }
 
-/** Opening a flow changes its reader and route emphasis, never map scope or geometry. */
+/** A flow row toggles: pressing the lit flow again clears it. */
 export function toggleFlow(current: ViewerState, id: string): ViewerState {
-  if (current.activeActionId === id) return clearFlow(current)
+  return current.activeActionId === id ? clearFlow(current) : openFlow(current, id)
+}
+
+/** Opening a flow lights its routes and opens its reader, never changing map scope or geometry. */
+export function openFlow(current: ViewerState, id: string): ViewerState {
   return {
     ...current, activeActionId: id, actionStep: undefined, flowReading: true, focus: 'details',
     profile: false, keys: false, sourceView: undefined, taskRecord: undefined, work: undefined,

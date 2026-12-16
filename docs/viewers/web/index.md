@@ -580,7 +580,8 @@ its first referenced element) and in the bottom-center **Backlog.md Tasks** bar:
 - Clicking a pin or chip activates the task, highlights every element and outgoing
   route the task touches, and loads the full Backlog task record (including
   acceptance criteria, plan, references, and modified-file diffs) in the details
-  pane. Multiple tasks can stay active together.
+  pane. Multiple tasks can stay active together. A reference to a flow opens
+  that flow's walkthrough; it places no pin.
 - Selecting a task in the bottom bar centers its pin in the visible map and
   keeps your zoom. Clicking a pin directly leaves the map in place.
 
@@ -592,7 +593,8 @@ Refreshing the Backlog page in the same tab also keeps the map position and
 zoom. Opening the link in a new tab frames the linked element.
 
 On a combined map, each task keeps its own project's references and file paths.
-Select an element reference or source file to jump to the element in that project.
+Select an element reference or source file to jump to the element in that project,
+or a flow reference to open that project's flow.
 File changes come from that project's Git history. The map sends Backlog the
 owning project and local task ID even when a task has no pin.
 A combined map always includes the owning project in task links, even when

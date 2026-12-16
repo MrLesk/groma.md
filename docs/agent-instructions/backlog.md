@@ -28,15 +28,17 @@ map prefixes such as `storefront::` belong only to the viewer.
 
 | Command | Target |
 | --- | --- |
-| `backlog task create "<title>" --ref <reference>` | link planned work to an element ID or an exact source path |
+| `backlog task create "<title>" --ref <reference>` | link planned work to an element ID, a flow ID or an exact source path |
 | `backlog task view <task-id> --plain` | read the current modified files and references |
 | `groma view <element-id> --plain` | inspect the saved element and its relationships without scanning |
 | `backlog task edit <task-id> --modified-file <path>` | repository-relative paths; the flags replace the complete list |
-| `backlog task edit <task-id> --add-ref <reference>` or `--remove-ref <reference>` | exact element IDs or repository-relative source files for architecture links; other values remain context |
+| `backlog task edit <task-id> --add-ref <reference>` or `--remove-ref <reference>` | exact element IDs, flow IDs or repository-relative source files for architecture links; other values remain context |
 | `groma view <source-file>` | an exact repository-relative source file; prints its owning component's ID and the file's relationships |
 
 When planning, reference the intended elements or their exact source files.
 Element IDs also link actors, systems, drafts, and architecture-only work.
+A flow ID, listed under Flows by `groma view --plain`, links work on a whole
+scenario: the task opens that flow's walkthrough and places no pin.
 Titles, group IDs, and issue URLs remain context. A file only maps once
 the loaded architecture records its owner. A task reference cannot assign an owner.
 
