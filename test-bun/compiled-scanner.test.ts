@@ -15,7 +15,7 @@ async function run(command: string[], cwd: string, env = process.env): Promise<v
   expect(code, error || output).toBe(0)
 }
 
-test.concurrent('the standalone CLI resolves an installed dependency of a local scanner', async () => {
+test.concurrent('the standalone CLI loads a local scanner with its dependencies and the embedded guide', async () => {
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'groma-compiled-scanner-'))
   try {
     const root = path.join(temporary, 'project')
@@ -27,7 +27,8 @@ test.concurrent('the standalone CLI resolves an installed dependency of a local 
     await writeFile(path.join(dependency, 'package.json'), JSON.stringify({
       name: 'scan-evidence', version: '1.0.0', type: 'module', exports: './evidence.js',
     }))
-    await writeFile(path.join(dependency, 'evidence.js'), `export default {
+    await writeFile(path.join(dependency, 'evidence.js'), `import 'node:vm'
+    export default {
       schemaVersion: 1,
       scanner: { id: 'local', technology: 'fixture', engine: 'fixture', engineVersion: '1' },
       roots: [{ id: 'sample', kind: 'package', name: 'Sample', file: 'package.json' }],
@@ -48,6 +49,7 @@ test.concurrent('the standalone CLI resolves an installed dependency of a local 
     await run([binary, 'scan'], root)
     const world = await loadAnnotatedArchitecture(root)
     expect(world.elements.some(element => element.code?.some(code => code.file === 'probe.local'))).toBe(true)
+    await run([binary, 'agent-instructions'], root)
   } finally {
     await rm(temporary, { recursive: true, force: true })
   }

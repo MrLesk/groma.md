@@ -34,10 +34,9 @@ Biome applies its recommended lint rules and reports cognitive complexity above 
 cleanup work; do not add new ones. Biome formatting and import assist are disabled, so keep the surrounding file style
 when making changes.
 
-`bun install` applies the checked-in Parcel Watcher patch. It makes native binding imports explicit so Bun can embed
-them in a single-file bytecode executable; development and compiled builds use the same package loader. When updating
-Parcel, review the patch against its platform packages and run `bun test test-bun/parcel-bytecode.test.ts`. This test
-receives native file events in both source mode and a compiled executable with no accompanying source or dependencies.
+`bun install` applies the Parcel Watcher patch so Bun can embed native bindings in the executable.
+When updating Parcel, review the patch against its platform packages. Run `bun test/fixtures/parcel-watch/probe.ts`
+to check native file events. Then verify that the standalone map refreshes when a watched file changes.
 
 ## Repository structure
 
@@ -55,12 +54,18 @@ The repository uses Bun workspaces. The directory names describe responsibility:
 
 ## Build and release versions
 
-Build a single-file executable with Bun 1.4.4 bytecode:
+Use these commands to build a standalone executable and check its version.
 
 ```sh
 bun run build
 ./dist/groma --version
 ```
+
+Bun 1.4 builds use bytecode. On a matching build host, Bun 1.5 and later use
+[ahead-of-time compilation](https://bun.com/docs/compiler) (AOT). The source root is `src/` so the CLI finds
+embedded files at the same paths in both builds. Installed scanners load from disk and can import modules
+that the CLI itself never uses. Keep [trimming](https://bun.com/docs/compiler/size) off to preserve those imports.
+Run `bun test test-bun/compiled-scanner.test.ts` to verify scanner dependencies and the embedded guide.
 
 Windows produces `dist/groma.exe`. Pass an output path after `bun run build` to choose a different location.
 The compiled executable embeds the browser renderer, dependency credit files, and the agent guide under `docs/` as asset directories (resolved through `compiledAsset` in `src/compiled-asset.ts` using `Bun.isStandaloneExecutable`), so it does not read those from the source checkout or run a bundler at runtime.
