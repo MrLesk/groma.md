@@ -21,7 +21,7 @@ add descriptions, actors, flows, groups, or relationship rows.
 | `groma view <target>` | an element ID: actor, external system, system, container, or component | Without `--plain`, prints that complete Markdown record, including its Code references. Does not scan. |
 | | a flow ID | Prints the flow record with its steps. |
 | | a draft ID | Prints the draft's outcome and the elements it touches. |
-| | an exact repository-relative source file | Prints the owning component's ID, kind, title, and parent, the file connections of map relationships split into incoming and outgoing, and the command for the owner's complete record. Rows between files of one component are not listed; `groma view <owner-id> --plain` lists relationships that name the owner element. |
+| | an exact repository-relative source file | Shows the owning component's ID, kind, title and parent, plus its technology and description when set. Lists the file's incoming and outgoing connections and the command for the owner's complete record. Connections within one component are omitted. Use `groma view <owner-id> --plain` for relationships that name the owner. |
 | `groma plugin list` | none | Lists the plugins `config.json` lists and whether this computer has them. |
 | `groma lint` | none | Lists broken file links and detached rows from saved Markdown, then possible duplicate logic from current scanner evidence. |
 
