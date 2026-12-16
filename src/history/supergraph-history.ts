@@ -6,7 +6,7 @@ import path from 'node:path'
 
 import { readGromaConfig } from '../config.ts'
 import { GromaFileSystem } from '../groma-filesystem.ts'
-import { directoryIdentity, type MountedProject, type ProjectTree } from '../project-discovery.ts'
+import { directoryIdentity, findRecordProject, type MountedProject, type ProjectTree } from '../project-discovery.ts'
 import { repositoryListing } from '../repository-listing.ts'
 import { splitSupergraphId, superprojectTreeIfConfigured } from '../supergraph.ts'
 import type { AnnotatedArchitectureModel, ArchitectureGraph } from '../types.ts'
@@ -50,9 +50,10 @@ export interface ExportRevisionPlan {
   to: MaterializedExportSide
 }
 
+/** The folder to read a project key's files from; the opened root's for its own key or a key it does not mount. */
 export function resolveSliceRoot(tree: ProjectTree | undefined, fallbackRoot: string, sliceKey: string | undefined): string {
   if (tree === undefined || sliceKey === undefined || sliceKey === 'root') return fallbackRoot
-  return tree.architectureProjects.find(project => project.key === sliceKey)?.root ?? fallbackRoot
+  return findRecordProject(tree, sliceKey)?.root ?? fallbackRoot
 }
 
 export function stripSlicePrefix(sliceKey: string | undefined, file: string): string {
@@ -82,7 +83,7 @@ export async function resolveSupergraphSliceRevision(
   if (tree === undefined || sliceKey === undefined || sliceKey === 'root') {
     return { targetRoot: repositoryRoot, revision: superRevision, isolateGitEnv: false }
   }
-  const slice = tree.architectureProjects.find(project => project.key === sliceKey)
+  const slice = findRecordProject(tree, sliceKey)
   if (slice === undefined) {
     return { targetRoot: repositoryRoot, revision: superRevision, isolateGitEnv: false }
   }

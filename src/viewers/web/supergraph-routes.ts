@@ -2,11 +2,10 @@ import type { StructuralResult } from '../../curate.ts'
 import {
   localSliceGraph,
   readElementOutlineAtRevision,
-  resolveSliceRoot,
   resolveSupergraphSliceRevision,
   stripSlicePrefix,
 } from '../../history/supergraph-history.ts'
-import type { ProjectTree } from '../../project-discovery.ts'
+import { findRecordProject, type ProjectTree } from '../../project-discovery.ts'
 import { splitSupergraphId } from '../../supergraph.ts'
 import { hasSuperprojectFlow } from '../../supergraph-flows.ts'
 import type { ArchitectureGraph } from '../../types.ts'
@@ -23,7 +22,7 @@ async function readElementSource(
 ): Promise<SourcePayload | undefined> {
   const fileSlash = file.indexOf('/')
   const fileKey = tree !== undefined && fileSlash > 0
-    ? tree.architectureProjects.find(item => item.key === file.slice(0, fileSlash))?.key
+    ? findRecordProject(tree, file.slice(0, fileSlash))?.key
     : undefined
   const sliceKey = fileKey ?? splitSupergraphId(elementId).projectKey
   const resolved = await resolveSupergraphSliceRevision(repositoryRoot, tree, revision, sliceKey)
@@ -84,7 +83,7 @@ function endpointSliceKey(tree: ProjectTree, rawEndpoint: string): string | unde
   const slash = rawEndpoint.indexOf('/')
   if (slash <= 0) return undefined
   const head = rawEndpoint.slice(0, slash)
-  return tree.architectureProjects.some(project => project.key === head) ? head : undefined
+  return findRecordProject(tree, head) === undefined ? undefined : head
 }
 
 function stripEndpointSlice(sliceKey: string, value: string): string {
@@ -161,8 +160,11 @@ export function resolveSupergraphWriteTarget<Input>(
     }
     return { targetRoot: repositoryRoot, localInput: input }
   }
+  // The key's own project takes the write with local IDs; another project could hold a record with the same local ID.
+  const owner = findRecordProject(tree, sliceKey)
+  if (owner === undefined) throw new Error(`Unknown project "${sliceKey}"`)
   return {
-    targetRoot: resolveSliceRoot(tree, repositoryRoot, sliceKey),
+    targetRoot: owner.root,
     localInput: localizeWriteInput(sliceKey, candidate) as Input,
     sliceKey,
   }

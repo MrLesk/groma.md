@@ -3,7 +3,7 @@ import type { WorkSource } from '@groma/work-source'
 
 import { loadAnnotatedArchitecture } from '../../../core.ts'
 import type { RepositoryInitDependencies } from '../../../init-command.ts'
-import { directoryIdentity, type MountedProject } from '../../../project-discovery.ts'
+import { directoryIdentity, findRecordProject, type MountedProject } from '../../../project-discovery.ts'
 import { loadEffectiveProjectProfile } from '../../../project-profile.ts'
 import { parseExternalProjectTarget, splitSupergraphId, superprojectTreeIfConfigured } from '../../../supergraph.ts'
 import { loadThemeFiles } from '../../../themes/configured.ts'
@@ -43,7 +43,7 @@ async function resolveDeclaredExternalRoot(originRoot: string, externalId: strin
     const { projectKey, localId } = splitSupergraphId(externalId)
     const slice = projectKey === undefined || projectKey === 'root'
       ? (superTree.hasBundle ? { root: originRoot } : undefined)
-      : superTree.architectureProjects.find(project => project.key === projectKey)
+      : findRecordProject(superTree, projectKey)
     if (slice === undefined) return undefined
     const resolved = await resolveDeclaredExternalRoot(slice.root, localId)
     return resolved === undefined ? undefined : { targetRoot: resolved.targetRoot, originTitle }

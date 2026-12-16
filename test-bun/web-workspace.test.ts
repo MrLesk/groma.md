@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { EMPTY_WORK_SOURCE } from '@groma/work-source'
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -17,6 +18,7 @@ import { autolinkTextNodes } from '../src/viewers/web/markdown/render-markdown.t
 import { noSelection, retainLiveSelection, selectTask } from '../src/viewers/web/selection.ts'
 import { readView, writeView } from '../src/viewers/web/url.ts'
 import { createWebDataSource } from '../src/viewers/web/data.ts'
+import { createWebMapSession } from '../src/viewers/web/map-session.ts'
 import type { WebBootPayload, WebPayload } from '../src/viewers/web/payload.ts'
 import { startWebViewer } from '../src/viewers/web/server.ts'
 import { workSourceSession } from '../src/work/sources.ts'
@@ -437,6 +439,45 @@ test.concurrent('a map embedded in Backlog leaves project switching to Backlog, 
       expect(await headerProjectLinks('/projects/first/', '?embed=backlog')).toEqual([])
     } finally {
       await viewer.close()
+    }
+  })
+})
+
+test.concurrent('the outer map writes a nested superproject\'s flow and row in its own folder and refreshes after its edits', async () => {
+  await withWorkspaceFolder(async folder => {
+    // commerce has no bundle of its own and stores the only row; it and the outer root both store a flow submit-order.
+    const commerce = path.join(folder, 'commerce')
+    await addCodeComponent(path.join(folder, 'first'), 'web', 'checkout-client', 'Checkout client', 'src/client.ts')
+    await addCodeComponent(path.join(folder, 'second'), 'api', 'orders-api', 'Orders API', 'src/orders.ts')
+    await writeSuperConfig(commerce, ['../first', '../second'])
+    await writeSuperConfig(folder, ['./commerce'])
+    const row = { thing: 'relation', name: 'first/src/client.ts', relation: 'second/src/orders.ts', description: 'Submits orders', technology: 'HTTPS' } as const
+    await writes.add(commerce, row)
+    const steps = '| From | To | Action |\n| --- | --- | --- |\n| [Client](first::checkout-client) | [Orders](second::orders-api) | POST /orders |'
+    for (const owner of [commerce, folder]) await writes.add(owner, { thing: 'flow', name: 'Submit order', overview: 'Sends an order.', steps })
+    const commerceFlowFile = path.join(commerce, 'groma/flows/submit-order.md')
+
+    const map = await createWebMapSession(folder, { scan: false, workSource: EMPTY_WORK_SOURCE })
+    const post = (input: object) => map.fetch(new Request('http://localhost/edit', { method: 'POST', body: JSON.stringify(input) }))
+    const flowTitle = async () => ((await (await map.fetch(new Request('http://localhost/world.json'))).json()) as WebPayload)
+      .world.flows.find(flow => flow.id === 'commerce::submit-order')?.title
+    try {
+      expect(await (await post({ id: 'commerce::submit-order', addTags: 'payments', original: {} })).json()).toEqual({ id: 'commerce::submit-order' })
+      expect(await readFile(commerceFlowFile, 'utf8')).toContain('payments')
+      expect(await readFile(path.join(folder, 'groma/flows/submit-order.md'), 'utf8')).not.toContain('payments')
+
+      const edited = await post({ id: row.name, relation: row.relation, description: 'Submits paid orders' })
+      expect(edited.status, await edited.clone().text()).toBe(200)
+      expect(await readFile(path.join(commerce, 'groma/relationships.md'), 'utf8')).toContain('Submits paid orders')
+      expect(existsSync(path.join(folder, 'groma/relationships.md'))).toBe(false)
+
+      const events = (await map.fetch(new Request('http://localhost/events'))).body!.getReader()
+      try {
+        await writeFile(commerceFlowFile, (await readFile(commerceFlowFile, 'utf8')).replace('title: Submit order', 'title: Submit a paid order'))
+        while (await flowTitle() !== 'Submit a paid order') await events.read()
+      } finally { await events.cancel() }
+    } finally {
+      await map.close()
     }
   })
 })

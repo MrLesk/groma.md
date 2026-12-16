@@ -113,7 +113,7 @@ async function collectSnapshotAssets(
   texts: readonly (string | undefined)[],
 ): Promise<ExportedAssetFile[]> {
   const tree = await superprojectTreeIfConfigured(snapshotRoot)
-  const roots = [snapshotRoot, ...(tree?.architectureProjects.map(project => project.root) ?? [])]
+  const roots = [snapshotRoot, ...(tree?.recordProjects.map(project => project.root) ?? [])]
   const byName = new Map<string, ExportedAssetFile>()
   for (const candidateRoot of roots) {
     for (const asset of await collectReferencedAssets(candidateRoot, texts)) {

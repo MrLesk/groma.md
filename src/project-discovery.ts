@@ -31,6 +31,11 @@ export interface MountedProject {
   found: boolean
   /** True when this node has its own index.md and project.md bundle. */
   hasBundle: boolean
+  /**
+   * True when this node's config.json lists projects of its own, so it is a superproject that stores
+   * cross-repository relationships and flows. `children` cannot tell: a shared checkout is listed under one parent only.
+   */
+  mountsProjects: boolean
   error?: string
   children: MountedProject[]
 }
@@ -42,10 +47,28 @@ export interface ProjectTree {
   hasBundle: boolean
   /** Direct children listed in root's config.json. */
   children: MountedProject[]
-  /** Every distinct mounted node in pre-order (superprojects and leaf projects). */
+  /**
+   * Every distinct mounted node in pre-order (superprojects and leaf projects), including a leaf repository without
+   * Groma records. The project switcher (`/projects/<key>/`) and revision tuples (`<key>=<commit>`) address any of them.
+   */
   allProjects: MountedProject[]
-  /** Mounted nodes that hold an architecture bundle or have no children of their own. */
+  /**
+   * Mounted nodes whose Groma records the combined map reads: an architecture bundle, a superproject's
+   * relationships.md and flows/, or both. findRecordProject() finds the one that a combined-map key names.
+   */
+  recordProjects: MountedProject[]
+  /** The record projects with an architecture bundle, which are scanned, linted and loaded as map slices. */
   architectureProjects: MountedProject[]
+}
+
+/**
+ * The mounted project whose records a key from the combined map names: the key of an element ID, such as `commerce`
+ * in `commerce::checkout`, or the first segment of a file path, such as `commerce/groma/flows/checkout.md`.
+ * The project switcher and revision tuples look keys up in allProjects instead, because they address every mounted
+ * project, including a leaf repository without Groma records.
+ */
+export function findRecordProject(tree: ProjectTree, key: string): MountedProject | undefined {
+  return tree.recordProjects.find(project => project.key === key)
 }
 
 function hasInitializedGromaMarker(folder: string): boolean {
@@ -146,6 +169,7 @@ function blockedProjectNode(
     title: path.basename(resolved),
     found,
     hasBundle: false,
+    mountsProjects: false,
     error,
     children: [],
   }
@@ -210,6 +234,7 @@ export async function resolveProjectTree(repositoryRoot: string): Promise<Projec
       ...(profile?.description === undefined ? {} : { description: profile.description }),
       found: true,
       hasBundle,
+      mountsProjects: childConfig.paths.length > 0,
       ...(uninitializedError === undefined ? {} : { error: uninitializedError }),
       children: [],
     }
@@ -234,6 +259,8 @@ export async function resolveProjectTree(repositoryRoot: string): Promise<Projec
   assignUniqueKeys(ordered)
   assignTreePaths(children)
 
+  const recordProjects = ordered.filter(project =>
+    project.found && project.error === undefined && (project.hasBundle || project.mountsProjects))
   return {
     root,
     title: rootProfile?.title ?? path.basename(root),
@@ -241,7 +268,8 @@ export async function resolveProjectTree(repositoryRoot: string): Promise<Projec
     hasBundle: rootHasBundle,
     children,
     allProjects: ordered,
-    architectureProjects: ordered.filter(project => project.found && project.error === undefined && project.hasBundle),
+    recordProjects,
+    architectureProjects: recordProjects.filter(project => project.hasBundle),
   }
 }
 

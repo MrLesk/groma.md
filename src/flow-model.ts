@@ -7,6 +7,17 @@ import type { ArchitectureDocument, ArchitectureElement, ArchitectureFlow, FlowS
 export interface FlowResolutionModel {
   elements: readonly Pick<ArchitectureElement, 'id' | 'sourceFilename'>[]
   relationships: readonly { sourceId: string; targetId: string }[]
+  /** IDs among `elements` that the map hides. A flow that steps onto one is left out instead of failing. */
+  hidden?: ReadonlySet<string>
+}
+
+/**
+ * A combined map hides an external system whose project it mounts, and leaves out that element's relationships.
+ * A flow that a mounted project stores and that steps onto a hidden element is left out the same way; the
+ * project's own map still shows it.
+ */
+export function touchesHiddenElement(step: { source: string; target: string }, hidden: ReadonlySet<string>): boolean {
+  return hidden.has(step.source) || hidden.has(step.target)
 }
 
 function invalid(document: ArchitectureDocument, message: string): never {
@@ -54,6 +65,7 @@ function resolveStep(
   if (cells.length !== 3) invalid(document, 'each step requires From, To and Action')
   const source = endpoint(document, cells[0], model)
   const target = endpoint(document, cells[1], model)
+  if (model.hidden !== undefined && touchesHiddenElement({ source, target }, model.hidden)) return
   const matches = model.relationships.flatMap((relationship, index) => {
     return relationship.sourceId === source && relationship.targetId === target ? [index] : []
   })
@@ -103,7 +115,8 @@ export function resolveFlows(
     const title = textField(document, document.frontmatter.title, 'title')
     const rows = stepRows(document)
     const steps = rows.map(row => resolveStep(document, row, model, id, unresolved)).filter(step => step !== undefined)
-    // Project review can show a missing relationship, but a partial flow would misrepresent its steps.
+    // A step onto a hidden element, or a missing relationship that review shows, leaves the flow out:
+    // a partial flow would misrepresent its steps.
     if (steps.length !== rows.length) return []
     return {
       id,

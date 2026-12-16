@@ -6,13 +6,12 @@ import { checkEdit } from './authoring-conflict.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { parsedDocument } from './markdown-emitter.ts'
 import { requireText } from './naming.ts'
-import { isVirtualComponent } from './origin.ts'
-import { directoryIdentity, type ProjectTree } from './project-discovery.ts'
+import { findRecordProject, type ProjectTree } from './project-discovery.ts'
 import { allowsNamedElements, storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
 import { withStoredRelationships } from './relationship-storage.ts'
-import { hasCheckedOutSourceTree, isStaleRelationshipEndpoint, relationshipRemovalBlocker } from './removable.ts'
 import type { RelationInput } from './relation.ts'
-import { sliceQualifiedId } from './supergraph-id.ts'
+import { sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
+import { flowsNeedingRow, storedOwner, superRowRemovalBlocker } from './supergraph-row-blockers.ts'
 import type {
   ArchitectureDocument,
   ArchitectureElement,
@@ -38,6 +37,11 @@ export interface SuperprojectLinkIndex {
   ownerByDiskFile: Map<string, ArchitectureElement>
   diskToDisplayFile: Map<string, string>
   displayToDiskFile: Map<string, string>
+  /**
+   * Elements this map hides, such as an external system replaced by the project the map mounts, addressed like the
+   * others. Only a nested superproject's flows resolve them, so that a flow stepping onto one is left out.
+   */
+  hiddenElements: Pick<ArchitectureElement, 'id' | 'sourceFilename'>[]
 }
 
 export interface ResolvedSuperprojectConnection {
@@ -68,9 +72,12 @@ function indexSliceElement(
   acc: SuperprojectLinkIndex,
 ): void {
   const qualifiedId = raw.kind === 'actor' ? raw.id : sliceQualifiedId(slice.key, raw.id)
-  if (suppressedExternals.has(qualifiedId)) return
-
   const docDiskPath = toPosixRelative(treeRoot, path.join(slice.root, raw.sourceFilename))
+  if (suppressedExternals.has(qualifiedId)) {
+    acc.hiddenElements.push({ id: qualifiedId, sourceFilename: docDiskPath })
+    return
+  }
+
   const existingActor = raw.kind === 'actor' ? acc.byId.get(raw.id) : undefined
   if (existingActor !== undefined) {
     acc.byDocument.set(docDiskPath, existingActor)
@@ -79,7 +86,7 @@ function indexSliceElement(
 
   const mappedCode = raw.code.map(ref => {
     const diskFile = toPosixRelative(treeRoot, path.join(slice.root, ref.file))
-    const displayFile = slice.key === 'root' ? ref.file : `${slice.key}/${ref.file}`
+    const displayFile = sliceQualifiedFile(slice.key, ref.file)
     acc.diskToDisplayFile.set(diskFile, displayFile)
     acc.displayToDiskFile.set(displayFile, diskFile)
     return { ...ref, file: diskFile }
@@ -105,6 +112,7 @@ export function buildSuperprojectLinkIndex(
     ownerByDiskFile: new Map(),
     diskToDisplayFile: new Map(),
     displayToDiskFile: new Map(),
+    hiddenElements: [],
   }
   for (const slice of slices) {
     for (const raw of slice.rawElements) indexSliceElement(treeRoot, slice, raw, suppressedExternals, acc)
@@ -148,7 +156,7 @@ export async function readSuperprojectRelationships(
   return readStoredSuperRows(document, index)
 }
 
-export function resolveSuperprojectRelationships(
+function resolveSuperprojectRelationships(
   rows: readonly StoredRelationship[],
   index: SuperprojectLinkIndex,
 ): ResolvedSuperprojectConnection[] {
@@ -162,8 +170,8 @@ export function resolveSuperprojectRelationships(
       sourceId: sourceOwner.id,
       targetId: targetOwner.id,
       connection: {
-        source: index.diskToDisplayFile.get(row.source) ?? row.source,
-        target: index.diskToDisplayFile.get(row.target) ?? row.target,
+        source: shownSuperEndpoint(index, row.source),
+        target: shownSuperEndpoint(index, row.target),
         description: row.description,
         technology: row.technology,
         status: row.status,
@@ -174,57 +182,98 @@ export function resolveSuperprojectRelationships(
   return resolved
 }
 
-function canonicalEndpoint(
-  rawInput: string,
-  role: 'source' | 'target',
-  index: SuperprojectLinkIndex,
-): { stored: string; owner: ArchitectureElement; namedElement?: ArchitectureElement } {
+/**
+ * A superproject of the opened tree: the opened root (key `root`) or, at any depth, a mounted project that mounts
+ * projects of its own. It stores cross-repository rows in its `relationships.md` and flows in its `flows/`.
+ */
+export interface LoadedSuperproject {
+  key: string
+  root: string
+  /** The combined map's elements, addressed by paths relative to this superproject's folder, as its links are. */
+  linkIndex: SuperprojectLinkIndex
+  rows: StoredRelationship[]
+  connections: ResolvedSuperprojectConnection[]
+}
+
+/**
+ * Reads the records of the superproject with `key`. An error in a nested superproject's file names the file with
+ * the project key, as the combined map shows it, so nobody looks for it in the opened root's folder.
+ */
+export async function readingSuperproject<T>(key: string, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (error) {
+    if (!(error instanceof ArchitectureModelError)) throw error
+    throw new ArchitectureModelError(error.code, sliceQualifiedFile(key, error.sourceFilename), error.detail)
+  }
+}
+
+/**
+ * Reads one superproject's stored rows against every slice of the combined map, whatever its depth in the tree.
+ * Its flows need the combined relationships, so loadSuperprojectFlows reads them afterwards.
+ */
+export async function readSuperprojectRows(
+  key: string,
+  root: string,
+  slices: readonly SupergraphSliceElements[],
+  suppressedExternals: ReadonlySet<string>,
+  onFilesystemAccess?: FilesystemAccessHandler,
+): Promise<LoadedSuperproject> {
+  const linkIndex = buildSuperprojectLinkIndex(root, slices, suppressedExternals)
+  const rows = await readingSuperproject(key, () => readSuperprojectRelationships(root, linkIndex, onFilesystemAccess))
+  return { key, root, linkIndex, rows, connections: resolveSuperprojectRelationships(rows, linkIndex) }
+}
+
+/** An endpoint a person named, as relationships.md stores it, its owner, and the element it names instead of a file. */
+type SuperEndpoint = { stored: string; owner: ArchitectureElement; namedElement?: ArchitectureElement }
+
+function findEndpoint(rawInput: string, index: SuperprojectLinkIndex): SuperEndpoint | undefined {
   const cleaned = normalizeRepositoryPath(rawInput)
   const diskCandidate = index.displayToDiskFile.get(cleaned) ?? cleaned
   const fileOwner = index.ownerByDiskFile.get(diskCandidate)
   if (fileOwner !== undefined) return { stored: diskCandidate, owner: fileOwner }
   const named = index.byId.get(cleaned)
-  if (named === undefined) throw new Error(`unknown ${role} "${rawInput}"`)
-  assertLeafEndpoint(named, RELATIONSHIPS_REL)
-  return { stored: named.id, owner: named, namedElement: named }
+  return named === undefined ? undefined : { stored: named.id, owner: named, namedElement: named }
 }
 
-export function displaySuperEndpoint(
-  canonicalTreeRoot: string,
-  slices: readonly Pick<SupergraphSliceElements, 'key' | 'root'>[],
-  index: SuperprojectLinkIndex,
-  rawEndpoint: string,
-): string {
-  const mapped = index.diskToDisplayFile.get(rawEndpoint)
-  if (mapped !== undefined || index.byId.has(rawEndpoint)) return mapped ?? rawEndpoint
-  const absolute = path.resolve(canonicalTreeRoot, rawEndpoint)
-  // A deleted file no longer has an owner. The deepest mounted folder still supplies its project key.
-  let display = rawEndpoint
-  let longestRoot = 0
-  for (const slice of slices) {
-    if (slice.root.length <= longestRoot) continue
-    const rel = toPosixRelative(slice.root, absolute)
-    if (rel === '' || rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel)) continue
-    display = slice.key === 'root' ? rel : `${slice.key}/${rel}`
-    longestRoot = slice.root.length
-  }
-  return display
+function canonicalEndpoint(rawInput: string, role: 'source' | 'target', index: SuperprojectLinkIndex): SuperEndpoint {
+  const endpoint = findEndpoint(rawInput, index)
+  if (endpoint === undefined) throw new Error(`unknown ${role} "${rawInput}"`)
+  assertLeafEndpoint(endpoint.namedElement, RELATIONSHIPS_REL)
+  return endpoint
 }
 
-function storedSuperCandidate(
-  rawInput: string,
-  tree: ProjectTree,
-  index: SuperprojectLinkIndex,
-  canonicalTreeRoot: string,
-): string {
+/**
+ * A superproject whose relationships.md a write changes, with two views of the elements, both addressed as its links
+ * address them. Its rows are written with its own map, the map that opening this superproject shows: only the projects
+ * it mounts. A row that linked anything else would drop out of that map. loadSuperprojectAuthoringContext builds one.
+ */
+export interface SuperprojectWriteTarget {
+  /** `root` for the opened root, else the nested superproject's project key. */
+  key: string
+  root: string
+  /** The elements its rows may link. */
+  ownMap: SuperprojectLinkIndex
+  /** The elements of the combined map, on which the person names endpoints. For the opened root, its own map. */
+  combinedMap: SuperprojectLinkIndex
+}
+
+/**
+ * How a superproject's map shows an endpoint its relationships.md stores, which is also how a command run there
+ * names it: a file behind its project key, such as storefront-web/src/app.ts, or an element ID.
+ */
+function shownSuperEndpoint(index: SuperprojectLinkIndex, stored: string): string {
+  return index.diskToDisplayFile.get(stored) ?? stored
+}
+
+/** How the relationships.md in `root` stores an endpoint a person named: a path relative to `root`, or an element ID. */
+function storedSuperCandidate(rawInput: string, tree: ProjectTree, root: string, index: SuperprojectLinkIndex): string {
   const cleaned = normalizeRepositoryPath(rawInput)
   const fromIndex = index.displayToDiskFile.get(cleaned)
   if (fromIndex !== undefined || index.byId.has(cleaned)) return fromIndex ?? cleaned
   const slash = cleaned.indexOf('/')
-  if (slash > 0) {
-    const slice = tree.architectureProjects.find(project => project.key === cleaned.slice(0, slash))
-    if (slice !== undefined) return toPosixRelative(canonicalTreeRoot, path.join(slice.root, cleaned.slice(slash + 1)))
-  }
+  const project = slash > 0 ? findRecordProject(tree, cleaned.slice(0, slash)) : undefined
+  if (project !== undefined) return toPosixRelative(root, path.join(project.root, cleaned.slice(slash + 1)))
   return cleaned
 }
 
@@ -234,39 +283,36 @@ function findSuperRow(rows: readonly StoredRelationship[], srcStored: string, tg
     .find(item => item.source === srcStored && item.target === tgtStored)
 }
 
+function storedSuperRow(
+  rows: readonly StoredRelationship[],
+  input: { source: string; target: string },
+  tree: ProjectTree,
+  root: string,
+  index: SuperprojectLinkIndex,
+): StoredRelationship | undefined {
+  return findSuperRow(rows, storedSuperCandidate(input.source, tree, root, index), storedSuperCandidate(input.target, tree, root, index))
+}
+
 function requireSuperRow(
   rows: readonly StoredRelationship[],
   input: { source: string; target: string },
   tree: ProjectTree,
-  index: SuperprojectLinkIndex,
-  canonicalTreeRoot: string,
+  target: SuperprojectWriteTarget,
 ): StoredRelationship {
-  const srcStored = storedSuperCandidate(input.source, tree, index, canonicalTreeRoot)
-  const tgtStored = storedSuperCandidate(input.target, tree, index, canonicalTreeRoot)
-  const found = findSuperRow(rows, srcStored, tgtStored)
+  const found = storedSuperRow(rows, input, tree, target.root, target.ownMap)
   if (found !== undefined) return found
-  canonicalEndpoint(input.source, 'source', index)
-  canonicalEndpoint(input.target, 'target', index)
+  canonicalEndpoint(input.source, 'source', target.ownMap)
+  canonicalEndpoint(input.target, 'target', target.ownMap)
   throw new Error(`${input.source} does not relate to ${input.target}`)
 }
 
-function remainingEdgeFlowBlockers(
-  remainingRows: readonly StoredRelationship[],
-  index: SuperprojectLinkIndex,
-  srcOwner: ArchitectureElement | undefined,
-  tgtOwner: ArchitectureElement | undefined,
-  activeFlows: readonly ArchitectureFlow[],
-): string[] {
-  if (!srcOwner || !tgtOwner) return []
-  const stillConnected = remainingRows.some(row => {
-    const rowSrc = index.ownerByDiskFile.get(row.source) ?? index.byId.get(row.source)
-    const rowTgt = index.ownerByDiskFile.get(row.target) ?? index.byId.get(row.target)
-    return rowSrc?.id === srcOwner.id && rowTgt?.id === tgtOwner.id
-  })
-  if (stillConnected) return []
-  return activeFlows
-    .filter(fl => fl.steps.some(st => st.source === srcOwner.id && st.target === tgtOwner.id))
-    .map(fl => fl.id)
+/** The row between two endpoints that this superproject's relationships.md stores, its authored copy first. */
+export function superRowStoredBy(
+  tree: ProjectTree,
+  superproject: LoadedSuperproject,
+  input: { source: string; target: string },
+): StoredRelationship | undefined {
+  return storedSuperRow(superproject.rows, input, tree, superproject.root, superproject.linkIndex)
 }
 
 async function readOrInitSuperRows(
@@ -302,15 +348,53 @@ function updatedSuperRow(
   }
 }
 
+/**
+ * Refuses an edit that would move an endpoint off the own map of the superproject that stores the row, first for the
+ * flows that step over the row, then with the commands that move it. A nested superproject's map shows only the
+ * projects it mounts and would drop a row that links anything else, so such a row belongs in a superproject that
+ * mounts both ends, such as the opened root. Moving the endpoint would only take the row away. The advice names only
+ * commands, each in the form the superproject it runs in takes: removing the old row is possible only where
+ * `groma remove relation` allows it. An endpoint that the combined map lacks too is simply unknown, which
+ * canonicalEndpoint reports.
+ */
+function refuseEditOffOwnMap(
+  rows: readonly StoredRelationship[],
+  current: StoredRelationship,
+  target: SuperprojectWriteTarget,
+  filename: string,
+  input: RelationInput,
+  activeFlows: readonly ArchitectureFlow[],
+): void {
+  const newSource = input.newSource ?? input.source
+  const newTarget = input.newTarget ?? input.target
+  const outside = [newSource, newTarget].find(endpoint =>
+    findEndpoint(endpoint, target.ownMap) === undefined && findEndpoint(endpoint, target.combinedMap) !== undefined)
+  if (outside === undefined) return
+  const usingFlows = flowsNeedingRow(rows.filter(row => row !== current), current, target.ownMap, activeFlows)
+  if (usingFlows.length > 0) throw new Error(`cannot change relationship: used by flows ${usingFlows.join(', ')}`)
+  const stored = `${target.key} stores this relationship in ${sliceQualifiedFile(target.key, filename)}, and its map `
+    + `shows only the projects it mounts, not ${outside}.`
+  const add = `groma add relation ${newSource} ${newTarget} --description <text> --technology <text>`
+  if (superRowRemovalBlocker(rows, current, target, activeFlows) === undefined) {
+    const remove = `groma --in ${target.key} remove relation ${shownSuperEndpoint(target.ownMap, current.source)} `
+      + shownSuperEndpoint(target.ownMap, current.target)
+    throw new Error(`${stored} Remove it there with: ${remove}, then add the new relationship here with: ${add}`)
+  }
+  throw new Error(`${stored} The new relationship can be added here with: ${add}. The existing row stays in `
+    + `${target.key}'s map: Groma has no command that removes a current authored relationship.`)
+}
+
 function applyEditedSuperRows(
   rows: readonly StoredRelationship[],
   current: StoredRelationship,
-  index: SuperprojectLinkIndex,
+  target: SuperprojectWriteTarget,
   filename: string,
   input: RelationInput,
   activeFlows: readonly ArchitectureFlow[],
 ): { next: StoredRelationship[]; ownerId: string } {
   if (!hasSuperEditField(input)) throw new Error('--description, --technology, --new-source or --new-target is required')
+  refuseEditOffOwnMap(rows, current, target, filename, input, activeFlows)
+  const index = target.ownMap
   const newSourceInput = input.newSource ?? input.source
   const newTargetInput = input.newTarget ?? input.target
   const nextSrc = canonicalEndpoint(newSourceInput, 'source', index)
@@ -324,9 +408,7 @@ function applyEditedSuperRows(
   }
   checkEdit(input.original, current, { description: input.description?.trim(), technology: input.technology?.trim() })
   const next = [...rows.filter(r => r !== current), updatedSuperRow(current, nextSrc.stored, nextTgt.stored, filename, input)]
-  const oldSrc = index.ownerByDiskFile.get(current.source) ?? index.byId.get(current.source)
-  const oldTgt = index.ownerByDiskFile.get(current.target) ?? index.byId.get(current.target)
-  const broken = remainingEdgeFlowBlockers(next, index, oldSrc, oldTgt, activeFlows)
+  const broken = flowsNeedingRow(next, current, index, activeFlows)
   if (broken.length > 0) throw new Error(`cannot change relationship: used by flows ${broken.join(', ')}`)
   return { next, ownerId: nextSrc.owner.id }
 }
@@ -334,21 +416,12 @@ function applyEditedSuperRows(
 function applyRemovedSuperRows(
   rows: readonly StoredRelationship[],
   current: StoredRelationship,
-  canonicalTreeRoot: string,
-  index: SuperprojectLinkIndex,
+  target: SuperprojectWriteTarget,
   activeFlows: readonly ArchitectureFlow[],
 ): { next: StoredRelationship[]; ownerId: string } {
-  const srcOwner = index.ownerByDiskFile.get(current.source) ?? index.byId.get(current.source)
-  const tgtOwner = index.ownerByDiskFile.get(current.target) ?? index.byId.get(current.target)
-  const checkedOut = hasCheckedOutSourceTree(canonicalTreeRoot, index.elements)
-  const next = rows.filter(r => r !== current)
-  const hasVirtual = (srcOwner !== undefined && isVirtualComponent(srcOwner)) || (tgtOwner !== undefined && isVirtualComponent(tgtOwner))
-  const hasStaleEnd = isStaleRelationshipEndpoint(canonicalTreeRoot, checkedOut, index.byId.has(current.source), srcOwner !== undefined, current.source)
-    || isStaleRelationshipEndpoint(canonicalTreeRoot, checkedOut, index.byId.has(current.target), tgtOwner !== undefined, current.target)
-  const usingFlows = remainingEdgeFlowBlockers(next, index, srcOwner, tgtOwner, activeFlows)
-  const blocker = relationshipRemovalBlocker(current, hasVirtual, usingFlows, hasStaleEnd)
+  const blocker = superRowRemovalBlocker(rows, current, target, activeFlows)
   if (blocker !== undefined) throw new Error(blocker)
-  return { next, ownerId: srcOwner?.id ?? 'relationships' }
+  return { next: rows.filter(r => r !== current), ownerId: storedOwner(target.ownMap, current.source)?.id ?? 'relationships' }
 }
 
 function computeNextSuperRows(
@@ -356,18 +429,18 @@ function computeNextSuperRows(
   rows: readonly StoredRelationship[],
   input: RelationInput,
   tree: ProjectTree,
-  index: SuperprojectLinkIndex,
-  canonicalTreeRoot: string,
+  target: SuperprojectWriteTarget,
   filename: string,
   activeFlows: readonly ArchitectureFlow[],
 ): { next: StoredRelationship[]; ownerId: string } {
+  const index = target.ownMap
   if (action === 'edit') {
-    const current = requireSuperRow(rows, input, tree, index, canonicalTreeRoot)
-    return applyEditedSuperRows(rows, current, index, filename, input, activeFlows)
+    const current = requireSuperRow(rows, input, tree, target)
+    return applyEditedSuperRows(rows, current, target, filename, input, activeFlows)
   }
   if (action === 'remove') {
-    const current = requireSuperRow(rows, input, tree, index, canonicalTreeRoot)
-    return applyRemovedSuperRows(rows, current, canonicalTreeRoot, index, activeFlows)
+    const current = requireSuperRow(rows, input, tree, target)
+    return applyRemovedSuperRows(rows, current, target, activeFlows)
   }
   const src = canonicalEndpoint(input.source, 'source', index)
   const tgt = canonicalEndpoint(input.target, 'target', index)
@@ -390,17 +463,19 @@ function computeNextSuperRows(
   return { next, ownerId: src.owner.id }
 }
 
+/** Writes one row in the relationships.md of `target`, the opened root or a nested superproject, with its own map. */
 export async function writeSuperprojectRelation(
   tree: ProjectTree,
-  index: SuperprojectLinkIndex,
+  target: SuperprojectWriteTarget,
   action: 'add' | 'draft' | 'edit' | 'accept' | 'remove',
   input: RelationInput,
   activeFlows: readonly ArchitectureFlow[],
 ): Promise<string> {
-  const canonicalTreeRoot = (await directoryIdentity(tree.root))?.canonicalRoot ?? path.resolve(tree.root)
-  const filesystem = GromaFileSystem.open(tree.root)
-  const { filename, baseSource, rows } = await readOrInitSuperRows(filesystem, index)
-  const { next, ownerId } = computeNextSuperRows(action, rows, input, tree, index, canonicalTreeRoot, filename, activeFlows)
-  await filesystem.writeSource(filename, withStoredRelationships(baseSource, filename, next, index.byId))
-  return ownerId
+  const filesystem = GromaFileSystem.open(target.root)
+  return filesystem.withAccess(async () => {
+    const { filename, baseSource, rows } = await readOrInitSuperRows(filesystem, target.ownMap)
+    const { next, ownerId } = computeNextSuperRows(action, rows, input, tree, target, filename, activeFlows)
+    await filesystem.writeSource(filename, withStoredRelationships(baseSource, filename, next, target.ownMap.byId))
+    return ownerId
+  })
 }

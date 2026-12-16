@@ -118,7 +118,7 @@ export async function startTerminalViewer(
       map = { ...map, pluginSettings: scannerSession.state }
       viewer.update({ ...map, work })
     }
-    const watchTargets = [repositoryRoot, ...(superTree?.architectureProjects.map(project => project.root) ?? [])]
+    const watchTargets = [repositoryRoot, ...(superTree?.recordProjects.map(project => project.root) ?? [])]
     const architectureWatches = await Promise.all(watchTargets.map(targetRoot => watchArchitecture(targetRoot, {
       onChange: async () => { await workSource.reconfigure(); await scannerSession?.reconfigure(); await publish() },
     })))

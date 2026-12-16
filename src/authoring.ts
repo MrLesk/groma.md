@@ -10,7 +10,9 @@ import type { EditArchitectureInput as EditInput } from './edit.ts'
 import { removeThing } from './remove.ts'
 import type { RemoveInput as Removal } from './remove.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
-import { loadSuperprojectAuthoringContext, superprojectTreeIfConfigured } from './supergraph.ts'
+import { findRecordProject } from './project-discovery.ts'
+import { superprojectTreeIfConfigured } from './supergraph.ts'
+import { loadSuperprojectAuthoringContext } from './supergraph-authoring.ts'
 import {
   addSuperprojectFlow,
   editSuperprojectFlow,
@@ -54,7 +56,7 @@ async function draftThing(repositoryRoot: string, input: DraftInput): Promise<st
   if ('relation' in input) {
     const superCtx = await superprojectAuthoring(repositoryRoot)
     if (superCtx !== undefined) {
-      return writeSuperprojectRelation(superCtx.tree, superCtx.linkIndex, 'draft', {
+      return writeSuperprojectRelation(superCtx.tree, superCtx.openedRoot, 'draft', {
         source: input.name, target: input.relation, description: input.description, technology: input.technology,
       }, superCtx.model.flows)
     }
@@ -71,11 +73,11 @@ async function addInRepository(repositoryRoot: string, input: AddInput): Promise
     const superCtx = await superprojectAuthoring(repositoryRoot)
     if (superCtx !== undefined) {
       if (input.thing === 'relation') {
-        return writeSuperprojectRelation(superCtx.tree, superCtx.linkIndex, 'add', {
+        return writeSuperprojectRelation(superCtx.tree, superCtx.openedRoot, 'add', {
           source: input.name, target: input.relation ?? '', description: input.description, technology: input.technology,
         }, superCtx.model.flows)
       }
-      return addSuperprojectFlow(superCtx.tree, superCtx.linkIndex, superCtx.model.relationships, input.name, {
+      return addSuperprojectFlow(superCtx.tree, superCtx.openedRoot.ownMap, superCtx.model.relationships, input.name, {
         overview: input.overview, steps: input.steps, description: input.description,
       })
     }
@@ -91,18 +93,20 @@ async function changeRelation(
 ) {
   const tree = await superprojectTreeIfConfigured(root)
   if (tree && projectKey == null) {
-    const { linkIndex, flowsDependingOn } = await loadSuperprojectAuthoringContext(tree)
-    return writeSuperprojectRelation(tree, linkIndex, action, input, flowsDependingOn())
+    const { superprojectStoringRow, flowsDependingOn } = await loadSuperprojectAuthoringContext(tree)
+    const storing = await superprojectStoringRow(input)
+    return writeSuperprojectRelation(tree, storing, action, input, flowsDependingOn({ superproject: storing.key }))
   }
 
   let owner = root
   if (typeof projectKey === 'string' && projectKey !== 'root') {
-    const project = tree?.architectureProjects.find(project => project.key === projectKey)
+    const project = tree === undefined ? undefined : findRecordProject(tree, projectKey)
     if (!project) throw new Error(`Unknown relationship project: ${projectKey}`)
     owner = project.root
   }
   return GromaFileSystem.open(owner).withAccess(async () => {
-    const parentFlows = tree ? (await loadSuperprojectAuthoringContext(tree)).flowsDependingOn(projectKey ?? 'root') : []
+    const context = tree === undefined ? undefined : await loadSuperprojectAuthoringContext(tree)
+    const parentFlows = context?.flowsDependingOn({ project: projectKey ?? 'root' }) ?? []
     return action === 'edit' ? editRelation(owner, input, parentFlows) : removeRelation(owner, input, parentFlows)
   })
 }
@@ -115,7 +119,7 @@ async function editInRepository(repositoryRoot: string, input: EditArchitectureI
     const superCtx = await superprojectAuthoring(repositoryRoot)
     if (superCtx) {
       assertValidFlowEdit(input)
-      return editSuperprojectFlow(superCtx.tree, superCtx.linkIndex, superCtx.model.relationships, input.id, input)
+      return editSuperprojectFlow(superCtx.tree, superCtx.openedRoot.ownMap, superCtx.model.relationships, input.id, input)
     }
   }
   return editArchitecture(repositoryRoot, input)
@@ -136,9 +140,9 @@ async function acceptThing(repositoryRoot: string, input: AcceptInput): Promise<
   if (input.relation !== undefined) {
     const superCtx = await superprojectAuthoring(repositoryRoot)
     if (superCtx !== undefined) {
-      return writeSuperprojectRelation(superCtx.tree, superCtx.linkIndex, 'accept', {
-        source: input.id, target: input.relation,
-      }, superCtx.model.flows)
+      const row = { source: input.id, target: input.relation }
+      const storing = await superCtx.superprojectStoringRow(row)
+      return writeSuperprojectRelation(superCtx.tree, storing, 'accept', row, superCtx.model.flows)
     }
     return acceptRelation(repositoryRoot, { source: input.id, target: input.relation })
   }

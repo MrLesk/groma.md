@@ -28,6 +28,11 @@ export function sliceQualifiedId(sliceKey: string, localId: string): string {
   return sliceKey === 'root' ? localId : qualifySupergraphId(sliceKey, localId)
 }
 
+/** A file on the combined map: `<key>/<path>` in a mounted project, the path itself in the opened root. */
+export function sliceQualifiedFile(sliceKey: string, file: string): string {
+  return sliceKey === 'root' ? file : `${sliceKey}/${file}`
+}
+
 export function splitSupergraphId(id: string): { projectKey?: string; localId: string } {
   const index = id.indexOf(SUPERGRAPH_SEPARATOR)
   if (index === -1) return { localId: id }

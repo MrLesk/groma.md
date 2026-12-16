@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import { architectureFindingsFor } from './architecture-findings.ts'
 import { buildArchitectureModel } from './architecture-model.ts'
+import { touchesHiddenElement } from './flow-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { annotateArchitecture, attachCodeLines, withDirectChildren } from './annotate.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
@@ -9,13 +10,8 @@ import { reviewSuperprojectLinks } from './lint-drift.ts'
 import { gromaInitialization } from './project-state.ts'
 import { directoryIdentity, resolveProjectTree, type MountedProject, type ProjectTree } from './project-discovery.ts'
 import { loadProjectProfile } from './project-profile.ts'
-import { loadSuperprojectFlows } from './supergraph-flows.ts'
-import {
-  buildSuperprojectLinkIndex,
-  readSuperprojectRelationships,
-  resolveSuperprojectRelationships,
-  type ResolvedSuperprojectConnection,
-} from './supergraph-links.ts'
+import { loadSuperprojectFlows, qualifyFlow } from './supergraph-flows.ts'
+import { readSuperprojectRows, type LoadedSuperproject, type ResolvedSuperprojectConnection } from './supergraph-links.ts'
 import type {
   AnnotatedArchitectureModel,
   AnnotatedElement,
@@ -29,7 +25,7 @@ import type {
   UnresolvedFlowStep,
 } from './types.ts'
 
-import { qualifySupergraphId, sliceQualifiedId, splitSupergraphId, SUPERGRAPH_SEPARATOR } from './supergraph-id.ts'
+import { qualifySupergraphId, sliceQualifiedFile, sliceQualifiedId, splitSupergraphId, SUPERGRAPH_SEPARATOR } from './supergraph-id.ts'
 export { qualifySupergraphId, sliceQualifiedId, splitSupergraphId, SUPERGRAPH_SEPARATOR }
 
 export function parseExternalProjectTarget(value: string): { folderPath: string; targetSystemId?: string } {
@@ -69,7 +65,8 @@ export async function attachStandaloneLinkedProjects(
   }))
 }
 
-interface LoadedSlice {
+/** One mounted project's records, loaded for the combined map under its project key. */
+export interface LoadedSlice {
   key: string
   title: string
   domainTitle?: string
@@ -91,12 +88,13 @@ function mergeTags(first?: string[], second?: string[]): string[] | undefined {
 }
 
 async function loadSlice(
-  node: Pick<MountedProject, 'key' | 'title' | 'domainTitle' | 'root' | 'identity'>,
+  node: Pick<MountedProject, 'key' | 'title' | 'domainTitle' | 'root' | 'identity' | 'mountsProjects'>,
   options: MapLoadOptions,
 ): Promise<LoadedSlice> {
   const records = await loadArchitecture(node.root, options)
   const raw = buildArchitectureModel(records.documents)
-  const model = annotateArchitecture(node.key === 'root' ? { ...records, flows: [] } : records, {
+  // A superproject's flows step across its mounted projects, so loadSuperprojectFlows resolves them on the combined map.
+  const model = annotateArchitecture(node.mountsProjects ? { ...records, flows: [] } : records, {
     model: raw,
     reviewRoot: options.reviewLinks ? node.root : undefined,
   })
@@ -129,10 +127,14 @@ async function inspectExternalElement(
   return { qualifiedId, mounted: false, ...(diskLink === undefined ? {} : { linked: diskLink }) }
 }
 
-async function resolveExternalVisibility(
+/**
+ * The external systems of the map that `slices` form which it hides, because it mounts their project, and those it
+ * links to a project on disk.
+ */
+export async function resolveExternalVisibility(
   slices: readonly LoadedSlice[],
-  byIdentity: ReadonlyMap<string, LoadedSlice>,
 ): Promise<{ suppressed: Set<string>; linked: Map<string, LinkedGromaProject> }> {
+  const byIdentity = new Map(slices.flatMap(slice => slice.identity === undefined ? [] : [[slice.identity, slice] as const]))
   const suppressed = new Set<string>()
   const linked = new Map<string, LinkedGromaProject>()
   const checks = await Promise.all(
@@ -186,7 +188,7 @@ function qualifySliceElement(
     ...(linkedProject === undefined ? {} : { linkedProject }),
     ...(slice.key === 'root' ? {} : { projectKey: slice.key, projectTitle: slice.title }),
     ...(slice.domainTitle === undefined ? {} : { domainTitle: slice.domainTitle }),
-    code: slice.key === 'root' ? element.code : element.code.map(ref => ({ ...ref, file: `${slice.key}/${ref.file}` })),
+    code: element.code.map(ref => ({ ...ref, file: sliceQualifiedFile(slice.key, ref.file) })),
     movable: false,
   }
 }
@@ -259,10 +261,10 @@ function qualifySliceConnectionEndpoint(
   endpoint: string,
 ): string {
   if (byLocal.has(endpoint)) return mapSliceElementId(sliceKey, byLocal, endpoint)
-  return sliceKey === 'root' ? endpoint : `${sliceKey}/${endpoint}`
+  return sliceQualifiedFile(sliceKey, endpoint)
 }
 
-function composeSupergraphRelationships(
+export function composeSupergraphRelationships(
   slices: readonly LoadedSlice[],
   suppressed: ReadonlySet<string>,
   superConnections: readonly ResolvedSuperprojectConnection[],
@@ -309,20 +311,16 @@ function composeSliceFlowsAndGroups(
         const target = mapSliceElementId(slice.key, byLocal, step.target)
         return { source, target, action: step.action, relationshipId: relByEnds.get(`${source}\0${target}`) }
       })
-      if (mappedSteps.some(st => suppressed.has(st.source) || suppressed.has(st.target) || st.relationshipId === undefined)) {
-        continue
-      }
-      flows.push({
+      if (mappedSteps.some(st => touchesHiddenElement(st, suppressed) || st.relationshipId === undefined)) continue
+      flows.push(qualifyFlow(slice.key, {
         ...flow,
-        id: sliceQualifiedId(slice.key, flow.id),
-        sourceFilename: slice.key === 'root' ? flow.sourceFilename : `${slice.key}/${flow.sourceFilename}`,
         steps: mappedSteps.map(st => ({
           source: st.source,
           target: st.target,
           action: st.action,
           relationshipId: st.relationshipId!,
         })),
-      })
+      }))
     }
   }
   return { flows, groups, drafts: drafts.sort() }
@@ -333,7 +331,22 @@ interface MapLoadOptions {
   reviewLinks?: boolean
 }
 
-async function composeSupergraph(
+/**
+ * The opened root and a nested superproject can store the same row. It is one interaction, listed once: the copy
+ * of the first superproject wins, and the opened root comes first because its writes edit its own copy. As in
+ * relationships.md, a row is its two endpoints and whether it is authored or derived.
+ */
+function distinctConnections(superprojects: readonly LoadedSuperproject[]): ResolvedSuperprojectConnection[] {
+  const pairs = new Set<string>()
+  return superprojects.flatMap(superproject => superproject.connections).filter(({ connection }) => {
+    const pair = `${connection.authored}\0${connection.source}\0${connection.target}`
+    if (pairs.has(pair)) return false
+    pairs.add(pair)
+    return true
+  })
+}
+
+export async function composeSupergraph(
   tree: ProjectTree,
   options: MapLoadOptions & { skipBrokenFlows?: boolean } = {},
 ) {
@@ -347,40 +360,42 @@ async function composeSupergraph(
       title: tree.title,
       root: canonicalTreeRoot,
       identity: rootIdentity?.identity,
+      mountsProjects: true,
     }, options))
   }
   slices.push(...await Promise.all(tree.architectureProjects.map(project => loadSlice(project, options))))
 
-  const byIdentity = new Map<string, LoadedSlice>()
-  for (const slice of slices) {
-    if (slice.identity !== undefined) byIdentity.set(slice.identity, slice)
-  }
-
-  const { suppressed, linked } = await resolveExternalVisibility(slices, byIdentity)
-  const linkIndex = buildSuperprojectLinkIndex(canonicalTreeRoot, slices, suppressed)
-  const rows = await readSuperprojectRelationships(tree.root, linkIndex, onFilesystemAccess)
-  const superConnections = resolveSuperprojectRelationships(rows, linkIndex)
+  const { suppressed, linked } = await resolveExternalVisibility(slices)
+  const openedRoot = await readSuperprojectRows('root', canonicalTreeRoot, slices, suppressed, onFilesystemAccess)
+  // The opened root comes first: where it stores the same row too, its copy is the one shown and written.
+  const superprojects = [openedRoot, ...await Promise.all(tree.recordProjects
+    .filter(project => project.mountsProjects)
+    .map(project => readSuperprojectRows(project.key, project.root, slices, suppressed, onFilesystemAccess)))]
   const elements = composeSupergraphElements(slices, suppressed, linked)
-  const relationships = composeSupergraphRelationships(slices, suppressed, superConnections)
+  const relationships = composeSupergraphRelationships(slices, suppressed, distinctConnections(superprojects))
   const { flows: sliceFlows, groups, drafts } = composeSliceFlowsAndGroups(slices, suppressed, relationships)
+  // Review lists the opened root's own rows: its repair writes only the opened root's relationships.md.
   const staleRelationships = reviewLinks ? [
-    ...reviewSuperprojectLinks(canonicalTreeRoot, slices, linkIndex, rows),
+    ...reviewSuperprojectLinks(canonicalTreeRoot, slices, openedRoot.linkIndex, openedRoot.rows),
     ...slices.flatMap(slice => (slice.model.staleRelationships ?? []).map(row => ({
       ...row, projectKey: slice.key, projectTitle: slice.title,
     }))),
   ] : []
-  const unresolvedFlowSteps: UnresolvedFlowStep[] = slices.flatMap(({ key, model }) =>
-    (model.unresolvedFlowSteps ?? []).map(step => ({ ...step, flow: sliceQualifiedId(key, step.flow) })))
-  const superFlows = await loadSuperprojectFlows(tree.root, linkIndex, relationships, onFilesystemAccess, {
-    skipBroken: options.skipBrokenFlows,
-    unresolved: reviewLinks ? unresolvedFlowSteps : undefined,
-  })
+  const flowsBySuperproject = await Promise.all(superprojects.map(superproject => loadSuperprojectFlows(superproject, relationships, {
+    onFilesystemAccess, skipBroken: options.skipBrokenFlows, review: reviewLinks,
+  })))
+  const superprojectFlows = flowsBySuperproject.flatMap(loaded => loaded.flows)
+  const unresolvedFlowSteps: UnresolvedFlowStep[] = [
+    ...slices.flatMap(({ key, model }) =>
+      (model.unresolvedFlowSteps ?? []).map(step => ({ ...step, flow: sliceQualifiedId(key, step.flow) }))),
+    ...flowsBySuperproject.flatMap(loaded => loaded.unresolved),
+  ]
   const model: AnnotatedArchitectureModel = {
-    elements, relationships, flows: [...superFlows, ...sliceFlows], groups, drafts,
+    elements, relationships, flows: [...superprojectFlows, ...sliceFlows], groups, drafts,
     ...(staleRelationships.length && { staleRelationships }),
     ...(unresolvedFlowSteps.length && { unresolvedFlowSteps }),
   }
-  return { slices, linkIndex, model, suppressed, superConnections, superFlows }
+  return { slices, model, suppressed, openedRoot, superprojects, superprojectFlows }
 }
 
 /** Composes a superproject and all mounted descendant projects into one unified C4 architecture graph. */
@@ -395,35 +410,12 @@ export async function loadSupergraphFromTree(
       id: sliceQualifiedId(slice.key, finding.id),
       instances: finding.instances.map(instance => ({
         ...instance,
-        file: slice.key === 'root' ? instance.file : `${slice.key}/${instance.file}`,
+        file: sliceQualifiedFile(slice.key, instance.file),
         ...(instance.owner === undefined ? {} : { owner: sliceQualifiedId(slice.key, instance.owner) }),
       })),
     })),
   )
   return findings.length === 0 ? model : { ...model, findings }
-}
-
-export async function loadSuperprojectAuthoringContext(tree: ProjectTree) {
-  const { linkIndex, model, slices, superConnections, superFlows, suppressed } =
-    await composeSupergraph(tree, { reviewLinks: true, skipBrokenFlows: true })
-
-  /** The owner only has to preserve steps that no other project or shared row can supply. */
-  function flowsDependingOn(projectKey?: string): ArchitectureFlow[] {
-    if (!superFlows.length) return []
-    const otherEdges = composeSupergraphRelationships(
-      slices.filter(slice => slice.key !== projectKey), suppressed, projectKey === undefined ? [] : superConnections,
-    )
-    const remaining = new Set(otherEdges.map(edge => `${edge.source}\0${edge.target}`))
-    return superFlows.map(flow => ({
-      ...flow,
-      steps: flow.steps
-        .filter(step => !remaining.has(`${step.source}\0${step.target}`))
-        .map(step => projectKey === undefined ? step : {
-          ...step, source: splitSupergraphId(step.source).localId, target: splitSupergraphId(step.target).localId,
-        }),
-    }))
-  }
-  return { linkIndex, model, flowsDependingOn }
 }
 
 /** Returns the resolved project tree when `repositoryRoot` lists child projects in config.json, else undefined. */

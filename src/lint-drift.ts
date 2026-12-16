@@ -8,9 +8,9 @@ import { directoryIdentity, type ProjectTree } from './project-discovery.ts'
 import { storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
 import { hasCheckedOutSourceTree, isStaleRelationshipEndpoint } from './removable.ts'
 import { sourceIndex } from './source-index.ts'
+import { sliceQualifiedFile } from './supergraph-id.ts'
 import {
   buildSuperprojectLinkIndex,
-  displaySuperEndpoint,
   readSuperprojectRelationships,
   type SuperprojectLinkIndex,
   type SupergraphSliceElements,
@@ -82,6 +82,29 @@ export function reviewRepositoryLinks(
     throw new Error(`${filename}: ${message}`)
   })
   return { stored, stale: staleRelationships(repositoryRoot, elements, stored) }
+}
+
+/** How the combined map names a stored endpoint: its display path or element ID, even for a file deleted since. */
+function displaySuperEndpoint(
+  canonicalTreeRoot: string,
+  slices: readonly Pick<SupergraphSliceElements, 'key' | 'root'>[],
+  index: SuperprojectLinkIndex,
+  rawEndpoint: string,
+): string {
+  const mapped = index.diskToDisplayFile.get(rawEndpoint)
+  if (mapped !== undefined || index.byId.has(rawEndpoint)) return mapped ?? rawEndpoint
+  const absolute = path.resolve(canonicalTreeRoot, rawEndpoint)
+  // A deleted file no longer has an owner. The deepest mounted folder still supplies its project key.
+  let display = rawEndpoint
+  let longestRoot = 0
+  for (const slice of slices) {
+    if (slice.root.length <= longestRoot) continue
+    const rel = path.relative(slice.root, absolute).split(path.sep).join('/')
+    if (rel === '' || rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel)) continue
+    display = sliceQualifiedFile(slice.key, rel)
+    longestRoot = slice.root.length
+  }
+  return display
 }
 
 export function reviewSuperprojectLinks(

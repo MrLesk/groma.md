@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { cp, mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
@@ -20,6 +20,12 @@ export const repositoryRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
 )
+/** Makes `folder` a superproject that mounts `projects`, given relative to it, in its groma/config.json. */
+export async function mountProjects(folder: string, projects: readonly string[]): Promise<void> {
+  await mkdir(path.join(folder, 'groma'), { recursive: true })
+  await writeFile(path.join(folder, 'groma/config.json'), JSON.stringify({ projects }))
+}
+
 /** Even architecture reads create a project lock, so keep them out of shared fixture sources. */
 export async function withFixture<T>(source: string, read: (root: string) => Promise<T>): Promise<T> {
   const root = await mkdtemp(path.join(tmpdir(), 'groma-fixture-'))

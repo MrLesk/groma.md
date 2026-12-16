@@ -273,7 +273,7 @@ export async function createWebMapSession(
     throw error
   }
   options.onProgress?.({ phase: 'opening-map' })
-  const watchedRoots = [repositoryRoot, ...(superTree?.architectureProjects.map(project => project.root) ?? [])]
+  const watchedRoots = [repositoryRoot, ...(superTree?.recordProjects.map(project => project.root) ?? [])]
   const architectureWatches = await Promise.all(watchedRoots.map(targetRoot => watchArchitecture(targetRoot, {
     onChange: async () => { await workSource.reconfigure(); await scannerSession?.reconfigure(); await publishWorld() },
   })))
@@ -434,7 +434,7 @@ export async function createWebMapSession(
     const write = request.method === 'POST' ? writeRoutes.get(path) : undefined
     if (write !== undefined) return write(request)
     if (request.method === 'GET' && path.startsWith('/assets/')) {
-      const subroots = superTree?.architectureProjects.map(project => project.root) ?? []
+      const subroots = superTree?.recordProjects.map(project => project.root) ?? []
       return assetGetResponse(repositoryRoot, path.slice('/assets/'.length), subroots)
     }
     const route = routes.get(path)

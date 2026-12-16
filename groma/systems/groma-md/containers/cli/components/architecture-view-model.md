@@ -30,6 +30,10 @@ groma:
       file: src/supergraph-flows.ts
     - scanner: typescript
       file: src/annotate.ts
+    - scanner: typescript
+      file: src/supergraph-authoring.ts
+    - scanner: typescript
+      file: src/supergraph-row-blockers.ts
   color: blue
   icon: eye
 description: Prepares element details and display order for the viewers

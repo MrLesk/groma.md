@@ -6,6 +6,7 @@ import { loadArchitecture } from './architecture-reader.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { relationshipOrigin } from './origin.ts'
 import { emptyWorldLines, isEmptyWorld } from './empty-world.ts'
+import { findRecordProject } from './project-discovery.ts'
 import { loadEffectiveProjectProfile } from './project-profile.ts'
 import { loadSupergraphFromTree, splitSupergraphId, superprojectTreeIfConfigured } from './supergraph.ts'
 import { readDocument } from './markdown-emitter.ts'
@@ -342,10 +343,8 @@ export async function renderPlainRecord(
     const answer = plain ? plainModelAnswer(model, target, window) : undefined
     if (answer !== undefined) return { ok: true, text: `${answer}\n` }
     const { projectKey, localId } = splitSupergraphId(target)
-    if (projectKey !== undefined) {
-      const child = superTree.architectureProjects.find(project => project.key === projectKey)
-      if (child !== undefined) return renderPlainRecord(child.root, localId, plain, window)
-    }
+    const child = projectKey === undefined ? undefined : findRecordProject(superTree, projectKey)
+    if (child !== undefined) return renderPlainRecord(child.root, localId, plain, window)
     const superFlow = model.flows.find(flow => flow.id === target && splitSupergraphId(flow.id).projectKey === undefined)
     if (superFlow !== undefined) {
       return { ok: true, text: await readDocument(repositoryRoot, superFlow.sourceFilename) }

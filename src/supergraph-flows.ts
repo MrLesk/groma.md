@@ -13,7 +13,14 @@ import { parsedDocument, replaceLeadProse, type TagChanges, withDescription, wit
 import { kebabCase, requireText } from './naming.ts'
 import { FLOW_TYPE, requireConceptType } from './okf-profile.ts'
 import type { ProjectTree } from './project-discovery.ts'
-import { aliasedSuperElements, readParsedSuperFile, type SuperprojectLinkIndex } from './supergraph-links.ts'
+import { sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
+import {
+  aliasedSuperElements,
+  readingSuperproject,
+  readParsedSuperFile,
+  type LoadedSuperproject,
+  type SuperprojectLinkIndex,
+} from './supergraph-links.ts'
 import type {
   AnnotatedRelationship,
   ArchitectureDocument,
@@ -31,11 +38,13 @@ export function hasSuperprojectFlow(repositoryRoot: string, id: string): boolean
 function buildFlowResolutionModel(
   index: SuperprojectLinkIndex,
   relationships: readonly AnnotatedRelationship[],
+  { resolvesHidden = false } = {},
 ): FlowResolutionModel {
-  return {
-    elements: aliasedSuperElements(index),
-    relationships: relationships.map(rel => ({ sourceId: rel.source, targetId: rel.target })),
-  }
+  const elements = aliasedSuperElements(index)
+  const ends = relationships.map(rel => ({ sourceId: rel.source, targetId: rel.target }))
+  if (!resolvesHidden) return { elements, relationships: ends }
+  const hidden = new Set(index.hiddenElements.map(element => element.id))
+  return { elements: [...elements, ...index.hiddenElements], relationships: ends, hidden }
 }
 
 function requireFlowConcept(document: ArchitectureDocument): ArchitectureDocument {
@@ -45,27 +54,55 @@ function requireFlowConcept(document: ArchitectureDocument): ArchitectureDocumen
   return document
 }
 
-export async function loadSuperprojectFlows(
-  treeRoot: string,
-  index: SuperprojectLinkIndex,
-  relationships: readonly AnnotatedRelationship[],
+/**
+ * Names a flow on the combined map after the project whose `flows/` folder stores it, at any depth:
+ * `<key>::<id>`, stored in `<key>/<file>`. The opened root (key `root`) keeps the flow's own names.
+ */
+export function qualifyFlow(projectKey: string, flow: ArchitectureFlow): ArchitectureFlow {
+  return { ...flow, id: sliceQualifiedId(projectKey, flow.id), sourceFilename: sliceQualifiedFile(projectKey, flow.sourceFilename) }
+}
+
+async function readSuperprojectFlowDocuments(
+  filesystem: GromaFileSystem,
   onFilesystemAccess?: FilesystemAccessHandler,
-  options?: { skipBroken?: boolean; unresolved?: UnresolvedFlowStep[] },
-): Promise<ArchitectureFlow[]> {
-  const filesystem = GromaFileSystem.find(treeRoot)
-  if (filesystem === undefined || !filesystem.exists('flows')) return []
+): Promise<ArchitectureDocument[]> {
+  if (!filesystem.exists('flows')) return []
   onFilesystemAccess?.({ operation: 'read-directory', filename: filesystem.absolute('flows') })
   const entries = (await filesystem.list('flows'))
     .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
     .map(entry => path.posix.join('flows', entry.name))
     .sort()
-  if (entries.length === 0) return []
   const rawDocs = await Promise.all(entries.map(rel => readParsedSuperFile(filesystem, rel, onFilesystemAccess)))
-  const documents = rawDocs.map(requireFlowConcept)
-  const flowModel = buildFlowResolutionModel(index, relationships)
-  if (!options?.skipBroken) return resolveFlows(documents, flowModel, options?.unresolved)
-  return documents.flatMap(doc => {
-    try { return resolveFlows([doc], flowModel) } catch { return [] }
+  return rawDocs.map(requireFlowConcept)
+}
+
+/**
+ * The flows one superproject stores, resolved against the combined map's relationships. Step links resolve
+ * relative to the superproject's own folder through its link index, so a nested superproject reads like the opened
+ * root. The flows, and the unresolved steps that review collects, are named by the superproject's key.
+ */
+export function loadSuperprojectFlows(
+  superproject: LoadedSuperproject,
+  relationships: readonly AnnotatedRelationship[],
+  options: { onFilesystemAccess?: FilesystemAccessHandler; skipBroken?: boolean; review?: boolean } = {},
+): Promise<{ flows: ArchitectureFlow[]; unresolved: UnresolvedFlowStep[] }> {
+  return readingSuperproject(superproject.key, async () => {
+    const filesystem = GromaFileSystem.find(superproject.root)
+    const documents = filesystem === undefined ? [] : await readSuperprojectFlowDocuments(filesystem, options.onFilesystemAccess)
+    if (documents.length === 0) return { flows: [], unresolved: [] }
+    // The opened root's flows are authored on this map. A nested superproject's own map still shows a flow
+    // that steps onto an element hidden here, so this map leaves that flow out.
+    const flowModel = buildFlowResolutionModel(superproject.linkIndex, relationships, { resolvesHidden: superproject.key !== 'root' })
+    const unresolved: UnresolvedFlowStep[] = []
+    const flows = options.skipBroken
+      ? documents.flatMap(doc => {
+        try { return resolveFlows([doc], flowModel) } catch { return [] }
+      })
+      : resolveFlows(documents, flowModel, options.review ? unresolved : undefined)
+    return {
+      flows: flows.map(flow => qualifyFlow(superproject.key, flow)),
+      unresolved: unresolved.map(step => ({ ...step, flow: sliceQualifiedId(superproject.key, step.flow) })),
+    }
   })
 }
 
@@ -99,14 +136,8 @@ async function validateAndSaveSuperFlow(
   relationships: readonly AnnotatedRelationship[],
 ): Promise<void> {
   const doc = requireFlowConcept(await parsedDocument(filename, source))
-  const existing = filesystem.exists('flows')
-    ? await Promise.all((await filesystem.list('flows'))
-      .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
-      .map(entry => path.posix.join('flows', entry.name))
-      .filter(rel => filesystem.sourceFilename(rel) !== filename)
-      .map(rel => readParsedSuperFile(filesystem, rel)))
-    : []
-  resolveFlows([...existing.map(requireFlowConcept), doc], buildFlowResolutionModel(index, relationships))
+  const others = (await readSuperprojectFlowDocuments(filesystem)).filter(other => other.sourceFilename !== filename)
+  resolveFlows([...others, doc], buildFlowResolutionModel(index, relationships))
   await filesystem.writeSource(filename, source)
 }
 

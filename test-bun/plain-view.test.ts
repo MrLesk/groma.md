@@ -1,15 +1,15 @@
 import { expect, test } from 'bun:test'
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { writes } from '../src/authoring.ts'
-import { annotateArchitecture } from '../src/core.ts'
+import { type AddInput, writes } from '../src/authoring.ts'
+import { annotateArchitecture, loadAnnotatedArchitecture } from '../src/core.ts'
 import { loadArchitecture } from '../src/architecture-reader.ts'
 import { parseListWindow } from '../src/list-window.ts'
 import type { ListWindowInput } from '../src/list-window.ts'
 import { boundaryRelationships, fileConnections, renderPlainRecord, renderPlainWorld, rootRelationships } from '../src/plain-world.ts'
 import type { PlainRelationship } from '../src/plain-world.ts'
-import { withFixture } from './helpers.ts'
+import { mountProjects, withFixture } from './helpers.ts'
 
 const fixture = path.resolve(import.meta.dir, '../test/fixtures/flows')
 const plainViewFixture = path.resolve(import.meta.dir, '../test/fixtures/plain-view')
@@ -143,6 +143,59 @@ test.concurrent('at a superproject root, plain root and mounted flows name the c
     ])
     expect(stepLines(await record(root, 'service::process-request', true)({}))[0])
       .toBe('1. requester -> service::entry | Submit the request')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test.concurrent('flows saved in nested superprojects read at the outer root under their project keys', async () => {
+  // root -> domain (no bundle of its own) -> commerce (with a bundle) -> front and back; root also mounts identity
+  const root = await mkdtemp(path.join(tmpdir(), 'groma-plain-nested-superproject-'))
+  try {
+    const domain = path.join(root, 'domain')
+    const commerce = path.join(domain, 'commerce')
+    const front = path.join(commerce, 'front')
+    await cp(fixture, front, { recursive: true })
+    await cp(fixture, path.join(commerce, 'back'), { recursive: true })
+    await cp(fixture, path.join(root, 'identity'), { recursive: true })
+    await mountProjects(commerce, ['./front', './back'])
+    await cp(path.join(fixture, 'groma/index.md'), path.join(commerce, 'groma/index.md'))
+    await cp(path.join(fixture, 'groma/project.md'), path.join(commerce, 'groma/project.md'))
+    await mountProjects(domain, ['./commerce'])
+    await mountProjects(root, ['./domain', './identity'])
+    // Only commerce stores the cross-repository row its flow and the domain's flow step over.
+    const handOver: AddInput = {
+      thing: 'relation', name: 'front/src/entry.ts', relation: 'back/src/worker.ts', description: 'Hands over work', technology: 'HTTPS',
+    }
+    await writes.add(commerce, handOver)
+    const steps = '| From | To | Action |\n| --- | --- | --- |\n| [Entry](front::entry) | [Worker](back::worker) | Hand over |'
+    const commerceFlow = await writes.add(commerce, { thing: 'flow', name: 'Hand over work', overview: 'Front to back.', steps })
+    const domainFlow = await writes.add(domain, { thing: 'flow', name: 'Domain hand over', overview: 'Front to back.', steps })
+
+    expect(await overview(root)({})).toContain(`commerce::${commerceFlow}`)
+    for (const flow of [`commerce::${commerceFlow}`, `domain::${domainFlow}`]) {
+      expect(stepLines(await record(root, flow, true)({}))).toEqual(['1. front::entry -> back::worker | Hand over'])
+    }
+    expect(await record(root, `domain::${domainFlow}`, false)({})).toStartWith('---')
+    expect(stepLines(await record(commerce, commerceFlow, true)({}))).toEqual(['1. front::entry -> back::worker | Hand over'])
+
+    // The outer root mounts identity, so it hides front's external for it and leaves out commerce's flow onto it.
+    await writes.add(front, { thing: 'external', name: 'Identity', project: '../../../identity', overview: 'Checks tokens.' })
+    await writes.add(front, { thing: 'relation', name: 'src/entry.ts', relation: 'identity', description: 'Checks tokens', technology: 'HTTPS' })
+    const tokenSteps = '| From | To | Action |\n| --- | --- | --- |\n| [Entry](front::entry) | [Identity](front::identity) | Check token |'
+    const tokenFlow = await writes.add(commerce, { thing: 'flow', name: 'Check token', overview: 'Front asks identity.', steps: tokenSteps })
+    expect(await overview(commerce)({})).toContain(tokenFlow)
+    expect(await overview(root)({})).not.toContain(tokenFlow)
+
+    // A copy of the same row in the outer root is one interaction on the combined map.
+    await writes.add(root, handOver)
+    expect(ends(fileConnections(await loadAnnotatedArchitecture(root), 'front/src/entry.ts').outgoing))
+      .toEqual(['front/src/entry.ts->back/src/worker.ts', 'front/src/entry.ts->front/src/worker.ts'])
+
+    const flowFile = path.join(commerce, `groma/flows/${commerceFlow}.md`)
+    await writeFile(flowFile, (await readFile(flowFile, 'utf8')).replaceAll('back/groma/', 'gone/groma/'))
+    await expect(overview(root)({}))
+      .rejects.toThrow(`commerce/groma/flows/${commerceFlow}.md: step endpoint does not resolve to an element`)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

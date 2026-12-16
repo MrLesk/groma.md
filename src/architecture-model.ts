@@ -27,12 +27,15 @@ const statuses = new Set<string>(['draft', 'stable'])
 export class ArchitectureModelError extends Error {
   readonly code: string
   readonly sourceFilename: string
+  /** The problem, without the file name that `message` starts with. */
+  readonly detail: string
 
-  constructor(code: string, sourceFilename: string, message: string) {
-    super(`${sourceFilename}: ${message}`)
+  constructor(code: string, sourceFilename: string, detail: string) {
+    super(`${sourceFilename}: ${detail}`)
     this.name = 'ArchitectureModelError'
     this.code = code
     this.sourceFilename = sourceFilename
+    this.detail = detail
   }
 }
 function deepFreeze<T>(value: T): T {

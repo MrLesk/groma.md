@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { loadAnnotatedArchitecture } from '../core.ts'
-import type { ProjectTree } from '../project-discovery.ts'
+import { findRecordProject, type ProjectTree } from '../project-discovery.ts'
 import { loadEffectiveProjectProfile } from '../project-profile.ts'
 import { superprojectTreeIfConfigured } from '../supergraph.ts'
 import type { GitRevision } from './revisions.ts'
@@ -24,7 +24,7 @@ function resolveSnapshotFilePath(snapshotRoot: string, tree: ProjectTree | undef
     const slash = file.indexOf('/')
     if (slash > 0) {
       const key = file.slice(0, slash)
-      const slice = tree.architectureProjects.find(project => project.key === key)
+      const slice = findRecordProject(tree, key)
       if (slice !== undefined) return path.join(slice.root, file.slice(slash + 1))
     }
   }
