@@ -56,8 +56,8 @@ async function packedCli(root: string, binary: string) {
   await packagePlatform(runtime, manifest.version, { name: host, os: process.platform, cpu: process.arch, binary })
   // Bundle only the test host's native fixture so real npm installation needs no registry or shared cache.
   await writeFile(filename, JSON.stringify({ ...manifest, bundledDependencies: [host] }))
-  const packed = JSON.parse(await npm(['pack', '--json', `--pack-destination=${root}`], root, staged)) as { filename: string }[]
-  return path.join(root, packed[0]!.filename)
+  const tarball = await npm(['pack', '--silent', `--pack-destination=${root}`], root, staged)
+  return path.join(root, tarball.trim())
 }
 
 async function installCli(root: string, tarball: string, global: boolean) {

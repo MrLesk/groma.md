@@ -61,11 +61,19 @@ bun run build
 ./dist/groma --version
 ```
 
-Bun 1.4 builds use bytecode. On a matching build host, Bun 1.5 and later use
-[ahead-of-time compilation](https://bun.com/docs/compiler) (AOT). The source root is `src/` so the CLI finds
-embedded files at the same paths in both builds. Installed scanners load from disk and can import modules
-that the CLI itself never uses. Keep [trimming](https://bun.com/docs/compiler/size) off to preserve those imports.
-Run `bun test test-bun/compiled-scanner.test.ts` to verify scanner dependencies and the embedded guide.
+Groma uses bytecode so Bun can compile [WebAssembly loaded at runtime](https://bun.com/docs/compiler/compatibility#webassembly)
+by installed scanners such as Python. An ahead-of-time build interprets those modules and slows scans.
+
+Bun 1.5 builds [trim](https://bun.com/docs/compiler/size) four tools from the executable. These are the
+ahead-of-time compiler, type checker, formatter and linter. Keep the Bun command line because Groma uses
+it to look up and install scanner packages with the user's registry settings.
+
+Run `bun test test-bun/compiled-scanner.test.ts` to verify local scanner dependencies and the embedded guide.
+To verify a registry install using the built binary, run this check against the local test registry.
+
+```sh
+GROMA_TEST_CLI=dist/groma bun test test-bun/scanner-installation.test.ts --test-name-pattern '^packaged Groma'
+```
 
 Windows produces `dist/groma.exe`. Pass an output path after `bun run build` to choose a different location.
 The compiled executable embeds the browser renderer, dependency credit files, and the agent guide under `docs/` as asset directories (resolved through `compiledAsset` in `src/compiled-asset.ts` using `Bun.isStandaloneExecutable`), so it does not read those from the source checkout or run a bundler at runtime.

@@ -37,7 +37,7 @@ async function subscription(wrapped: boolean) {
 
 function alive(pid: number) {
   const probe = Bun.spawnSync(['ps', '-p', String(pid), '-o', 'stat='])
-  expect([0, 1], probe.stderr.toString()).toContain(probe.exitCode)
+  expect(probe.exitCode, probe.stderr.toString()).toBeOneOf([0, 1])
   const state = probe.stdout.toString().trim()
   // A terminated child can remain as a zombie until its new parent reaps it.
   return state !== '' && !state.startsWith('Z')

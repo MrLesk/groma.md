@@ -13,10 +13,6 @@ const executablePath = process.env.GROMA_BUILD_EXECUTABLE_PATH
 if (target !== undefined && executablePath === undefined) {
   throw new Error('Prepare the target runtime with Node.js: node scripts/prepare-bun-runtime.cjs <target>')
 }
-const hostTarget = `bun-${process.platform === 'win32' ? 'windows' : process.platform}-${process.arch}`
-const useAot = Bun.semver.satisfies(Bun.version, '>=1.5.0') &&
-  (target === undefined || target === hostTarget || target === `${hostTarget}-baseline`)
-
 const dependencyAssets = Object.entries({
   ...packageJson.dependencies,
   ...packageJson.devDependencies,
@@ -72,8 +68,10 @@ const compile: Bun.CompileBuildOptions = {
   autoloadTsconfig: false,
   // Runtime scanner imports still need their installed dependencies' exports and main entries.
   autoloadPackageJson: true,
-  // Installed scanners load from disk and can import modules that trimming would remove.
-  ...(useAot ? { aot: true, aotAllowCodeFromDisk: true } : {}),
+  // Scanner installs run Bun's package manager through this executable with BUN_BE_BUN.
+  ...(Bun.semver.satisfies(Bun.version, '>=1.5.0') ? {
+    trim: { allow: ['cli'], remove: ['aot', 'check', 'fmt', 'lint'] },
+  } : {}),
   ...(target === undefined ? {} : { target }),
   ...(target?.startsWith('bun-windows-') === true
     ? {
@@ -96,7 +94,8 @@ try {
     root: './src',
     format: 'esm',
     compile,
-    bytecode: !useAot,
+    // Installed scanners load WebAssembly at runtime and need the JIT.
+    bytecode: true,
     minify: true,
     sourcemap: 'linked',
   })

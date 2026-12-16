@@ -62,7 +62,7 @@ async function fixture() {
   return { root, version, options, unavailable, downloads, access, async close() { await server.stop(true); await rm(root, { recursive: true, force: true }) } }
 }
 
-test.concurrent('a bare package name is selected and downloaded with the registry and token of the user .npmrc', async () => {
+async function checkRegistryInstall(cli: string[]) {
   const f = await fixture()
   try {
     // Only the child process gets this home directory, and its .npmrc is the one place that names the registry.
@@ -71,14 +71,21 @@ test.concurrent('a bare package name is selected and downloaded with the registr
     f.access.token = 'fixture-token'
     await mkdir(home)
     await writeFile(path.join(home, '.npmrc'), `@groma:registry=${registry.href}\n//${registry.host}/:_authToken=${f.access.token}\n`)
-    const child = Bun.spawn([process.execPath, path.resolve(import.meta.dir, '../src/cli.ts'), 'plugin', 'add', '@groma/scanner-react'], {
+    const child = Bun.spawn([...cli, 'plugin', 'add', '@groma/scanner-react'], {
       cwd: f.root, env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home }, stdout: 'ignore', stderr: 'pipe',
     })
     const error = await new Response(child.stderr).text()
     expect(await child.exited, error).toBe(0)
     expect((await readGromaConfig(f.root)).scanners.map(item => item.source)).toEqual([`@groma/scanner-react@${f.version}`])
   } finally { await f.close() }
-})
+}
+
+test.concurrent('a bare package name is selected and downloaded with the registry and token of the user .npmrc', () =>
+  checkRegistryInstall([process.execPath, path.resolve(import.meta.dir, '../src/cli.ts')]))
+
+const standalone = process.env.GROMA_TEST_CLI
+test.skipIf(standalone === undefined).concurrent('packaged Groma installs a scanner using the registry and token in .npmrc', () =>
+  checkRegistryInstall([path.resolve(standalone!)]))
 
 test.concurrent('bulk installation retains successful releases, retries unpublished packages and prepares another computer', async () => {
   const f = await fixture()

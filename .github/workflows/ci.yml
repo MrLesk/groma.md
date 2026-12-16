@@ -303,7 +303,7 @@ jobs:
               bun run build
               binary=dist/groma
               if [[ "$RUNNER_OS" == Windows ]]; then binary=dist/groma.exe; fi
-              GROMA_TEST_CLI="$binary" bun test --timeout 60000 test-bun/npm-packaging.test.ts --test-name-pattern '^packaged Groma'
+              GROMA_TEST_CLI="$binary" bun test --timeout 60000 test-bun/npm-packaging.test.ts test-bun/scanner-installation.test.ts --test-name-pattern '^packaged Groma'
             shell: bash
       - name: Use the minimum supported npm runtime
         uses: actions/setup-node@v7.1.0

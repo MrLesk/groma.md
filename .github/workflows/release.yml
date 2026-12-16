@@ -454,7 +454,7 @@ jobs:
       - name: Check standalone and npm runtime requirements
         env:
           GROMA_TEST_CLI: dist/${{ matrix.binary }}
-        run: bun test --timeout 60000 test-bun/npm-packaging.test.ts --test-name-pattern '^packaged Groma'
+        run: bun test --timeout 60000 test-bun/npm-packaging.test.ts test-bun/scanner-installation.test.ts --test-name-pattern '^packaged Groma'
         shell: bash
       - name: Make Unix binary executable
         if: matrix.npm_os != 'win32'
