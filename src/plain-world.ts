@@ -11,8 +11,9 @@ import { hierarchyPage, overviewHeading, pagedAnswer, plainBlock, short, type Pl
 import { loadEffectiveProjectProfile, type ProjectProfile } from './project-profile.ts'
 import { loadSupergraphFromTree, splitSupergraphId, superprojectTreeIfConfigured } from './supergraph.ts'
 import { readDocument } from './markdown-emitter.ts'
-import { missingOwnerReason } from './source-coverage.ts'
-import type { ListWindow } from './list-window.ts'
+import { missingOwnerReason, missingOwnerReasons } from './source-coverage.ts'
+import { workingTreeChanges } from './history/snapshots.ts'
+import { listPage, listWindowFooter, type ListWindow } from './list-window.ts'
 import { requireGromaMapping } from './okf-profile.ts'
 import { formatTags } from './tags.ts'
 import { ancestorIds, parentOfElements, showsRelationshipText } from './viewers/relationship-text.ts'
@@ -218,6 +219,31 @@ export async function renderPlainWorld(repositoryRoot: string, window: ListWindo
     }
     return formatPlainWorld(repositoryRoot, project ?? { title: '', overview: '', overviewBlocks: [] }, false, model, draftOutcomes(records), window)
   })
+}
+
+/** Each changed owner and its files stay together on one page. Unowned files follow as separate items. */
+export async function renderPlainChanges(root: string, revision: string, window: ListWindow): Promise<string> {
+  const { components, unowned } = await workingTreeChanges(root, revision)
+  const owners = Object.values(components)
+    .filter(change => change.status !== 'unchanged')
+    .map(change => ({ ...change, element: change.after ?? change.before! }))
+    .sort((a, b) => byId(a.element, b.element))
+  const page = listPage([...owners, ...unowned], window)
+  if (window.count) return String(page.items.length)
+  if (page.total === 0) return 'No changes.'
+
+  const rows = page.items.filter(item => 'element' in item).map(item => {
+    const { id, title, description } = item.element
+    const header = [item.status, id, title, description].filter(Boolean).join('  ')
+    const files = item.files.filter(file => file.status !== 'unchanged')
+    return [header, ...files.map(file => `  ${file.status}  ${file.file}`)].join('\n')
+  })
+  const files = page.items.filter(item => 'file' in item)
+  const reasons = await missingOwnerReasons(root, files.map(item => item.file))
+  rows.push(...reasons.map((reason, index) => `${files[index]!.status}  ${reason}`))
+  const footer = listWindowFooter(page, window.command)
+  if (footer) rows.push(footer)
+  return rows.join('\n')
 }
 
 export type PlainRecordResult =

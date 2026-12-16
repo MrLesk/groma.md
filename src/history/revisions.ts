@@ -93,6 +93,23 @@ export async function listGitRevisionFiles(
     .filter(Boolean)
 }
 
+export type GitFileChanges = Map<string, 'added' | 'modified' | 'removed'>
+
+/** Compare the whole working tree to a commit. Keep the old and new paths of a move for their respective owners. */
+export async function changedGitFiles(root: string, revision: string) {
+  const [tracked, untracked] = await Promise.all([
+    runGit(['--no-optional-locks', 'diff', '--relative', '--name-status', '-z', '--no-renames', revision, '--', '.'], root),
+    runGit(['ls-files', '--others', '--exclude-standard', '-z', '--', '.'], root),
+  ])
+  const changes: GitFileChanges = new Map()
+  const fields = tracked.split('\0')
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    changes.set(fields[i + 1]!, fields[i] === 'A' ? 'added' : fields[i] === 'D' ? 'removed' : 'modified')
+  }
+  for (const file of untracked.split('\0').filter(Boolean)) changes.set(file, 'added')
+  return changes
+}
+
 /** The ./ prefix resolves the path from this project, which can be below the Git root. */
 export async function readGitText(
   repositoryRoot: string,

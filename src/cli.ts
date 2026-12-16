@@ -127,24 +127,26 @@ async function openTerminalMap(root: string): Promise<void> {
 }
 
 async function continueWhenReady(repositoryRoot: string, interactive: boolean): Promise<boolean> {
-  const door = await ensureInitialized({
-    repositoryRoot, interactive, opensViewer: true,
-  })
+  const door = await ensureInitialized({ repositoryRoot, interactive, opensViewer: true })
   if (door !== 'ready' && door !== 'declined') process.exitCode = 1
   return door === 'ready'
 }
 
-async function openTerminalView(target: string | undefined, plain: boolean, window: ListWindow): Promise<void> {
+async function openTerminalView(
+  target: string | undefined, plain: boolean, window: ListWindow, changed?: true | string,
+): Promise<void> {
   const root = await resolveCommandRoot(process.cwd(), selectedInOption())
+  if (changed !== undefined) {
+    if (target) throw new Error('Use groma view --changed [revision] without a target.')
+    const { renderPlainChanges } = await import('./plain-world.ts')
+    console.log(await renderPlainChanges(root, changed === true ? 'HEAD' : changed, window))
+    return
+  }
   if (!await continueWhenReady(root, interactiveTerminal() && target === undefined && !plain)) return
   if (target) {
     const { renderPlainRecord } = await import('./plain-world.ts')
     const result = await renderPlainRecord(root, target, plain, window)
-    if (!result.ok) {
-      console.error(result.message)
-      process.exitCode = 1
-      return
-    }
+    if (!result.ok) throw new Error(result.message)
     process.stdout.write(result.text)
   } else if (plain || !process.stdout.isTTY) {
     const { renderPlainWorld } = await import('./plain-world.ts')
@@ -322,7 +324,7 @@ program
   .hook('preAction', async (_, command) => {
     // First, so a mistyped command fails before anything runs or writes.
     if (command === program && program.args.length > 0) rejectUnknownCommand(program.args[0])
-    if (command.name() === 'init') return
+    if (command.name() === 'init' || (command.name() === 'view' && command.opts().changed !== undefined)) return
     const target = selectedInOption()
     // Leave selection errors to the command that normally reports them.
     const root = target
@@ -415,13 +417,14 @@ withListWindowOptions(program
   .command('view')
   .description('Open the terminal map or inspect a saved element or source file')
   .argument('[target]', 'element or flow id for complete Markdown, draft id, or exact source file for its owner and file relationships')
+  .option('--changed [revision]', 'list component and file changes since a commit (default HEAD) without scanning')
   .option('--plain', 'show a bounded overview, the parts and connections of an element or group, or the numbered steps of a flow'))
   .action(async (target: string | undefined, options) => {
     try {
       // A window pages the plain answers; with a record target, --plain alone chooses them over its Markdown.
       const plain = Boolean(program.opts().plain || options.plain)
         || (target === undefined && listWindowRequested(options))
-      await openTerminalView(target, plain, parseListWindow(options, process.argv.slice(2)))
+      await openTerminalView(target, plain, parseListWindow(options, process.argv.slice(2)), options.changed)
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error))
       process.exitCode = 1
