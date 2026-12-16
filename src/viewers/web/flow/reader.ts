@@ -24,6 +24,20 @@ function stepControl(label: string, action: () => void): HTMLButtonElement {
   return control
 }
 
+/** The flow and step the reader painted last, so a repaint can tell whether the active step changed. */
+let paintedStep: FlowRef | undefined
+
+/**
+ * Scrolls the pane just enough to show the active step when it is a new step of the flow painted last, as the
+ * hierarchy does for its selected row. Other repaints leave the pane where the person scrolled it. A different flow
+ * is a new selection, which the shell shows from the top.
+ */
+function followActiveStep(list: HTMLElement, flowId: string, step: number | undefined): void {
+  const stepChanged = paintedStep?.id === flowId && paintedStep.step !== step
+  paintedStep = { id: flowId, step }
+  if (stepChanged) list.querySelector('.flow-step.active')?.scrollIntoView({ block: 'nearest' })
+}
+
 /** What the flow pane lets a person do while reading: walk the steps, inspect an end, toggle the focus on a tag. */
 export interface FlowReading {
   onStep: (step: number | undefined) => void
@@ -34,7 +48,7 @@ export interface FlowReading {
 
 /**
  * Shows the flow's wording, its own focusable tags and its ordered steps. With `writes`, the pane's write
- * entry is Edit; an open Edit view stays across repaints.
+ * entry is Edit; an open Edit view stays across repaints. A newly active step is scrolled into view.
  */
 export function paintFlowDetails(
   host: HTMLElement,
@@ -85,6 +99,8 @@ export function paintFlowDetails(
   })
   body.append(list)
   if (writes !== undefined) paintWriteEntries(host, flow.id, [flowEditEntry(flow, world, writes)], writes.onRead)
+  // Last, because the Edit entry above moves the steps down.
+  followActiveStep(list, flow.id, active.step)
 }
 
 /** The reader returns to its origin; endpoint inspection returns to the same flow. */
