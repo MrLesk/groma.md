@@ -78,6 +78,35 @@ After every successful groma.md release, update the `groma-version` default in
 groma.md version in the Action, publishes an approved Action release, and updates its major-version pointer. It is manual;
 groma.md's release workflow does not update the Action repository.
 
+### macOS release signing
+
+Publishing the Apple Silicon CLI, including a manual `cli_release: publish` run, requires Apple credentials.
+Pull requests, scanner builds and `cli_release: check` run without them.
+[Release](.github/workflows/release.yml) runs [the signing script](scripts/sign-macos.sh) before uploading
+the binary used by both npm and GitHub. Apple must accept the submission and the signed CLI must launch.
+The ZIP is only for submission. macOS looks up the ticket online because
+[Apple cannot attach a ticket to a standalone executable](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
+
+1. Create a GitHub Actions environment named `macos-signing` in the repository settings.
+   Under **Deployment branches and tags**, select **Selected branches and tags** and allow only the tag pattern `v*.*.*`.
+2. In Xcode, use **Settings → Apple Accounts → Manage Certificates** to create or select a
+   [Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/).
+   Export it with its private key as a password-protected `.p12`.
+3. In [App Store Connect](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api),
+   open **Users and Access → Integrations → App Store Connect API → Team Keys**. Generate a key with the
+   **Developer** role. Save the `.p8` download, Key ID and Issuer ID. Keep both files outside the checkout.
+4. Set the five environment secrets from a Mac. Replace the file paths below. The last three commands
+   prompt for the export password, Key ID and Issuer ID.
+
+```sh
+repo=MrLesk/groma.md
+base64 -i /path/to/certificate.p12 | gh secret set APPLE_CERTIFICATE_BASE64 -R "$repo" --env macos-signing
+base64 -i /path/to/AuthKey_KEYID.p8 | gh secret set APPLE_NOTARY_KEY_BASE64 -R "$repo" --env macos-signing
+gh secret set APPLE_CERTIFICATE_PASSWORD -R "$repo" --env macos-signing
+gh secret set APPLE_NOTARY_KEY_ID -R "$repo" --env macos-signing
+gh secret set APPLE_NOTARY_ISSUER_ID -R "$repo" --env macos-signing
+```
+
 ## PR architecture comparisons
 
 The **Groma architecture** workflow compares same-repository PRs automatically. External fork PRs require a maintainer
