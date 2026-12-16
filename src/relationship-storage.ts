@@ -76,11 +76,12 @@ export function withStoredRelationships(
     const element = elementsById.get(endpoint)
     return element === undefined ? `[${endpoint}](${markdownHref(filename, endpoint)})` : elementLink(filename, element)
   }
+  const cellText = (value: string) => value.replaceAll('|', '\\|')
   const sections = new Map<string, string[]>()
   for (const row of rows) {
     const heading = row.authored ? (row.status === 'draft' ? DRAFTED : AUTHORED) : DERIVED
     const lines = sections.get(heading) ?? []
-    lines.push(`| ${link(row.source)} | ${link(row.target)} | ${row.description} | ${row.technology} |`)
+    lines.push(`| ${link(row.source)} | ${link(row.target)} | ${cellText(row.description)} | ${cellText(row.technology)} |`)
     sections.set(heading, lines)
   }
   const tables = [...sections].map(([heading, lines]) =>

@@ -228,14 +228,15 @@ test.concurrent('editing a derived interaction takes authorship and preserves it
     const source = owner(await loadAnnotatedArchitecture(root), 'worker')
     const example = '```markdown\n## Relationships\nA relationship example.\n```'
     await editArchitecture(root, { id: source.id, overview: `Explains the interaction.\n\n${example}` })
-    await editRelation(root, { ...ends, description: 'Sends the completed result', technology: 'Callback' })
+    const message = { description: 'Sends success | failure', technology: 'Callback | event' }
+    await editRelation(root, { ...ends, ...message })
     const records = await loadArchitecture(root)
     const document = records.documents.find(item => (item.frontmatter.groma as { id: string }).id === source.id)!
     expect(document.body).toContain(example)
     await scanRepository(root)
     const after = await loadAnnotatedArchitecture(root)
     expect(after.relationships).toHaveLength(1)
-    expect(after.relationships[0]!.connections).toEqual([expect.objectContaining({ ...ends, authored: true })])
+    expect(after.relationships[0]!.connections).toEqual([expect.objectContaining({ ...ends, ...message, authored: true })])
     await writeFile(path.join(root, 'src/worker.ts'), 'export function run(): void {}\n')
     await scanRepository(root)
     expect((await loadAnnotatedArchitecture(root)).relationships).toEqual(after.relationships)
