@@ -5,6 +5,7 @@ import path from 'node:path'
 import { type AddInput, writes } from '../src/authoring.ts'
 import { annotateArchitecture, loadAnnotatedArchitecture } from '../src/core.ts'
 import { loadArchitecture } from '../src/architecture-reader.ts'
+import { findRecords } from '../src/search.ts'
 import { parseListWindow } from '../src/list-window.ts'
 import type { ListWindowInput } from '../src/list-window.ts'
 import { boundaryRelationships, fileConnections, renderPlainRecord, renderPlainWorld, rootRelationships } from '../src/plain-world.ts'
@@ -18,6 +19,16 @@ const viewerViewFixture = path.resolve(import.meta.dir, '../test/fixtures/viewer
 async function loadFixture() {
   return annotateArchitecture(await withFixture(fixture, loadArchitecture))
 }
+
+test.concurrent('find matches literal words across saved fields and ranks names ahead of prose', async () => {
+  const model = await loadFixture()
+  const results = findRecords(model, ['EnTrY'])
+  expect(results[0]).toContain('entry  component  Entry  api  src/entry.ts')
+  expect(results.some(line => line.startsWith('process-request  flow'))).toBe(true)
+  expect(findRecords(model, ['request', 'FIRST unit'])).toEqual([expect.stringContaining('Run the first unit')])
+  expect(findRecords(model, ['entry', 'coordinates a request.'])[0]).toContain('Coordinates a request.')
+  expect(findRecords(model, ['entr.'])).toEqual([])
+})
 
 function ends(relationships: readonly PlainRelationship[]): string[] {
   return relationships.map(relationship => `${relationship.source}->${relationship.target}`).sort()

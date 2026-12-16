@@ -1,7 +1,7 @@
 import Fuse from 'fuse.js/basic'
 
 import { compareSemanticElements } from './element-order.ts'
-import type { AnnotatedElement } from './types.ts'
+import type { AnnotatedElement, ArchitectureGraph } from './types.ts'
 
 export interface ArchitectureSearchResult {
   element: AnnotatedElement
@@ -65,4 +65,45 @@ export function createArchitectureSearch(
       }))
     },
   }
+}
+
+/** CLI lookup uses literal words. A hit ranks by the last field needed to satisfy every word. */
+export function findRecords(world: ArchitectureGraph, input: readonly string[]): string[] {
+  const query = input.join(' ').trim().toLowerCase()
+  if (!query) return []
+  const words = query.split(/\s+/)
+  const hits: { rank: number; id: string; line: string }[] = []
+  const groups = new Map(world.groups.map(group => [group.id, group.title]))
+
+  function match(id: string, label: string, title: string, description: string, prose: string) {
+    let remaining = words
+    const fields = [`${id} ${title}`, description, prose]
+    for (const [rank, field] of fields.entries()) {
+      const text = field.replace(/\s+/g, ' ').trim()
+      const lower = text.toLowerCase()
+      const missing = remaining.filter(word => !lower.includes(word))
+      if (missing.length === 0) {
+        const first = Math.min(...remaining.map(word => lower.indexOf(word)))
+        const start = Math.max(0, first - 36)
+        const excerpt = rank === 0 ? '' : `  ${text.slice(start, start + 120)}`
+        hits.push({ rank, id, line: label + excerpt })
+        return
+      }
+      remaining = missing
+    }
+  }
+
+  for (const element of world.elements) {
+    const { id, kind, title, parent, group } = element
+    const file = kind === 'component' ? element.code.map(ref => ref.file).sort()[0] : undefined
+    const label = [id, kind, title, parent ?? '-', file ?? '-'].join('  ')
+    const description = [element.description, group && groups.get(group)].filter(Boolean).join(' ')
+    match(id, label, title, description, element.overview)
+  }
+  for (const flow of world.flows) {
+    const prose = [flow.overview, ...flow.steps.map(step => step.action)].join(' ')
+    match(flow.id, [flow.id, 'flow', flow.title, '-', '-'].join('  '), flow.title, '', prose)
+  }
+  hits.sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id, 'en'))
+  return hits.map(hit => hit.line)
 }

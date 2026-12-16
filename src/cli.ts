@@ -17,7 +17,7 @@ import { defaultWebPort } from './config.ts'
 import { awaitsCuration, firstScanHint, firstScanTitle } from './empty-world.ts'
 import { ensureInitialized, runInitCommand } from './init-command.ts'
 import { humanInstructionGuide } from './instructions.ts'
-import { listWindowRequested, parseListWindow, withListWindowOptions, type ListWindow } from './list-window.ts'
+import { listWindowRequested, parseListWindow, printListPage, withListWindowOptions, type ListWindow } from './list-window.ts'
 import { crossProjectDrift, reviewRepositoryLinks } from './lint-drift.ts'
 import type { SupergraphSliceElements } from './supergraph-links.ts'
 import type { ScanSummary, StaleRelationship } from './types.ts'
@@ -385,6 +385,25 @@ program
       await exportWeb(directory, options)
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error))
+      process.exitCode = 1
+    }
+  })
+
+withListWindowOptions(program
+  .command('find')
+  .description('Find elements and flows whose stored text contains every word')
+  .argument('<words...>', 'literal words, ignoring case')
+  .option('--plain', 'print one line per match'))
+  .action(async (words: string[], options) => {
+    const window = parseListWindow(options, process.argv.slice(2))
+    const root = await resolveCommandRoot(process.cwd(), selectedInOption())
+    if (!await continueWhenReady(root, false)) return
+    const { loadAnnotatedArchitecture } = await import('./core.ts')
+    const { findRecords } = await import('./search.ts')
+    const hits = findRecords(await loadAnnotatedArchitecture(root), words)
+    printListPage(hits, window)
+    if (hits.length === 0) {
+      console.error('No stored text matches. The map may be incomplete. Search the source files too.')
       process.exitCode = 1
     }
   })
