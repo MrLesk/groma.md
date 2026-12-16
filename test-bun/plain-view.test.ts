@@ -96,14 +96,51 @@ async function expectPagesRejoin(render: Render, size: number, headBlocks: numbe
 }
 
 test.concurrent('consecutive overview pages print the complete answer once, in order', async () => {
-  await expectPagesRejoin(overview(viewerViewFixture), 2, 0)
+  await expectPagesRejoin(overview(viewerViewFixture), 10, 2)
+})
+
+test.concurrent('a wide map opens by group and pages wide levels without losing parts', async () => {
+  await withFixture(plainViewFixture, async root => {
+    const folder = path.join(root, 'groma/systems/shop/containers/api/components')
+    const first = await record(root, 'api-fulfilment', true)({})
+    expect(first).toContain('orders  component')
+    expect(first).toContain('stock  component')
+    const ids = Array.from({ length: 125 }, (_, i) => `checkout-${String(i).padStart(3, '0')}`)
+    await Promise.all(ids.map(id => writeFile(path.join(folder, `${id}.md`), `---
+type: C4 Component
+status: stable
+title: ${id}
+description: ${'店舗'.repeat(65)}
+groma:
+  id: ${id}
+  parent: api
+---
+`)))
+    const map = await overview(root)({})
+    expect(map).toContain('(127 parts inside)')
+    expect(map).not.toContain('checkout-000')
+    const open = record(root, 'api', true)
+    const seen: string[] = []
+    let skip = '0'
+    for (;;) {
+      const page = await open({ skip })
+      expect(Buffer.byteLength(page + '\n')).toBeLessThanOrEqual(10_000)
+      expect(page.split('\n').length).toBeLessThanOrEqual(120)
+      seen.push(...[...page.matchAll(/^(checkout-\d+)  component/gm)].map(match => match[1]!))
+      const next = /--skip (\d+)/.exec(page)
+      if (!next) break
+      expect(Number(next[1])).toBeGreaterThan(Number(skip))
+      skip = next[1]!
+    }
+    expect(seen).toEqual(ids)
+  })
 })
 
 test.concurrent('an empty section and the closing command print on the page that reaches their place', async () => {
   // The overview's empty Flows index sits between two pages, the drill-down ends with an empty section,
   // and the file answer ends with the owner record command.
-  await expectPagesRejoin(overview(plainViewFixture), 4, 0)
-  await expectPagesRejoin(record(plainViewFixture, 'shop', true), 2, 1)
+  await expectPagesRejoin(overview(plainViewFixture), 6, 2)
+  await expectPagesRejoin(record(plainViewFixture, 'shop', true), 5, 1)
   await withFixture(fixture, root => expectPagesRejoin(record(root, 'src/entry.ts', false), 1, 1))
 })
 

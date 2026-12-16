@@ -7,11 +7,12 @@ import { GromaFileSystem } from './groma-filesystem.ts'
 import { relationshipOrigin } from './origin.ts'
 import { emptyWorldLines, isEmptyWorld } from './empty-world.ts'
 import { findRecordProject } from './project-discovery.ts'
-import { loadEffectiveProjectProfile } from './project-profile.ts'
+import { hierarchyPage, overviewHeading, pagedAnswer, plainBlock, short, type PlainSection } from './plain-overview.ts'
+import { loadEffectiveProjectProfile, type ProjectProfile } from './project-profile.ts'
 import { loadSupergraphFromTree, splitSupergraphId, superprojectTreeIfConfigured } from './supergraph.ts'
 import { readDocument } from './markdown-emitter.ts'
 import { missingOwnerReason } from './source-coverage.ts'
-import { listPage, listWindowFooter, type ListWindow } from './list-window.ts'
+import type { ListWindow } from './list-window.ts'
 import { requireGromaMapping } from './okf-profile.ts'
 import { formatTags } from './tags.ts'
 import { ancestorIds, parentOfElements, showsRelationshipText } from './viewers/relationship-text.ts'
@@ -41,50 +42,6 @@ function byId(left: { id: string }, right: { id: string }): number {
 
 function oneLine(text: string): string {
   return text.replace(/\s*\n\s*/g, ' ')
-}
-
-/** One titled list of items; an item may span more than one line. */
-interface PlainSection {
-  title: string
-  items: string[]
-}
-
-/** A title line, a separator as long as the title, then the lines, or `none` when there are none. */
-function plainBlock(title: string, lines: readonly string[]): string {
-  return [title, '-'.repeat(title.length), ...(lines.length > 0 ? lines : ['none'])].join('\n')
-}
-
-/**
- * A page is its slice of the complete answer, so consecutive pages print every item, empty section and
- * tail once, in order. The head prints on every page. The sections share one window over their items in
- * order: a section prints on the pages holding its first position or any of its items, so an empty
- * section prints `none` on the page holding the item after it, and the tail prints on the page holding
- * the last item. A cut page ends with the footer naming the following items.
- */
-function pagedAnswer(
-  answer: { head?: readonly string[]; sections: readonly PlainSection[]; tail?: readonly string[] },
-  window: ListWindow,
-): string {
-  const numbered = answer.sections.flatMap((section, index) => section.items.map(item => ({ index, item })))
-  const page = listPage(numbered, window)
-  if (window.count) return String(page.items.length)
-  const end = page.skip + page.items.length
-  // Whether the page holds the item at this position; a position after the last item belongs with the last item.
-  const holds = (position: number) => {
-    const anchor = Math.min(position, page.total - 1)
-    return page.total === 0 || (page.skip <= anchor && anchor < end)
-  }
-  let position = 0
-  const blocks = answer.sections.flatMap((section, index) => {
-    const start = position
-    position += section.items.length
-    const items = page.items.filter(entry => entry.index === index).map(entry => entry.item)
-    const shown = items.length > 0 || holds(start)
-    return shown ? [plainBlock(section.title, items)] : []
-  })
-  const tail = holds(page.total) ? answer.tail ?? [] : []
-  const footer = listWindowFooter(page, window.command)
-  return [...answer.head ?? [], ...blocks, ...tail, ...footer === undefined ? [] : [footer]].join('\n\n')
 }
 
 function relationshipLine(relationship: PlainRelationship): string {
@@ -149,7 +106,7 @@ function elementDetails(element: AnnotatedElement): string[] {
   if (element.color !== undefined) lines.push(`color: ${element.color}`)
   if (element.icon !== undefined) lines.push(`icon: ${element.icon}`)
   if (element.description !== undefined) lines.push(`description: ${element.description}`)
-  if (element.overview !== '') lines.push(...element.overview.split(/\n\s*\n/))
+  if (element.overview !== '') lines.push(element.overview)
   return lines
 }
 
@@ -164,40 +121,41 @@ function draftLine(draft: DraftOutcome): string {
   return draft.outcome === '' ? draft.id : `${draft.id}  ${oneLine(draft.outcome)}`
 }
 
-/** The C4 context level: root elements, the relationships between them, and the flow and draft indexes. */
+/** Show the largest complete hierarchy that fits beside the project, connections and indexes. */
 function formatPlainWorld(
+  root: string,
+  profile: ProjectProfile,
+  combined: boolean,
   world: ArchitectureGraph,
   drafts: readonly DraftOutcome[],
   window: ListWindow,
 ): string {
+  const heading = overviewHeading(root, world, profile, combined)
+  if (heading.notice) return pagedAnswer(heading.notice, window, 50)
   const roots = world.elements.filter(element => element.parent === null).sort(byId)
   const rootSection = (title: string, keep: (element: AnnotatedElement) => boolean): PlainSection => {
     return { title, items: roots.filter(keep).map(listedElement) }
   }
   const sections = [
     rootSection('Actors', element => element.kind === 'actor'),
-    rootSection('Systems', element => element.kind === 'system' && !element.external),
     rootSection('External systems', element => element.external),
     plainRelationshipSection('Relationships', rootRelationships(world)),
     { title: 'Flows', items: [...world.flows].sort(byId).map(flow => `${flow.id}  ${flow.title}`) },
   ]
   // Flows are part of the context level, so an empty index still says `none`; drafts are an optional extra index.
   if (drafts.length > 0) sections.push({ title: 'Drafts', items: drafts.map(draftLine) })
-  return pagedAnswer({ sections }, window)
+  return hierarchyPage(world, undefined, heading.head, sections, window)
 }
 
-/** One element one C4 level down: itself, its direct children, and the relationships crossing its boundary. */
 function formatPlainElement(world: ArchitectureGraph, element: AnnotatedElement, window: ListWindow): string {
-  const elements = new Map(world.elements.map(item => [item.id, item]))
   const { incoming, outgoing } = boundaryRelationships(world, element.id)
-  return pagedAnswer({
-    head: [plainBlock('Element', elementDetails(element))],
-    sections: [
-      { title: 'Children', items: element.children.map(id => listedElement(elements.get(id)!)) },
-      plainRelationshipSection('Incoming relationships', incoming),
-      plainRelationshipSection('Outgoing relationships', outgoing),
-    ],
-  }, window)
+  const sections = [
+    plainRelationshipSection('Incoming relationships', incoming),
+    plainRelationshipSection('Outgoing relationships', outgoing),
+  ]
+  if (element.code.length) sections.unshift({ title: 'Files', items: element.code.map(ref => ref.file) })
+  const head = [plainBlock('Element', elementDetails(element).map(line => short(line, 600)))]
+  return hierarchyPage(world, element.id, head, sections, window)
 }
 
 function flowDetails(flow: ArchitectureFlow): string[] {
@@ -223,6 +181,17 @@ function formatPlainFlow(flow: ArchitectureFlow, window: ListWindow): string {
 function plainModelAnswer(model: ArchitectureGraph, target: string, window: ListWindow): string | undefined {
   const element = model.elements.find(item => item.id === target)
   if (element !== undefined) return formatPlainElement(model, element, window)
+  const group = model.groups.find(item => item.id === target)
+  if (group !== undefined) {
+    const members = new Set(model.elements.filter(item => item.group === group.id).map(item => item.id))
+    const parents = parentOfElements(model.elements)
+    const inGroup = (id: string) => ancestorIds(id, parents).some(ancestor => members.has(ancestor))
+    const links = model.relationships.filter(link => inGroup(link.source) || inGroup(link.target))
+    const details = [group.id, group.title, group.description ?? '', group.overview].filter(Boolean)
+    const head = [plainBlock('Group', details.map(line => short(line, 600)))]
+    const sections = [plainRelationshipSection('Relationships', links)]
+    return hierarchyPage(model, group.id, head, sections, window)
+  }
   const flow = model.flows.find(item => item.id === target)
   if (flow !== undefined) return formatPlainFlow(flow, window)
   return undefined
@@ -236,17 +205,18 @@ export async function renderPlainWorld(repositoryRoot: string, window: ListWindo
       if (window.count) return '0'
       return emptyWorldLines(superTree.title).join('\n')
     }
-    return formatPlainWorld(model, [], window)
+    const profile = await loadEffectiveProjectProfile(repositoryRoot)
+    return formatPlainWorld(repositoryRoot, profile ?? { title: superTree.title, overview: '', overviewBlocks: [] }, true, model, [], window)
   }
   return GromaFileSystem.open(repositoryRoot).withRead(async () => {
     const records = await loadArchitecture(repositoryRoot)
     const model = annotateArchitecture(records)
+    const project = await loadEffectiveProjectProfile(repositoryRoot)
     if (isEmptyWorld(model)) {
       if (window.count) return '0'
-      const project = await loadEffectiveProjectProfile(repositoryRoot)
       return emptyWorldLines(project?.title ?? '').join('\n')
     }
-    return formatPlainWorld(model, draftOutcomes(records), window)
+    return formatPlainWorld(repositoryRoot, project ?? { title: '', overview: '', overviewBlocks: [] }, false, model, draftOutcomes(records), window)
   })
 }
 

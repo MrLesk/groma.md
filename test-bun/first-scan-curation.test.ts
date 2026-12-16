@@ -41,12 +41,13 @@ test.concurrent('the browser shows the first-scan notice only on a live first sc
   assert.match(notice(firstScan(), 'a1b2c3'), /<section id="empty"[^>]* hidden>/)
 })
 
-test.concurrent('setup tells agents to ask before curating a first scan', async () => {
+test.concurrent('setup directs agents to the plain map and keeps changes in the CLI', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-first-scan-agents-'))
   try {
     await initializeAgentInstructions(root)
     assert.ok((await readFile(path.join(root, 'AGENTS.md'), 'utf8'))
-      .includes('When it reports a first scan, ask the user whether they want you to curate the architecture.'))
+      .includes('`groma view --plain`'))
+    assert.match(await readFile(path.join(root, 'AGENTS.md'), 'utf8'), /`groma\/` only with the `groma` CLI/)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -107,6 +108,10 @@ test.concurrent('a scan and the agent guide index point to curation while nobody
       'src/cart.ts': 'export const cart = []\n',
     })
     await writeTree(workspace, { 'groma/config.json': JSON.stringify({ projects: ['./shop'] }) })
+    const notice = await run(root, 'view', '--plain')
+    assert.match(notice, /Uncurated first scan: 1 scanned part/)
+    assert.match(notice, /app  app  \(1 part\)/)
+    assert.ok(!notice.includes('src/cart.ts'))
     const guide = await run(root, 'agent-instructions')
     assert.ok(guide.startsWith(`${firstScanAgentNote}\n\n# groma.md agent guides`))
     assert.ok((await run(workspace, '--in', 'shop', 'agent-instructions')).startsWith(firstScanAgentNote))
@@ -117,6 +122,9 @@ test.concurrent('a scan and the agent guide index point to curation while nobody
     assert.ok((await run(root, 'agent-instructions')).startsWith('# groma.md agent guides'))
     assert.ok((await run(workspace, '--in', 'shop', 'agent-instructions')).startsWith('# groma.md agent guides'))
     assert.ok(!(await run(root, 'scan')).includes(firstScanTitle))
+    const page = await run(root, 'view', '--plain')
+    assert.ok(!page.includes('Uncurated first scan'))
+    assert.ok(page.includes('src/cart.ts'))
   } finally {
     await rm(workspace, { recursive: true, force: true })
   }

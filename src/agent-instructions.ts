@@ -7,12 +7,18 @@ const instructionFiles = ['AGENTS.md', 'CLAUDE.md'] as const
 const managedBlockPattern = /^<!-- groma:start -->$.*?^<!-- groma:end -->$/gms
 
 // Bump only when the managed instructions change, independently of CLI releases.
-const instructionVersion = '1.0.0'
+const instructionVersion = '2.0.0'
 const managedAgentInstructions = `<!-- groma:start -->
 <!-- groma-instructions-version: ${instructionVersion} -->
-## Groma
+## Architecture map (Groma)
 
-This project uses Groma. Before you scan, inspect, or curate architecture, or change files for a Backlog task, run \`groma agent-instructions\` and read the guide it names for that job. When it reports a first scan, ask the user whether they want you to curate the architecture. Do not edit Groma-owned architecture files directly.
+This map covers the project's parts, files, connections, and flows. It can be incomplete or out of date; then the code is right.
+
+- Before searching code for structure, flows, or where changes go, use a separate shell call to run alone (no pipe or chain): \`groma view --plain\`.
+- That starts at the top level; open any listed system, container, group, part, or flow with \`groma view <id> --plain\`.
+- See a file's part and connections with \`groma view <path> --plain\`.
+- Skip it for local edits in known files or unrelated work.
+- Change \`groma/\` only with the \`groma\` CLI (see \`groma agent-instructions\`).
 <!-- groma:end -->`
 
 /** Printed above the guide index while the stored architecture is still an uncurated first scan. */
