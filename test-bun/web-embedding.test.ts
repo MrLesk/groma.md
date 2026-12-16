@@ -2,16 +2,24 @@ import assert from 'node:assert/strict'
 
 import { test } from 'bun:test'
 
-import { bindEmbeddedHost, listenForEmbeddedViews, readBacklogReload } from '../src/viewers/web/embedding.ts'
+import { backlogSearchRequest, bindEmbeddedHost, listenForEmbeddedViews, readBacklogReload } from '../src/viewers/web/embedding.ts'
 import type { Camera } from '../src/viewers/web/iso/camera/camera.ts'
+import type { WebBootPayload } from '../src/viewers/web/payload.ts'
 import { createWebSearch } from '../src/viewers/web/search/model.ts'
+import { embeddingEntries, readView, writeView } from '../src/viewers/web/url.ts'
 
 type Message = { source: unknown; data: unknown }
 
 /** A window reduced to what the embedding contract touches; `parent` is itself when the map is opened directly. */
 function page(embedded: boolean) {
   const posted: unknown[] = []
-  const parent = { postMessage: (message: unknown) => { posted.push(message) } }
+  const targetOrigins: string[] = []
+  const parent = {
+    postMessage: (message: unknown, targetOrigin: string) => {
+      posted.push(message)
+      targetOrigins.push(targetOrigin)
+    },
+  }
   let deliver: ((event: Message) => void) | undefined
   const self = {
     parent: undefined as unknown,
@@ -19,7 +27,7 @@ function page(embedded: boolean) {
     addEventListener(_type: string, listener: (event: Message) => void) { deliver = listener },
   }
   self.parent = embedded ? parent : self
-  return { window: self as unknown as Window, parent, posted, deliver: (event: Message) => deliver?.(event), listening: () => deliver !== undefined }
+  return { window: self as unknown as Window, parent, posted, targetOrigins, deliver: (event: Message) => deliver?.(event), listening: () => deliver !== undefined }
 }
 
 test.concurrent('an embedded map announces itself and opens the views its parent posts', () => {
@@ -41,6 +49,22 @@ test.concurrent('an embedded map ignores other windows and messages that are not
   embedded.deliver({ source: embedded.parent, data: { gromaView: 42 } })
   embedded.deliver({ source: embedded.parent, data: null })
   assert.deepEqual(opened, [])
+})
+
+test.concurrent('Cmd/Ctrl+K goes to Backlog only when its address says Backlog opens search, also after the map rewrites it', () => {
+  // A Backlog that predates the message frames the map with embed=backlog alone; the map keeps its own search.
+  assert.equal(backlogSearchRequest(page(true).window), undefined)
+
+  const world = { elements: [], relationships: [], groups: [], flows: [] } as unknown as WebBootPayload['world']
+  const opened = readView(new URL('http://localhost/?embed=backlog&theme=backlog-dark&search=backlog'), world, [])
+  // Every later view writes a fresh address that keeps only the entries the embedding page put there.
+  const later = { ...readView(new URL('http://localhost/'), world, []), ...embeddingEntries(opened) }
+  const backlog = page(true)
+  backlog.window.location.search = writeView(later, world, [], '/')
+  backlogSearchRequest(backlog.window)?.()
+  assert.deepEqual(backlog.posted, [{ gromaOpenSearch: true }])
+  // Only Backlog, at the map's own origin, may receive the message; '*' would hand it to any page that frames the map.
+  assert.deepEqual(backlog.targetOrigins, ['http://localhost'])
 })
 
 function mapCamera() {

@@ -14,6 +14,8 @@ interface SearchControlOptions {
   onPreview: (result: WebSearchResult | undefined) => void
   onAccept: (result: WebSearchResult) => void
   onCancel: () => void
+  /** Set when Backlog's search owns Cmd/Ctrl+K: either key calls it instead of opening the map's search. */
+  openHostSearch?: () => void
 }
 
 interface ShortcutEvent {
@@ -28,28 +30,34 @@ function editable(target: EventTarget | null): boolean {
     && target.closest('input, textarea, select, [contenteditable="true"]') !== null
 }
 
-/** Entry keys shared by architecture and optional task search. */
-export function opensWebSearch(
-  event: ShortcutEvent,
-  hasEditableTarget: boolean,
-  applePlatform: boolean,
-): boolean {
+/** The map's own search key: Cmd+K on Apple platforms, Ctrl+K elsewhere. */
+function isPlatformCommandK(event: ShortcutEvent, applePlatform: boolean): boolean {
   const commandKey = applePlatform
     ? event.metaKey && !event.ctrlKey
     : event.ctrlKey && !event.metaKey
-  const modifiedK = event.key.toLowerCase() === 'k'
+  return event.key.toLowerCase() === 'k'
     && commandKey
     && !event.altKey
-  const slash = event.key === '/'
+}
+
+/** Backlog's search key: Cmd+K or Ctrl+K on any platform, as Backlog's own pages accept. */
+function isCmdOrCtrlK(event: ShortcutEvent): boolean {
+  return event.key.toLowerCase() === 'k'
+    && (event.metaKey || event.ctrlKey)
+    && !event.altKey
+}
+
+/** `/` typed outside a text field. */
+function isSlash(event: ShortcutEvent, hasEditableTarget: boolean): boolean {
+  return event.key === '/'
     && !event.metaKey
     && !event.ctrlKey
     && !event.altKey
     && !hasEditableTarget
-  return modifiedK || slash
 }
 
 export function createSearchControl(options: SearchControlOptions) {
-  const { root, onOpen, onPreview, onAccept, onCancel } = options
+  const { root, onOpen, onPreview, onAccept, onCancel, openHostSearch } = options
   const input = root.querySelector<HTMLInputElement>('input')!
   const clear = root.querySelector<HTMLButtonElement>('.search-clear')!
   const menu = root.querySelector<HTMLElement>('.search-menu')!
@@ -57,7 +65,9 @@ export function createSearchControl(options: SearchControlOptions) {
   const count = root.querySelector<HTMLElement>('.result-count')!
   const shortcut = root.querySelector<HTMLElement>('.search-shortcut')!
   const applePlatform = /Mac|iPhone|iPad/.test(navigator.platform)
-  shortcut.textContent = applePlatform ? '⌘K' : 'Ctrl K'
+  // The field shows Cmd/Ctrl+K only while the key opens this search.
+  if (openHostSearch) shortcut.remove()
+  else shortcut.textContent = applePlatform ? '⌘K' : 'Ctrl K'
 
   let search = createWebSearch(options.elements, options.groups, options.tasks)
   let results = search.find('')
@@ -151,15 +161,19 @@ export function createSearchControl(options: SearchControlOptions) {
     return true
   }
 
+  /** Returns whether the key was used, so no other listener acts on it. */
+  function handleKey(event: KeyboardEvent): boolean {
+    if (openHostSearch && isCmdOrCtrlK(event)) {
+      close(false)
+      openHostSearch()
+    } else if (opened) return handleOpenedKey(event.key)
+    else if (isPlatformCommandK(event, applePlatform) || isSlash(event, editable(event.target))) open()
+    else return false
+    return true
+  }
+
   document.addEventListener('keydown', event => {
-    if (!opened) {
-      if (!opensWebSearch(event, editable(event.target), applePlatform)) return
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      open()
-      return
-    }
-    if (!handleOpenedKey(event.key)) return
+    if (!handleKey(event)) return
     event.preventDefault()
     event.stopImmediatePropagation()
   }, true)

@@ -16,7 +16,7 @@ import { bindChromeActions, cameraActions, createWebShell, pageHosts } from './c
 import { bindThemeControl, readSavedTheme } from './chrome/theme-control.ts'
 import { paintHeaderSummary } from './chrome/stats.ts'
 import { createWebDataSource, openWebBoot } from './data.ts'
-import { bindEmbeddedHost, readBacklogReload } from './embedding.ts'
+import { backlogSearchRequest, bindEmbeddedHost, readBacklogReload } from './embedding.ts'
 import { createFlowList } from './flow/list.ts'
 import { flowFocus, flowHighlight, flowSelection, retainFlows, toggleFlowActivation, type WebFlowRef } from './flow/state.ts'
 import { paintFlowReturn, paintFlowDetails } from './flow/reader.ts'
@@ -46,7 +46,7 @@ import type { WebBootPayload, WebPayload, WebWorkPayload } from './payload.ts'
 import { initialSystem, isKnownArchitecture, noSelection, primarySelection, retainLiveSelection, retainSelection, selectArchitecture, selectMapArchitecture, selectOne, selectedArchitecture, selectTask, type Selection } from './selection.ts'
 import { createSourceControl } from './source/control.ts'
 import { createTaskDiffControl } from './task-diff/control.ts'
-import { readView, writeView } from './url.ts'
+import { embeddingEntries, readView, writeView } from './url.ts'
 const reload = readBacklogReload(window)
 const initialUrl = reload?.url ?? location
 const boot = openWebBoot(JSON.parse(document.getElementById('world')!.textContent!) as WebBootPayload, initialUrl)
@@ -161,8 +161,7 @@ function syncUrl(): void {
     ...(revisionControl.from === undefined ? {} : { from: revisionControl.from }),
     ...(source.file === undefined ? {} : { file: source.file }),
     ...(source.line === undefined ? {} : { line: source.line }),
-    ...(opened.inset === undefined ? {} : { inset: opened.inset }),
-    ...(opened.embed === undefined ? {} : { embed: opened.embed }),
+    ...embeddingEntries(opened),
   }, world, work.items, location.pathname, revisionControl.comparison, boot.themes)
   history.replaceState(null, '', `${location.pathname}${query}`)
 }
@@ -293,7 +292,7 @@ function deselect(): void {
 
 const searchControl = createSearchSession({
   root: searchRoot, elements: world.elements, groups: world.groups, tasks: work.items, viewport,
-  clearSource: source.clear, anchorOf: id => map.anchorOf(id),
+  clearSource: source.clear, anchorOf: id => map.anchorOf(id), openHostSearch: backlogSearchRequest(window),
   taskElements: task => touchedElements(task, world),
   openTask: id => applyTaskSelection(openWorkSelection(activeTaskIds, id)),
   snapshot: () => ({ selection, camera: { ...camera.current }, touched: camera.touched, detailsTab }),

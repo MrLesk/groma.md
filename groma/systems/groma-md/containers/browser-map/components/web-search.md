@@ -10,6 +10,7 @@ groma:
   code:
     - scanner: typescript
       file: src/viewers/web/search/control.ts
+      symbol: createSearchControl
     - scanner: typescript
       file: src/viewers/web/search/model.ts
     - scanner: typescript

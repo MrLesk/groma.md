@@ -52,7 +52,7 @@ import { searchControl, searchCss } from './search/view.ts'
 import { highlightCss } from './source/highlight.ts'
 import { sourceCss } from './source/view.ts'
 import { sharingMetadata } from './sharing/metadata.ts'
-import { readTheme } from './url.ts'
+import { backlogOwnsSearch, readTheme } from './url.ts'
 import { taskDiffCss } from './task-diff/view.ts'
 import { backlogMarkCss } from './work/backlog-mark.ts'
 import { workBadgeCss } from './work/badge.ts'
@@ -343,7 +343,8 @@ function themeControl(themes: readonly ThemeDefinition[]): string {
   return `<details id="theme" data-theme-mode="auto"><summary class="anchored-option" aria-label="Theme"><span>Theme</span><span class="label">Auto</span><span class="theme-chevron"></span></summary><div class="anchored-popover theme-menu">${options}</div></details>`
 }
 
-function helpControl(): string {
+/** When Backlog owns Cmd/Ctrl+K (backlogOwnsSearch), the map's search lists only `/`. */
+function helpControl(backlogSearch: boolean): string {
   const guide = '<div><section><h2>Reading the map</h2>'
     + '<p>Islands are systems, slabs are containers, and buildings are components. Round buildings are actors; pills are external systems. Hatched zones group components.</p>'
     + '<p>Solid means existing; dashed means draft. Arrows show relationships from source to target.</p></section>'
@@ -362,7 +363,7 @@ function helpControl(): string {
       ['Clear selection', key('Esc')],
     ]],
     ['Search', [
-      ['Open search', `${key('/')} or ${key('Cmd/Ctrl')} ${key('K')}`],
+      ['Open search', backlogSearch ? key('/') : `${key('/')} or ${key('Cmd/Ctrl')} ${key('K')}`],
       ['Preview result', `${key('↑')} ${key('↓')}`],
       ['Open result', key('Enter')],
       ['Cancel search', key('Esc')],
@@ -385,12 +386,18 @@ function chromeInset(url: URL | undefined): string {
   return Number.isInteger(inset) && inset > 0 ? ` style="--chrome-inset:${inset}px"` : ''
 }
 
+/**
+ * The embedding page's entries that the map's header links keep. A link opens a new page, so it carries theme too,
+ * unlike url.ts embeddingEntries; Backlog, the page that frames the map with these entries, sends no inset.
+ */
 function embedQuerySuffix(url: URL | undefined): string {
   const embed = url?.searchParams.get('embed')
   const theme = url?.searchParams.get('theme')
+  const search = url?.searchParams.get('search')
   const parts = [
     ...(embed ? [`embed=${encodeURIComponent(embed)}`] : []),
     ...(theme ? [`theme=${encodeURIComponent(theme)}`] : []),
+    ...(search ? [`search=${encodeURIComponent(search)}`] : []),
   ]
   return parts.length === 0 ? '' : `?${parts.join('&')}`
 }
@@ -434,7 +441,7 @@ export function renderPage(payload: WebBootPayload, url?: URL): string {
     + `<style>${style}${themeCss(payload.themes)}</style></head><body data-delivery="${payload.delivery.kind}"${inBacklog ? ' data-embed="backlog"' : ''}${chromeInset(url)}>`
     + `<header id="header"><div class="header-context">${brand}${switcher}<span id="stats"></span>${readOnly}${revisionControl(payload, { history: historyIcon, loader: revisionLoader })}</div>`
     + searchControl({ search: searchIcon, close: closeIcon })
-    + `<div class="header-actions">${projectReviewControl}<div id="map-controls" class="controls" aria-label="Map controls"><button id="fit" aria-label="Fit map">${fitIcon}<span>Fit</span></button><button id="zoom-out" aria-label="Zoom out"><span class="control-glyph">−</span></button><span id="zoom" aria-live="polite"></span><button id="zoom-in" aria-label="Zoom in"><span class="control-glyph">+</span></button></div><div class="header-utilities">${settingsControl(themeControl(payload.themes))}${helpControl()}${creditsControl(infoIcon, lockup)}</div></div>`
+    + `<div class="header-actions">${projectReviewControl}<div id="map-controls" class="controls" aria-label="Map controls"><button id="fit" aria-label="Fit map">${fitIcon}<span>Fit</span></button><button id="zoom-out" aria-label="Zoom out"><span class="control-glyph">−</span></button><span id="zoom" aria-live="polite"></span><button id="zoom-in" aria-label="Zoom in"><span class="control-glyph">+</span></button></div><div class="header-utilities">${settingsControl(themeControl(payload.themes))}${helpControl(url !== undefined && backlogOwnsSearch(url))}${creditsControl(infoIcon, lockup)}</div></div>`
     + '</header>'
     + `<nav id="hierarchy" aria-label="Hierarchy"><div id="hierarchy-title"><span class="pane-label">Hierarchy</span>${writable ? '<button id="add" type="button" aria-label="Add">+</button>' : ''}<button id="hierarchy-toggle" type="button" aria-controls="hierarchy-content">${hierarchyIcon}</button></div><div id="hierarchy-content"><div id="flows"></div><div id="tree"></div><div id="legend">${legend()}</div></div></nav>`
     + `<div id="map" role="tabpanel" aria-label="Architecture map"></div><div id="map-toolbar">${mapViewControl()}<div id="tag-control" role="group" aria-label="Tag focus" hidden></div></div>${c4FilterControl()}`

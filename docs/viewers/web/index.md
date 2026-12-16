@@ -452,7 +452,10 @@ controls (**Fit**, `-`, zoom readout, `+`, **Settings**, **Help**, and **Info**)
   together with task IDs and titles from the configured work source. A group is
   found by its title or id and is listed with the path of its members' container.
   `Up`/`Down` preview matches; `Enter` opens the selected element, group or task;
-  `Escape` restores the prior selection and camera.
+  `Escape` restores the prior selection and camera. When Backlog embeds the map
+  with `search=backlog`, `Cmd/Ctrl+K` opens Backlog's search instead and only
+  `/` and a click on the field open this one; see
+  [Backlog's search](#backlogs-search).
 - **Themes:** **Settings -> Theme** offers **Auto** and the
   [themes `config.json` enables](../../config.md#themes): the bundled **Light**,
   **Dark** and **Blueprint** unless the project lists its own. **Auto** follows
@@ -626,6 +629,25 @@ In live mode (`groma web`), watched source changes trigger the matching scanners
 and smoothly blend the map into the updated placement without a page reload;
 architecture Markdown edits and Backlog task updates refresh the world and work
 pins over the same event stream.
+
+### Backlog's search
+
+Backlog relies on this contract on its architecture page. Groma and Backlog are
+released separately, so the map changes its keys only when the address says
+Backlog handles them:
+
+- Backlog adds `search=backlog` next to `embed=backlog` in the map's address
+  when it opens its own search for the map's `{ gromaOpenSearch: true }`
+  message. The map posts that message to the parent page at its own origin,
+  which is Backlog's.
+- With both entries, `Cmd+K` and `Ctrl+K` belong to Backlog's search, as on
+  every other Backlog page. The map posts `{ gromaOpenSearch: true }` to
+  Backlog and closes its own search if it is open. Its search field shows no
+  shortcut hint, Help lists only `/` to open it, and `/` and a click on the
+  field still open it. The map keeps both entries in the addresses it writes
+  and in its header links.
+- Without `search=backlog`, as from a Backlog that predates the message, the
+  map keeps its own `Cmd/Ctrl+K` search, its hint and its Help text.
 
 ## Settings and project review
 

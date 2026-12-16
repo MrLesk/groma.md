@@ -2,6 +2,7 @@ import { localTaskId } from '../../supergraph-id.ts'
 import type { WorkItem } from '../../types.ts'
 import type { Camera } from './iso/camera/camera.ts'
 import type { createCameraSession } from './iso/camera/session.ts'
+import { backlogOwnsSearch } from './url.ts'
 
 /**
  * A page that shows the map in an iframe, such as a slide deck or a documentation site, can open
@@ -32,6 +33,17 @@ const reloadKey = 'groma.backlogCamera'
 
 function isBacklogMap(page: Window): boolean {
   return page.parent !== page && new URLSearchParams(page.location.search).get('embed') === 'backlog'
+}
+
+/**
+ * The request that asks Backlog to open its search, when the map's address says Backlog handles it (backlogOwnsSearch,
+ * the rule the page builder's Help text follows too). Otherwise there is none, and Cmd/Ctrl+K opens the map's search.
+ */
+export function backlogSearchRequest(page: Window): (() => void) | undefined {
+  // No parent check, unlike isBacklogMap: the page builder cannot see a parent, so Help and the keys share this rule.
+  // In a page opened directly, parent is the page itself, and the message reaches no other page.
+  if (!backlogOwnsSearch(page.location)) return undefined
+  return () => page.parent.postMessage({ gromaOpenSearch: true }, page.location.origin)
 }
 
 /** A search changes the map URL inside the iframe, while the Backlog page keeps its address. */

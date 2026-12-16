@@ -29,6 +29,31 @@ export interface ViewState extends MapControls {
   hudVisible: boolean
   inset?: number
   embed?: string
+  /** The `search` entry of the embedding address, kept as the map rewrites it; see backlogOwnsSearch. */
+  searchHost?: string
+}
+
+/**
+ * Backlog's architecture page opens the map with `embed=backlog&search=backlog` when Backlog opens its own search for
+ * the map's `{ gromaOpenSearch: true }` message. Only then do Cmd+K and Ctrl+K belong to Backlog's search. A Backlog that
+ * sends `embed=backlog` alone predates that message, so its map keeps its own Cmd/Ctrl+K search, hint and Help.
+ * The page builder and the browser both read this, so the Help text and the keys always agree.
+ */
+export function backlogOwnsSearch(url: Pick<URL, 'search'>): boolean {
+  const params = new URLSearchParams(url.search)
+  return params.get('embed') === 'backlog' && params.get('search') === 'backlog'
+}
+
+/**
+ * The entries the embedding page put in the map's address, which every address the map writes keeps. theme is not
+ * listed: the map writes it as its own view state.
+ */
+export function embeddingEntries(view: ViewState): Pick<ViewState, 'inset' | 'embed' | 'searchHost'> {
+  return {
+    ...(view.inset === undefined ? {} : { inset: view.inset }),
+    ...(view.embed === undefined ? {} : { embed: view.embed }),
+    ...(view.searchHost === undefined ? {} : { searchHost: view.searchHost }),
+  }
 }
 
 /**
@@ -188,6 +213,7 @@ export function readView(
   const params = new URLSearchParams(url.search)
   const inset = Number(params.get('inset'))
   const embed = params.get('embed') ?? undefined
+  const searchHost = params.get('search') ?? undefined
   const revision = revisions.find(candidate => candidate.id === params.get('revision'))?.id
   const flows = activeFlows(params, world)
   const selection = readSelection(params, world, work, flows)
@@ -200,6 +226,7 @@ export function readView(
     ...(revision === undefined ? {} : { revision }),
     ...(Number.isInteger(inset) && inset > 0 ? { inset } : {}),
     ...(embed === undefined || embed === '' ? {} : { embed }),
+    ...(searchHost === undefined || searchHost === '' ? {} : { searchHost }),
     ...source,
     selection,
     flows,
@@ -290,5 +317,6 @@ export function writeView(
   if (!state.hudVisible) pairs.push(['hud', 'off'])
   if (state.inset !== undefined) pairs.push(['inset', String(state.inset)])
   if (state.embed !== undefined) pairs.push(['embed', encodeURIComponent(state.embed)])
+  if (state.searchHost !== undefined) pairs.push(['search', encodeURIComponent(state.searchHost)])
   return pairs.length === 0 ? '' : `?${pairs.map(([key, value]) => `${key}=${value}`).join('&')}`
 }
