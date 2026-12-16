@@ -110,7 +110,10 @@ async function openWeb(options: WebStartOptions): Promise<void> {
       if (accepted !== true) return
       viewer = await startWebOnNextPort(options.port ?? defaultWebPort, options)
     }
-    stopOnSignal(() => viewer.close())
+    const stop = stopOnSignal(() => viewer.close())
+    process.on('SIGHUP', stop)
+    // Backlog holds the write end even through the npm launcher. Its exit closes the pipe.
+    if (process.env.GROMA_WORK_STDIN === '1') process.stdin.once('end', stop).resume()
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1

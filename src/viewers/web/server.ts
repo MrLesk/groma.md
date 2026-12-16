@@ -100,8 +100,13 @@ export async function startWebViewer(
   return {
     url,
     async close() {
-      await server.stop(true)
-      await site.close()
+      // Stop accepting requests, then let the map finish its event streams before dropping idle connections.
+      void server.stop()
+      try {
+        await site.close()
+      } finally {
+        await server.stop(true)
+      }
     },
   }
 }

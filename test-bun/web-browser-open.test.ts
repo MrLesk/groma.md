@@ -90,23 +90,37 @@ async function startInTerminal({ project, bin, started }: Fixture, ...options: s
   return { url, stop: () => stopWhenStarted(child, url) }
 }
 
-/** `groma web` as Backlog.md starts it for its Architecture page: output piped, input left at Bun's default. */
-async function startAsBacklog({ project, bin, started }: Fixture): Promise<RunningWeb> {
+/** Backlog keeps the input pipe open for the life of its Architecture viewer. */
+async function startAsBacklog({ project, bin, started }: Fixture) {
   const decoder = new TextDecoder()
   let output = ''
   const child = Bun.spawn([process.execPath, cli, 'web', '--port', '0', '--no-scan'], {
     cwd: project,
+    stdin: 'pipe',
     stdout: 'pipe',
     stderr: 'pipe',
-    env: { ...process.env, PATH: bin },
+    env: { ...process.env, PATH: bin, GROMA_WORK_STDIN: '1' },
   })
   started.push(child)
   void (async () => {
     for await (const chunk of child.stdout) output += decoder.decode(chunk, { stream: true })
   })()
   const url = await printedAddress(child, () => output)
-  return { url, stop: () => stopWhenStarted(child, url) }
+  return { url, child, stop: () => stopWhenStarted(child, url) }
 }
+
+test.concurrent('the embedded map releases its port when Backlog disappears without a signal', async () => {
+  await withFixture(undefined, async fixture => {
+    const { url, child } = await startAsBacklog(fixture)
+    assert.equal((await fetch(`${url}/ready`)).status, 204)
+    const events = await fetch(`${url}/events`)
+    assert.equal(events.status, 200)
+    child.stdin.end()
+    assert.equal(await Promise.race([child.exited, Bun.sleep(2000).then(() => 'still running')]), 0)
+    await events.text()
+    await assert.rejects(fetch(`${url}/ready`))
+  })
+})
 
 // A stand-in records its address within milliseconds of the printed address, so two quiet seconds mean none ran.
 const opensWithin = 10_000

@@ -1,5 +1,5 @@
-/** Ends a long-running command on Ctrl-C or SIGTERM once it has released what it holds. */
-export function stopOnSignal(close: () => Promise<void>): void {
+/** Share one shutdown path between process signals and a command's other stop events. */
+export function stopOnSignal(close: () => Promise<void>): () => void {
   let stopping = false
   const stop = () => {
     if (stopping) return
@@ -10,4 +10,5 @@ export function stopOnSignal(close: () => Promise<void>): void {
   process.once('SIGINT', stop)
   // Group termination can also arrive through the npm launcher while close is pending.
   process.on('SIGTERM', stop)
+  return stop
 }
