@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
+import path from 'node:path'
 
+import { resolveProjectTree } from '../src/project-discovery.ts'
 import type { WorkItem, WorkSnapshot } from '../src/types.ts'
+import { readTaskDiff } from '../src/viewers/source/diff.ts'
 import { initialState, reduceViewer, type ViewerState } from '../src/viewers/tui/navigation.ts'
 import { projectWorld } from '../src/viewers/tui/projection.ts'
 import {
@@ -13,7 +18,7 @@ import {
   selectedWorkId,
   workGroups,
 } from '../src/viewers/tui/work/model.ts'
-import { mapViewportOf, navigationWorld } from './helpers.ts'
+import { mapViewportOf, mountProjects, navigationWorld, repositoryRoot, withFixture } from './helpers.ts'
 
 const snapshot = (items: WorkItem[] = []): WorkSnapshot => ({
   statuses: ['To Do', 'In Progress', 'Done'],
@@ -32,6 +37,31 @@ const item = (id: string, extra: Partial<WorkItem> = {}): WorkItem => ({
   acceptanceCriteriaCount: 0,
   updatedAt: '2026-08-30T12:00:00Z',
   ...extra,
+})
+
+test.concurrent('active and completed task diffs use the mounted project’s file in a shared checkout', async () => {
+  await withFixture(path.join(repositoryRoot, 'test/fixtures/workspace'), async root => {
+    await mountProjects(root, ['./first'])
+    const tree = await resolveProjectTree(root)
+    const git = (...args: string[]) => execFileSync('git', [
+      '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args,
+    ], { cwd: root })
+    const child = path.join(root, 'first', 'orders.ts')
+    await writeFile(path.join(root, 'orders.ts'), 'parent\n')
+    await writeFile(child, 'pending\n')
+    git('init', '--quiet')
+    git('add', 'orders.ts', 'first/orders.ts')
+    git('commit', '-qm', 'Initial orders')
+    await writeFile(child, 'paid\n')
+
+    for (const status of ['In Progress', 'Done']) {
+      if (status === 'Done') git('commit', '-qam', 'TASK-1 - Pay order')
+      const task = item('first:TASK-1', { projectKey: 'first', title: 'Pay order', modifiedFiles: ['orders.ts'], status })
+      const diff = await readTaskDiff(root, task, snapshot([task]), tree)
+      const lines = diff.files[0]!.hunks.flatMap(hunk => hunk.lines)
+      assert.deepEqual(lines.map(line => [line.kind, line.text]), [['removed', 'pending'], ['added', 'paid']])
+    }
+  })
 })
 
 const beforeWork = () => ({

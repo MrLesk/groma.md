@@ -93,14 +93,14 @@ export async function listGitRevisionFiles(
     .filter(Boolean)
 }
 
-/** Reads one text file at an exact Git revision, or reports that it did not exist. */
+/** The ./ prefix resolves the path from this project, which can be below the Git root. */
 export async function readGitText(
   repositoryRoot: string,
   revisionId: string,
   filename: string,
 ): Promise<string | undefined> {
   try {
-    return await runGit(['show', `${revisionId}:${filename}`], repositoryRoot)
+    return await runGit(['show', `${revisionId}:./${filename}`], repositoryRoot)
   } catch {
     return undefined
   }
