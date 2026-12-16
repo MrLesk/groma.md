@@ -30,14 +30,14 @@ async function runGit(root: string, args: readonly string[]): Promise<void> {
   expect(code, stderr).toBe(0)
 }
 
-async function initGitRepo(root: string, title: string): Promise<void> {
+async function initGitRepo(root: string, title: string, checkout = root): Promise<void> {
+  await mkdir(path.join(root, 'src'), { recursive: true })
   await initializeGroma(root, { projectName: title, directory: 'groma' })
   await writeFile(path.join(root, 'tsconfig.json'), JSON.stringify({
     compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true },
     include: ['src'],
   }))
-  await mkdir(path.join(root, 'src'), { recursive: true })
-  await runGit(root, ['init', '--quiet'])
+  await runGit(checkout, ['init', '--quiet'])
   await runGit(root, ['config', 'user.email', 'test@example.com'])
   await runGit(root, ['config', 'user.name', 'Test'])
 }
@@ -78,10 +78,11 @@ function ownerOf(world: Awaited<ReturnType<typeof loadAnnotatedArchitecture>>, f
   return world.elements.find(el => el.code.some(ref => ref.file === file))
 }
 
-test.concurrent('groma scan follows staged and committed Git file renames across groma.code, relationships, and flows', async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'groma-git-rename-'))
+for (const project of ['.', 'services/api']) test.concurrent(`groma scan follows staged and committed renames in ${project}`, async () => {
+  const checkout = await mkdtemp(path.join(os.tmpdir(), 'groma-git-rename-'))
+  const root = path.join(checkout, project)
   try {
-    await initGitRepo(root, 'Shop')
+    await initGitRepo(root, 'Shop', checkout)
     await writeFile(path.join(root, 'src/caller.ts'), 'export function submitOrder() { return true }\n')
     await writeFile(path.join(root, 'src/old-order.ts'), 'export function processOrder(id: string) { return id.trim() }\n')
     await writeFile(path.join(root, 'src/store.ts'), 'export function saveOrderRecord(id: string) { return id }\n')
@@ -169,7 +170,7 @@ test.concurrent('groma scan follows staged and committed Git file renames across
     const model = buildArchitectureModel(records.documents)
     expect(collectRepositoryDriftItems(root, records.documents, model.elements)).toEqual([])
   } finally {
-    await rm(root, { recursive: true, force: true })
+    await rm(checkout, { recursive: true, force: true })
   }
 })
 
