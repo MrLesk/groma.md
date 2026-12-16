@@ -1,0 +1,214 @@
+diff --git a/src/parser/expr.js b/src/parser/expr.js
+--- a/src/parser/expr.js
++++ b/src/parser/expr.js
+@@ -363,13 +363,8 @@
+       this.next();
+       if (this.version >= 805 && this.token === "(") {
+-        this.next();
+-        let what = this.read_variable(false, false);
+-        what = this.handleDereferencable(what);
+-        let properties = null;
+-        if (this.token === ",") {
+-          properties = this.next().read_expr();
+-        }
+-        this.expect(")") && this.next();
+-        return node(what, properties);
++        const args = this.read_argument_list(true);
++        const result = node(args[0], args[1]);
++        if (args.length > 2) result.extraArguments = args.slice(2);
++        return result;
+       }
+       let what = this.read_variable(false, false);
+@@ -883,5 +878,5 @@
+       } else if (this.token === "(") {
+         // https://github.com/php/php-src/blob/master/Zend/zend_language_parser.y#L1118
+-        expr = this.node("call")(expr, this.read_argument_list());
++        expr = this.read_call(expr);
+       } else {
+         return expr;
+diff --git a/src/parser/function.js b/src/parser/function.js
+--- a/src/parser/function.js
++++ b/src/parser/function.js
+@@ -258,29 +258,17 @@
+     if (this.token === this.tok.T_ATTRIBUTE) attrs = this.read_attr_list();
+
+-    if (this.version >= 801 && this.token === this.tok.T_READ_ONLY) {
+-      if (is_class_constructor) {
+-        this.next();
++    let isFinal = false;
++    let flags = 0, flagsSet = 0;
++    while (true) {
++      if (is_class_constructor && this.version >= 805 && !isFinal && this.token === this.tok.T_FINAL) {
++        isFinal = true;
++        this.next();
++      } else if (is_class_constructor && this.version >= 801 && !readonly && this.token === this.tok.T_READ_ONLY) {
+         readonly = true;
++        this.next();
++      } else if (!flags && !flagsSet && this.is([this.tok.T_PUBLIC, this.tok.T_PROTECTED, this.tok.T_PRIVATE])) {
++        [flags, flagsSet] = this.read_promoted();
+       } else {
+-        this.raiseError(
+-          "readonly properties can be used only on class constructor",
+-        );
+-      }
+-    }
+-
+-    const [flags, flagsSet] = this.read_promoted();
+-
+-    if (
+-      !readonly &&
+-      this.version >= 801 &&
+-      this.token === this.tok.T_READ_ONLY
+-    ) {
+-      if (is_class_constructor) {
+-        this.next();
+-        readonly = true;
+-      } else {
+-        this.raiseError(
+-          "readonly properties can be used only on class constructor",
+-        );
++        break;
+       }
+     }
+@@ -323,4 +311,5 @@
+       flagsSet,
+     );
++    if (isFinal) result.isFinal = true;
+     if (attrs) result.attrGroups = attrs;
+     return result;
+@@ -451,60 +440,61 @@
+     return [firstModifier, 0];
+   },
+-  /*
+-   * Reads a list of arguments
+-   * ```ebnf
+-   *  function_argument_list ::= '(' (argument_list (',' argument_list)*)? ')'
+-   * ```
+-   */
+-  read_argument_list() {
+-    let result = [];
++  // PHP 8.6: a call with placeholders creates a closure. Its bound
++  // arguments (including nested calls) are still evaluated immediately.
++  read_call(what) {
++    const call = this.node("call")(what, this.read_argument_list(true));
++    if (call.arguments.some(this.is_placeholder)) {
++      if (what.kind === "nullsafepropertylookup") {
++        this.raiseError("Cannot combine nullsafe operator with Closure creation");
++      }
++      call.kind = "partial";
++    }
++    return call;
++  },
++  is_placeholder(argument) {
++    const value = argument.kind === "namedargument" ? argument.value : argument;
++    return value.kind === "placeholder" || value.kind === "variadicplaceholder";
++  },
++  read_argument_list(allowPartial = false) {
+     this.expect("(") && this.next();
+-    if (
+-      this.version >= 801 &&
+-      this.token === this.tok.T_ELLIPSIS &&
+-      this.peek() === ")"
+-    ) {
+-      const variadicNode = this.node("variadicplaceholder");
+-      this.next();
+-      result.push(variadicNode());
+-    } else if (this.token !== ")") {
+-      result = this.read_non_empty_argument_list();
+-    }
++    const args = this.token === ")" ? [] : this.read_function_list(this.read_argument, ",");
+     this.expect(")") && this.next();
+-    return result;
+-  },
+-  /*
+-   * Reads non empty argument list
+-   */
+-  read_non_empty_argument_list() {
+-    let wasVariadic = false;
+-
+-    return this.read_function_list(
+-      function () {
+-        const argument = this.read_argument();
+-        if (argument) {
+-          const isVariadic = argument.kind === "variadic";
+-          // variadic arguments can only be followed by other variadic arguments
+-          if (wasVariadic && !isVariadic) {
+-            this.raiseError(
+-              "Unexpected non-variadic argument after a variadic argument",
+-            );
+-          }
+-          if (isVariadic) {
+-            wasVariadic = true;
+-          }
+-        }
+-        return argument;
+-      }.bind(this),
+-      ",",
+-    );
+-  },
+-  /*
+-   * ```ebnf
+-   *    argument_list ::= T_STRING ':' expr | T_ELLIPSIS? expr
+-   * ```
+-   */
++
++    let unpacked = false, named = false, partial = false;
++    for (const arg of args) {
++      if (arg.kind === "variadicplaceholder") {
++        if (arg !== args[args.length - 1]) this.raiseError("Variadic placeholder must be last");
++      } else if (arg.kind === "namedargument") {
++        named = true;
++      } else if (named) {
++        this.raiseError("Cannot use positional argument after named argument");
++      } else if (arg.kind === "variadic") {
++        unpacked = true;
++      } else if (unpacked) {
++        this.raiseError("Cannot use positional argument after argument unpacking");
++      }
++      if (this.is_placeholder(arg)) partial = true;
++    }
++    if (partial && !allowPartial) this.raiseError("Placeholders require a callable");
++    if (partial && unpacked) this.raiseError("Cannot combine partial application and unpacking");
++    return args;
++  },
++  read_argument_value() {
++    if (this.version >= 806 && this.token === "?") {
++      const node = this.node("variadicplaceholder");
++      this.next();
++      const placeholder = node();
++      placeholder.kind = "placeholder";
++      return placeholder;
++    }
++    return this.read_expr();
++  },
+   read_argument() {
+     if (this.token === this.tok.T_ELLIPSIS) {
++      if (this.version >= 801 && [")", ","].includes(this.peek())) {
++        const node = this.node("variadicplaceholder");
++        this.next();
++        return node();
++      }
+       return this.node("variadic")(this.next().read_expr());
+     }
+@@ -520,9 +510,9 @@
+         return this.node("namedargument")(
+           this.text(),
+-          this.next().next().read_expr(),
++          this.next().next().read_argument_value(),
+         );
+       }
+     }
+-    return this.read_expr();
++    return this.read_argument_value();
+   },
+   /*
+diff --git a/src/parser/variable.js b/src/parser/variable.js
+--- a/src/parser/variable.js
++++ b/src/parser/variable.js
+@@ -188,5 +188,5 @@
+             return result;
+           } else {
+-            result = this.node("call")(result, this.read_argument_list());
++            result = this.read_call(result);
+           }
+           break;

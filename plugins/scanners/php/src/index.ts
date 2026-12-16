@@ -4,7 +4,7 @@ import { createScanObservation, type ScannerPlugin } from '@groma/scanner'
 import { phpEvidence } from './evidence.ts'
 import { moduleOperation, phpHttpFacts, resolveEndpoints } from './http.ts'
 import { readCodeStructure } from './outline.ts'
-import { parsePhp } from './syntax.ts'
+import { parsePhp, phpVersion } from './syntax.ts'
 import { commandTargets, phpEntries } from './entries.ts'
 
 /**
@@ -64,7 +64,7 @@ export default {
       httpEndpoints,
       httpRequests,
       diagnostics: [{ severity: 'info', code: 'PHP_SOURCE_SCOPE',
-        message: 'PHP syntax through 8.4. Runtime loading, external symbols, dynamic calls, framework hooks and protocol wiring remain unresolved.' }],
+        message: `PHP ${phpVersion} syntax with a patched php-parser. Runtime loading, external symbols, dynamic calls, framework hooks and protocol wiring remain unresolved.` }],
     })
   },
 } satisfies ScannerPlugin

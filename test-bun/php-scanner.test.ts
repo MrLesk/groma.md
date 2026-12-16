@@ -185,6 +185,41 @@ test.concurrent('PHP accepts named arguments after unpacking but rejects positio
   } finally { await rm(temporary, { recursive: true, force: true }) }
 })
 
+test.concurrent('PHP 8.6 partial applications keep evaluated arguments but do not invoke the target', async () => {
+  const { temporary, root, scanner } = await setup()
+  try {
+    const file = 'label.php'
+    const source = `<?php
+namespace Shop;
+class Label {
+    public readonly int $width = 30;
+    public function __construct(public final string $name) {}
+    public function format() {
+        $copy = clone($this, withProperties: ['name' => '📦']);
+        $send = wp_remote_post('/labels', ?);
+        $replace = str_replace(search: prefix(), replace: '', subject: ?);
+        $trim = trim(?, ...);
+        return $copy->name |> $trim |> $replace;
+    }
+}`
+    await writeFile(path.join(root, file), source)
+    const scan = (await scanner.scan(root, {}, [file]))!
+    const name = 'Shop\\Label::format'
+    const method = scan.operations!.find(operation => operation.name === name)!
+    expect(method.tokens).toContain('|>')
+    expect(scan.invocations!.map(call => [call.source, call.position])).toEqual([[method.id, source.indexOf('prefix()')]])
+    expect(scan.httpRequests).toEqual([])
+    const outline = await scanner.readCodeStructure!(root, [{ file, symbols: [name] }])
+    const label = outline[0]!.declarations[0]!
+    expect(label.kind === 'type' && label.members.some(member => member.name === 'format' && member.entry)).toBe(true)
+
+    for (const invalid of ['f(?, ...$args)', 'f(1, ..., ?)', 'f(a: 1, ?)', 'new Label(?)', '$obj?->f(?)', 'f(? + 1)']) {
+      await writeFile(path.join(root, file), `<?php function broken() { return ${invalid}; }`)
+      await expect(scanner.scan(root, {}, [file])).rejects.toThrow()
+    }
+  } finally { await rm(temporary, { recursive: true, force: true }) }
+})
+
 test.concurrent('the PHP scan reads nothing the default exclusions name', async () => {
   const { temporary, root, scanner } = await setup()
   try {

@@ -17,12 +17,15 @@ groma plugin add /absolute/path/to/groma/plugins/scanners/php/dist/package
 groma scan
 ```
 
-The package bundles [php-parser 3.7.0](https://github.com/glayzzle/php-parser/releases/tag/v3.7.0),
-a JavaScript parser configured for PHP syntax through 8.4. It includes the parser
-license and needs no installation scripts or downloads while scanning. This is
-source syntax analysis, not a PHP runtime compatibility check. Newer syntax
-outside the bundled parser is unsupported; parser errors fail the observation
-rather than publish partial evidence.
+The package bundles [php-parser 3.7.0](https://github.com/glayzzle/php-parser/releases/tag/v3.7.0)
+and its license. Both scans and outlines use the same JavaScript grammar.
+It reads [PHP 8.5](https://www.php.net/manual/en/migration85.new-features.php)
+pipes, clone arguments and final promoted properties, and
+[PHP 8.6 partial function application](https://www.php.net/manual/en/functions.partial-application.php).
+Bun applies `patches/php-parser@3.7.0.patch` at install time to extend the
+parser's argument and parameter rules. Scanning needs no downloads or install
+scripts. Parser errors fail the whole observation. The scanner does not check
+runtime compatibility or validate arguments against callable signatures.
 
 ## Evidence
 
@@ -33,6 +36,11 @@ offsets. A file's top-level code is one more operation, `(module)`, which
 declares no symbol, when an HTTP fact below names it: a request sent there, or
 a blocker registered there. Calls and constructions within these operations
 remain unresolved.
+
+A placeholder creates a callable. For example, `wp_remote_post(url(), ?)`
+evaluates `url()` immediately and sends no request at that point. The scanner
+records the nested call and keeps the placeholders in the body tokens.
+It does not resolve a later invocation through a variable or a pipe.
 
 The repository source root is initial placement evidence, not a claim that every
 PHP file belongs to one C4 runtime boundary. Core owns architecture identity and
