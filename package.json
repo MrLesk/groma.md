@@ -66,7 +66,7 @@
     "@groma/work-source-backlog": "workspace:*",
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.3",
-    "@opentui/core": "0.9.18",
+    "@opentui/core": "0.8.0",
     "@parcel/watcher": "2.6.0",
     "@resvg/resvg-wasm": "2.6.2",
     "comark": "0.10.1",

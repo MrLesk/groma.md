@@ -5,15 +5,19 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-17T06:49:07Z'
-updated_date: '2026-12-17T07:14:48Z'
+updated_date: '2026-12-17T07:34:25Z'
 field_updated_at:
-  status: '2026-12-17T07:14:48.935Z'
-  content: '2026-12-17T07:14:48.935Z'
+  status: '2026-12-17T07:34:25.793Z'
+  content: '2026-12-17T07:34:25.793Z'
 labels: []
 dependencies: []
 references:
   - package.json
   - plugins/scanners/typescript/src/compiler.ts
+  - examples/scanner/package.json
+  - examples/scanner/README.md
+  - scripts/build.ts
+  - test-bun/python-scanner.test.ts
 modified_files:
   - bun.lock
   - docs/scanners/cobol/index.md
@@ -71,6 +75,10 @@ modified_files:
   - test-bun/editing.test.ts
   - test-bun/filesystem-access.test.ts
   - plugins/scanners/rust/upstream-licenses.json
+  - examples/scanner/package.json
+  - examples/scanner/README.md
+  - scripts/build.ts
+  - test-bun/python-scanner.test.ts
 ordinal: 785000
 workflow_history:
   - at: '2026-12-17T06:49:08Z'
@@ -82,6 +90,12 @@ workflow_history:
     from: In Progress
     status: Done
     checked: {ac: [1, 2, 3, 4], dod: [1, 2, 3, 4]}
+  - at: '2026-12-17T07:22:54Z'
+    from: Done
+    status: In Progress
+  - at: '2026-12-17T07:34:25Z'
+    from: In Progress
+    status: Done
 ---
 
 ## Description
@@ -112,6 +126,12 @@ Several core, development and scanner libraries have newer stable releases. The 
 1. Compare core, scanner and native worker dependencies with upstream releases. Check compiler, parser and platform constraints.
 2. Upgrade compatible libraries and adapt any changed APIs, preserving package boundaries. Update the version of each scanner whose published content changes.
 3. Verify the affected scanners and both viewers, the clean install, repository checks and release packages. Record held versions and evidence.
+
+4. Check the standalone scanner authoring example against the published scanner contract and verify the documented workflow outside the workspace.
+
+5. Reproduce the OpenTUI Linux build failure with the pinned runtimes. Match its native library to the supported Linux targets, verify the binaries, and check the native package licenses before publishing.
+
+6. Investigate the macOS Python worker timeout. Check scan and outline independently with identical inputs and assertions, retaining the existing test-runner settings.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -126,10 +146,18 @@ Comark moved its frontmatter parser to a plugin. R now bundles the renamed WebAs
 Compared all 25 scanner versions with npm and advanced the patch for 17 packages with shipped changes. React only changed development types. Its package builder strips them. Root version and release pins are unchanged. No publication was performed.
 
 On macOS arm64, bun run check passed with 29 Node and 1,073 Bun tests. The 26 opt-in checks are separate. Ran 18 fresh-checkout package checks, the R scanner suite, 31 .NET tests, Dart analysis and eight compiled CLI and installation tests. Verified the terminal map, help, resize and Ctrl+C. Both the pinned runtime and the 1.5 preview passed the paired browser shutdown tests. No blocking findings on changed lines in readability and package reviews.
+
+The standalone example adds one more dependency outside the workspaces. Updated its published @groma/scanner contract from 0.1.0 to 0.2.5. A clean copy outside the checkout installed and built with scripts disabled, recorded the two expected sources, then added the .mjs input and a new JavaScript file as documented.
+
+Linux CI exposed an extra optional import in OpenTUI. Reproduced the missing musl package locally. Our verified Linux runtimes use glibc. The build now selects that library when bundling. Both Linux x64 and arm64 executables contained their matching native library. Selected OpenTUI 0.8.0, the latest MIT-only native packages. Newer packages add FFmpeg for video, which the viewer does not use.
+
+The macOS run timed out during a combined Python warning check. Six previous runs took 8 to 17 seconds. Eight local comparisons per parser version showed similar medians of about 1.5 seconds per operation. Scan and outline now report separate results, each with a fresh project, empty PATH, the same assertions and the same runner settings. Both passed together. A Maven HTTP 429 also interrupted the first Linux x64 package build.
+
+Final local checks passed with Bun 1.4.4. The repository checks passed 29 Node and 1,074 Bun tests. The 26 opt-in tests remain separate. The pinned build and the 1.5 preview each passed eight compiled CLI and installation tests, terminal checks and six shutdown cases. Bun and the two NuGet project audits reported no findings. The updated build and tests passed code review.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Updated Groma, its scanners and their build inputs. Kept the supported compiler APIs and the release pins. Verified local scanner packages, the viewers and the compiled CLI. Publish the changed scanner packages through the release workflow.
+Updated 54 of 92 Groma dependency declarations and build inputs, including the scanner example. Prepared 17 scanner package versions. Preserved the Bun pin, compiler APIs and the MIT-only terminal library. Verified the Linux builds, scanner and viewer behavior and the compiled CLI locally. The release workflow publishes the scanner packages.
 <!-- SECTION:FINAL_SUMMARY:END -->

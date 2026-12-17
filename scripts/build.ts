@@ -93,6 +93,8 @@ try {
     target: 'bun',
     root: './src',
     format: 'esm',
+    // Our Linux runtimes use glibc. Resolve OpenTUI's native library at build time.
+    define: { 'process.env.OPENTUI_LIBC': '"glibc"' },
     compile,
     // Installed scanners load WebAssembly at runtime and need the JIT.
     bytecode: true,
