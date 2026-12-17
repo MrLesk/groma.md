@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/lockup-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/lockup.svg">
-    <img src=".github/assets/lockup.svg" alt="groma.md 1.0" width="330">
+    <img src=".github/assets/lockup.svg" alt="groma.md" width="300">
   </picture>
 </p>
 
@@ -29,17 +29,17 @@
     <source media="(prefers-color-scheme: dark)" type="image/gif" srcset=".github/assets/web-dark.gif">
     <source media="(prefers-color-scheme: light)" type="image/webp" srcset=".github/assets/web-light.webp">
     <source media="(prefers-color-scheme: light)" type="image/gif" srcset=".github/assets/web-light.gif">
-    <img src=".github/assets/web-light.gif" alt="groma.md 1.0 walking through a multi-repo Orbit Cloud supergraph: Isometric C4 overview, exploded 3D Layers, 2D schematic, stepping through a cross-repo checkout flow, and inspecting a live Backlog.md task pin" width="100%">
+    <img src=".github/assets/web-light.gif" alt="groma.md walking through a multi-repo Orbit Cloud supergraph: Isometric C4 overview, exploded 3D Layers, 2D schematic, stepping through a cross-repo checkout flow, and inspecting a live Backlog.md task pin" width="100%">
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://mrlesk.github.io/groma.md/architecture/auto/"><img src=".github/assets/explore-live-map.svg" alt="Explore Groma 1.0 live" width="256" height="48"></a>
+  <a href="https://mrlesk.github.io/groma.md/architecture/auto/"><img src=".github/assets/explore-live-map.svg" alt="Explore the live map" width="232" height="48"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/MrLesk/groma.md-action/pull/4">See automatic PR architecture diffs</a> &middot;
-  <a href="https://github.com/MrLesk/Backlog.md">Companion task studio: Backlog.md 2.0</a>
+  <a href="https://github.com/MrLesk/Backlog.md">Companion task studio: Backlog.md</a>
 </p>
 
 groma.md scans your code into a first [C4](https://c4model.com) architecture map. Curate it into the architecture you would explain to a new teammate, either yourself or with your coding agent. The map stays open while you work: save a file and the map updates, work on a [Backlog.md](https://github.com/MrLesk/Backlog.md) task and it appears pinned to the components it touches, and review architecture diffs in the same pull request as the code.
@@ -48,49 +48,41 @@ groma.md scans your code into a first [C4](https://c4model.com) architecture map
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/workflow-dark.png">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/workflow-light.png">
-    <img src=".github/assets/workflow-light.png" alt="groma.md scans your repository deterministically into a first map, then you or your coding agent curate it into C4 Markdown in Git that stays live as code changes" width="100%">
+    <img src=".github/assets/workflow-light.png" alt="groma.md four-step architecture workflow: 01 Scan with 25+ scanners, 02 Curate as OKF 0.2 Markdown, 03 Connect cross-repo flows and Backlog.md tasks, 04 Verify drift with groma lint and PR diffs" width="100%">
   </picture>
 </p>
 
 > [!NOTE]
 > groma.md is free, MIT-licensed, and runs 100% locally with no account or backend. Scans run offline once scanners are installed, use deterministic code analysis, and call no AI service. **You can use groma.md entirely without AI.**
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/blueprint-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset=".github/assets/blueprint-light.png">
-    <img src=".github/assets/blueprint-light.png" alt="groma.md 1.0 four-step architecture workflow: 01 Scan with 25+ scanners, 02 Curate as OKF 0.2 Markdown, 03 Connect cross-repo flows and Backlog 2.0 tasks, 04 Verify drift with groma lint and PR diffs" width="100%">
-  </picture>
-</p>
+---
+
+## What you get
+
+- <img src=".github/assets/features/browser-map.svg" width="20" height="20" alt=""> **Isometric, 2D, and 3D Layers.** Walk systems, containers, and components in Isometric, 2D overhead, or floating Layers (`F2`), customize colors and 3D icons, and filter by OKF tags. [Browser guide](docs/viewers/web/index.md)
+- <img src=".github/assets/features/superprojects.svg" width="20" height="20" alt=""> **Multi-repo superprojects.** Mount child repos in `groma/config.json` (or via `groma project add`) for one unified C4 supergraph with cross-repo edges and submodule history. [Superprojects](docs/viewers/web/index.md#multi-repository-superprojects-and-linked-external-systems)
+- <img src=".github/assets/features/relationships.svg" width="20" height="20" alt=""> **Cross-repo interactive flows.** Chain relationships across components and repos into named flows you can step through on the map or inspect with `groma view <flow-id> --plain`. [Relationships and flows](docs/component-markdown.md)
+- <img src=".github/assets/features/work.svg" width="20" height="20" alt=""> **Live Backlog.md integration.** Pin active Backlog tasks onto the components they touch, inspect acceptance criteria and file diffs on the map, or embed Groma inside Backlog.md. [Task links](docs/agent-instructions/backlog.md)
+- <img src=".github/assets/features/drafts.svg" width="20" height="20" alt=""> **Drafts, virtual components, and in-browser editing.** Sketch planned architecture as dashed ghosts until a scan matches their code, or author overviews directly in the browser. [Draft lifecycle](docs/product-model.md#drafts)
+- <img src=".github/assets/features/live-updates.svg" width="20" height="20" alt=""> **Live updates & rename reconciliation.** Saving code refreshes source evidence and detected edges immediately while preserving curation across Git file renames.
+- <img src=".github/assets/features/lint.svg" width="20" height="20" alt=""> **Architecture drift & `groma lint`.** Catch unresolved source links, drift, and possible duplicate logic automatically after scans, in Project Review, or in CI. [Architecture findings](docs/architecture-findings.md)
+- <img src=".github/assets/features/terminal.svg" width="20" height="20" alt=""> **Agent-friendly CLI.** Resolve any file to its owning component (`groma view src/orders.ts`), search elements and flows (`groma find`), and pipe `--plain` output to coding agents. [Agent guides](docs/agent-instructions/index.md)
+- <img src=".github/assets/features/history.svg" width="20" height="20" alt=""> **Git history & PR diffs.** Rewind to any commit, compare two commits (or uncommitted changes) on the map, and post interactive before-and-after diffs on pull requests.
+- <img src=".github/assets/features/publish.svg" width="20" height="20" alt=""> **Read-only static export.** Run `groma export ./site` to publish a standalone map of your working tree, a commit, a comparison, or a tag-filtered subset. [Static publication](docs/viewers/web/index.md#static-publication)
 
 ---
 
-## What's new in 1.0
+## Explore the map & CLI
 
-- <img src=".github/assets/features/browser-map.svg" width="20" height="20" alt=""> **Isometric, 2D, and exploded 3D Layers.** Walk systems, containers, and components in Isometric, 2D overhead, or floating 3D Layers (`F2`), assign colors and 3D icons, filter by OKF tags with focus dimming, and browse on desktop or mobile. [Browser guide](docs/viewers/web/index.md)
-- <img src=".github/assets/features/superprojects.svg" width="20" height="20" alt=""> **Multi-repo superprojects.** Mount child repositories recursively in `groma/config.json` (or via `groma project add`) to compose one unified C4 supergraph with cross-repo relationships, external links, and git-submodule history. [Superprojects](docs/viewers/web/index.md#multi-repository-superprojects-and-linked-external-systems)
-- <img src=".github/assets/features/relationships.svg" width="20" height="20" alt=""> **Cross-repo interactive flows.** Chain relationships across components and repositories into named flows readers can step through on the map (with auto-panning active hops) or print in the terminal (`groma view <flow-id> --plain`). [Relationships and flows](docs/component-markdown.md)
-- <img src=".github/assets/features/work.svg" width="20" height="20" alt=""> **Deep Backlog.md 2.0 integration.** Pin active Backlog tasks onto the components they touch, inspect acceptance criteria, plans, and file changes from the map, jump from a task reference straight to a flow, or embed Groma inside Backlog.md's Architecture sidebar. [Task links](docs/agent-instructions/backlog.md)
-- <img src=".github/assets/features/drafts.svg" width="20" height="20" alt=""> **Drafts, virtual components, and CodeMirror 6 authoring.** Sketch planned systems, containers, and components as dashed ghosts until a scan matches their code and you accept them, or author rich element overviews with CodeMirror 6 right in the browser. [Draft lifecycle](docs/product-model.md#drafts)
-- <img src=".github/assets/features/live-updates.svg" width="20" height="20" alt=""> **Live updates & rename reconciliation.** Saving code refreshes source evidence and detected relationships automatically while preserving curated links across Git file renames, including inside nested projects.
-- <img src=".github/assets/features/lint.svg" width="20" height="20" alt=""> **Architecture drift & `groma lint`.** Catch unresolved source links, architecture drift, and possible duplicate logic automatically after scans, in Project Review, or in CI with `groma lint`. [Architecture findings](docs/architecture-findings.md)
-- <img src=".github/assets/features/terminal.svg" width="20" height="20" alt=""> **Terminal Map TUI & canonical CLI.** Explore box-and-wire C4 diagrams directly in your terminal with `groma view` (`What` / `How` / `Tasks` tabs and revision history), search with `groma find`, and pipe `--plain` output straight into coding agents. [Terminal guide](docs/viewers/tui/index.md)
-- <img src=".github/assets/features/history.svg" width="20" height="20" alt=""> **Git history & PR architecture diffs.** Rewind the map to any earlier commit or compare two commits (or uncommitted changes) on the map, and post interactive before-and-after comparisons on every pull request with `groma.md-action`.
-- <img src=".github/assets/features/publish.svg" width="20" height="20" alt=""> **Read-only static export.** Run `groma export ./site` to publish a standalone static map of your working tree, a commit, a commit comparison, or a tag-filtered subset on GitHub Pages or any static host. [Static publication](docs/viewers/web/index.md#static-publication)
+### Interactive Web Map
 
----
-
-## Three surfaces, one OKF Markdown ledger
-
-### Web Map 1.0
-
-Run `groma web` for the interactive C4 studio: Isometric, 2D, and exploded 3D Layers, cross-repo flow stepping, CodeMirror 6 Markdown overview editing, `Cmd/Ctrl+K` jump search, Light/Dark/Blueprint themes, and live Backlog.md task pins.
+Run `groma web` for the interactive C4 studio: Isometric, 2D, and exploded 3D Layers, cross-repo flow stepping, in-browser Markdown overview editing, `Cmd/Ctrl+K` jump search, Light/Dark/Blueprint themes, and live Backlog.md task pins.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/flow-light.webp">
-    <img src=".github/assets/flow-light.webp" alt="groma.md 1.0 stepping through the cross-repo Complete a storefront purchase flow with glowing emerald active hop and step list" width="100%">
+    <img src=".github/assets/flow-light.webp" alt="groma.md stepping through the cross-repo Complete a storefront purchase flow with glowing emerald active hop and step list" width="100%">
   </picture>
 </p>
 
@@ -101,26 +93,14 @@ Run `groma web` for the interactive C4 studio: Isometric, 2D, and exploded 3D La
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/layers-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/layers-light.webp">
-    <img src=".github/assets/layers-light.webp" alt="groma.md 1.0 exploded 3D Layers view separating System, Container, and Component architectural planes with live Backlog task pins" width="100%">
+    <img src=".github/assets/layers-light.webp" alt="groma.md exploded 3D Layers view separating System, Container, and Component architectural planes with live Backlog task pins" width="100%">
   </picture>
 </p>
 </details>
 
-### Terminal Map (`groma view`)
-
-Stay inside your terminal with `groma view`. Navigate the 3-pane box-and-wire C4 canvas with arrow keys, toggle Hierarchy (`t`) and Details (`d`), inspect `What` / `How` / `Tasks` tabs, and jump straight into declaration lines.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/terminal-map-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset=".github/assets/terminal-map-light.svg">
-    <img src=".github/assets/terminal-map-light.svg" alt="groma.md Terminal Map showing the 3-pane Hierarchy, box-and-wire C4 canvas, and What/How/Tasks details pane" width="100%">
-  </picture>
-</p>
-
 ### Canonical CLI
 
-Humans and coding agents share the exact same CLI (`groma agent-instructions` prints the full index of task-focused agent guides):
+Humans and coding agents share the exact same CLI (`groma agent-instructions` prints the index of task-focused agent guides):
 
 ```sh
 # Inspect the owner of any source file or print a flow's numbered steps
@@ -200,23 +180,23 @@ Opening `groma web` at the superproject root composes nested projects recursivel
 
 ---
 
-## Groma.md + Backlog.md 2.0
+## Groma.md + Backlog.md
 
-Groma.md maps how your system is built. [Backlog.md 2.0](https://github.com/MrLesk/Backlog.md) tracks what people and coding agents are building next. Together, they keep specs, plans, tasks, and architecture synchronized as plain Markdown in Git:
+Groma.md maps how your system is built. [Backlog.md](https://github.com/MrLesk/Backlog.md) tracks what people and coding agents are building next. Together, they keep specs, plans, tasks, and architecture synchronized as plain Markdown in Git:
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/taskpin-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/taskpin-light.webp">
-    <img src=".github/assets/taskpin-light.webp" alt="Backlog.md 2.0 task STORE-3 pinned directly onto Cart Drawer in groma.md 1.0 with acceptance criteria, implementation plan, and bottom Backlog task bar open" width="100%">
+    <img src=".github/assets/taskpin-light.webp" alt="Backlog.md task STORE-3 pinned directly onto Cart Drawer in groma.md with acceptance criteria, implementation plan, and bottom Backlog task bar open" width="100%">
   </picture>
 </p>
 
 - **Click any pin on the map** to see the task's status, acceptance criteria, implementation plan, and modified files without leaving the architecture.
-- **Embed Groma inside Backlog.md 2.0:** when both tools are installed, Backlog.md embeds the live Groma map directly inside its **Architecture** sidebar, syncing Light/Dark themes and jumping bidirectionally between tasks, components, and flows.
+- **Embed Groma inside Backlog.md:** when both tools are installed, Backlog.md embeds the live Groma map directly inside its **Architecture** sidebar, syncing Light/Dark themes and jumping bidirectionally between tasks, components, and flows.
 - **Zero lock-in:** link a task with `backlog task edit TASK-1 --add-ref checkout-form` or link a named flow; both tools remain completely independent and optional.
 
-**[Explore Backlog.md 2.0](https://github.com/MrLesk/Backlog.md)** &middot; **[Live Backlog.md 2.0 board](https://mrlesk.github.io/Backlog.md/backlog/)**
+**[Explore Backlog.md](https://github.com/MrLesk/Backlog.md)** &middot; **[Live Backlog.md board](https://mrlesk.github.io/Backlog.md/backlog/)**
 
 ---
 
@@ -298,7 +278,6 @@ Each language or framework runs through a scanner plugin; see [Languages](#langu
 | **[Documentation index](docs/index.md)** | Full map of Groma guides, commands, and workflows |
 | **[Product model](docs/product-model.md)** | C4 hierarchy, drafts, virtual components, and curation rules |
 | **[Browser guide](docs/viewers/web/index.md)** | Multi-repo superprojects, layers, tags, themes, and static export |
-| **[Terminal guide](docs/viewers/tui/index.md)** | Keyboard navigation, revision history, and terminal views |
 | **[Agent guides](docs/agent-instructions/index.md)** | Task-focused workflows for coding agents and Backlog.md integration |
 | **[Contributing guide](CONTRIBUTING.md)** | Building from source, testing, and submitting PRs |
 | **[groma.md manifesto](MANIFESTO.md)** | Why architecture belongs in Git as plain Markdown |
