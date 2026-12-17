@@ -46,9 +46,9 @@ groma.md scans your code into a first [C4](https://c4model.com) architecture map
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/workflow-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset=".github/assets/workflow-light.png">
-    <img src=".github/assets/workflow-light.png" alt="groma.md four-step architecture workflow: 01 Scan with 25+ scanners, 02 Curate as OKF 0.2 Markdown, 03 Connect cross-repo flows and Backlog.md tasks, 04 Verify drift with groma lint and PR diffs" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/architecture-loop-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/architecture-loop-light.png">
+    <img src=".github/assets/architecture-loop-light.png" alt="groma.md four-step architecture workflow: 01 Scan with 25+ scanners, 02 Curate as OKF 0.2 Markdown, 03 Connect cross-repo flows and Backlog.md tasks, 04 Verify drift with groma lint and PR diffs" width="100%">
   </picture>
 </p>
 
