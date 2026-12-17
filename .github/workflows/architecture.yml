@@ -3,9 +3,10 @@ name: Groma architecture
 on:
   push:
     branches: [main]
-  # Runs main's copy of this workflow. Pull request code is only read, never executed.
-  pull_request_target:
-    types: [opened, synchronize, reopened, closed]
+  # GitHub runs the publisher from the default branch. The request supplies no code or artifacts.
+  workflow_run:
+    workflows: [Groma PR request]
+    types: [completed]
   workflow_dispatch:
     inputs:
       pull-request:
@@ -28,6 +29,11 @@ concurrency:
 jobs:
   # Each deploy replaces the site. Fork comparisons require a reviewed PR number for this run.
   pulls:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -176,7 +182,7 @@ jobs:
   build:
     needs: [pulls, compare]
     # A failed comparison leaves out that pull request; the map still publishes.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.pulls.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - *prepare-trust
