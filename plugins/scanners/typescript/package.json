@@ -1,13 +1,13 @@
 {
   "name": "@groma/scanner-typescript",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
   "dependencies": {
     "@groma/scanner": "workspace:*",
-    "typescript": "7.1.1-rc"
+    "typescript": "7.1.2"
   },
   "description": "TypeScript source and call evidence using the native TypeScript SDK.",
   "groma": {
