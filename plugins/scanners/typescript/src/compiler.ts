@@ -14,8 +14,8 @@ const DISPOSE_TIMEOUT_MS = 1000
  * A program whose compiler needs more than the limit still finishes, much more slowly. A GOMEMLIMIT already in groma's
  * environment wins. Only the compiler gets the limit: other scanners start Go programs of their own while this one runs.
  *
- * The SDK accepts `env` only through patches/typescript@7.1.1-rc.patch. When the SDK is upgraded, recreate that patch
- * with `bun patch typescript@<version>`; removing `env` here instead would silently drop the limit.
+ * The TypeScript patch listed in package.json passes `env` to the worker. Keep it on SDK upgrades until the
+ * async client supports a per-process environment itself.
  */
 export function compilerApi(repositoryRoot: string): API {
   const limit = `${Math.floor(os.totalmem() / 4 / 2 ** 20)}MiB`

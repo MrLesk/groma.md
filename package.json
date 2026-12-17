@@ -80,10 +80,10 @@
     "@types/bun": "1.4.4",
     "@types/node": "26.6.12",
     "tsx": "4.23.16",
-    "typescript": "7.1.1-rc"
+    "typescript": "7.1.2"
   },
   "patchedDependencies": {
     "@parcel/watcher@2.6.0": "patches/@parcel%2Fwatcher@2.6.0.patch",
-    "typescript@7.1.1-rc": "patches/typescript@7.1.1-rc.patch"
+    "typescript@7.1.2": "patches/typescript@7.1.2.patch"
   }
 }

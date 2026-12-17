@@ -21,6 +21,7 @@ const cases = [
   ['reexport', "export { Value } from './target.ts'", true],
   ['namespace', "import * as target from './target.ts'; export const answer = new target.Value()", true],
   ['initialize', "import './target.ts'", true],
+  ['matching-key', "import './target.ts'; export const label = modules['./target.ts']", true],
   ['empty', "import {} from './target.ts'", true],
   ['empty-type', "import type {} from './target.ts'", false],
   ['dynamic', "export const load = () => import('./target.ts')", true],
@@ -90,6 +91,7 @@ test.concurrent('source dependencies follow bindings and explicit module executi
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-ts-usage-'))
   try {
     await writeFile(path.join(root, 'target.ts'), 'export class Value {}')
+    await writeFile(path.join(root, 'globals.ts'), "declare const modules: { './target.ts': string }")
     await Promise.all(cases.map(([name, source]) => writeFile(path.join(root, `${name}.ts`), source)))
     const git = Bun.spawn(['git', 'init', '--quiet'], { cwd: root, stderr: 'pipe' })
     expect(await git.exited).toBe(0)
