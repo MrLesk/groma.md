@@ -97,6 +97,33 @@ test.concurrent('embedded setup uses the host version without a separate Backlog
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test.concurrent('only the hosted task stream can wait indefinitely and closing its watch cancels it', async () => {
+  const root = await project()
+  try {
+    const result = await withFakeBacklog(root, '', `
+      process.env.GROMA_WORK_URL = 'http://127.0.0.1:6420/api/internal/groma-work'
+      globalThis.fetch = async (url, options) => {
+        if (url.pathname.endsWith('/events')) {
+          result.streamTimeout = options.timeout
+          options.signal.addEventListener('abort', () => { result.closed = true })
+          return new Response('data: change\\n\\n')
+        }
+        result.readTimeout = options.timeout
+        return Response.json({ items: [] })
+      }
+      const session = await workSourceSession(root)
+      await session.read()
+      const change = Promise.withResolvers()
+      const watch = session.watch(change.resolve)
+      await change.promise
+      await watch.close()
+    `, false)
+    expect(result.streamTimeout).toBe(false)
+    expect(result.readTimeout).not.toBe(false)
+    expect(result.closed).toBe(true)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test.concurrent('a Backlog.md CLI older than the version config.json lists counts as missing', async () => {
   const root = await project()
   try {
