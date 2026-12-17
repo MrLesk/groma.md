@@ -11,13 +11,13 @@ import { secureJavaTrustStore } from '../jvm-package.ts'
 
 const execute = promisify(execFile)
 const root = fileURLToPath(new URL('./', import.meta.url))
-const version = '2.5.1'
-const archiveHash = '2c289eb94e12fc2e0eb388c2c6dd9c83b0140751d41795a272348f8d9fbeb16a'
+const version = '2.6.0'
+const archiveHash = '729c96dcb547c77f20db7ad0941997698a482404758f5fba3d0e31d4e5de2de1'
 const archiveUrl = `https://github.com/eclipse-che4z/che-che4z-lsp-for-cobol/releases/download/${version}/cobol-language-support-${version}.vsix`
 // The current upstream engine embeds vulnerable Logback 1.3.16. Replace its logging libraries completely.
 const loggingLibraries = [
-  ['ch/qos/logback/logback-core/1.6.5/logback-core-1.6.5.jar', '03dcbf053b40166849b8eb0a30cbde40c04a448820e9a7589c4b0a2ec3a9db63'],
-  ['ch/qos/logback/logback-classic/1.6.5/logback-classic-1.6.5.jar', '2e8c73aadad525e854af1ac95793af3dc75ecedd53c010ea2389de44c08e729b'],
+  ['ch/qos/logback/logback-core/1.6.8/logback-core-1.6.8.jar', 'dc59a732c3fcb60b9a5df01c459a705fccf7dbe3b4858267265ffc72706685fa'],
+  ['ch/qos/logback/logback-classic/1.6.8/logback-classic-1.6.8.jar', '3fb623a3dd20bcc00790616165a0d53b40b3a7407d78e56d985ad3a7bd1d2ef0'],
   ['org/slf4j/slf4j-api/2.0.20/slf4j-api-2.0.20.jar', '7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439'],
 ] as const
 

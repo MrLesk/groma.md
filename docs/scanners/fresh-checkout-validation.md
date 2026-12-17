@@ -53,7 +53,7 @@ are inferred.
 ## Delivery
 
 Java includes a compiler runtime; C# includes a self-contained .NET runtime.
-Python includes Pyodide 314.0.7 with CPython 3.14.2 and the standard library.
+Python includes Pyodide 314.0.8 with CPython 3.14.2 and the standard library.
 Go, Rust and TypeScript include their native analysis workers. Framework
 packages include their compiler libraries. Runtime licenses and notices travel
 with the packages. Release CI assembles platform assets and runs the same

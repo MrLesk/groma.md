@@ -1,4 +1,4 @@
-import { parseFrontmatter } from 'comark'
+import { parseFrontmatter } from 'comark/plugins/frontmatter'
 
 import { normalizeRepositoryPath } from './architecture-markdown.ts'
 import { architectureElementPath } from './architecture-path.ts'

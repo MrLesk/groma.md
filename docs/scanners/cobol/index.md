@@ -1,7 +1,7 @@
 # COBOL scanner
 
 The official `@groma/scanner-cobol` package reads IBM fixed-format COBOL from a
-fresh source checkout. It includes Eclipse COBOL Language Support 2.5.1 and a
+fresh source checkout. It includes Eclipse COBOL Language Support 2.6.0 and a
 Java runtime. Scanning requires no compiler, editor, mainframe access, project
 build, or network access.
 
@@ -41,7 +41,7 @@ COPY searches those directories in order for a selected member, with an optional
 in one directory are ambiguous and fail the scan. An excluded file is never
 read as hidden context. COPY and COPY REPLACING are handled by the parser.
 A second COPY that starts on the same source line as another COPY fails the
-scan with `fromIndex(N) > toIndex(M)`: the parser (2.5.1) misplaces it after
+scan with `fromIndex(N) > toIndex(M)`: the parser (2.6.0) misplaces it after
 expanding the first.
 A missing copybook or undefined data name produces a warning. Syntax errors
 fail the scan without a partial observation; Groma's normal failed-scanner
@@ -102,7 +102,7 @@ bun test test-bun/cobol-scanner.test.ts
 
 The build downloads one pinned upstream VSIX into the ignored `dist/` directory,
 checks its SHA-256, and removes the bundled old Logback/SLF4J libraries. It ships
-checksum-pinned Logback 1.6.5 and SLF4J 2.0.20 JARs with their original licenses,
+checksum-pinned Logback 1.6.8 and SLF4J 2.0.20 JARs with their original licenses,
 the remaining engine, the worker, and a host runtime whose trust store excludes
 the compromised authorities. Later builds reuse that verified upstream archive. The release script
 combines host runtimes through the same mechanism as the Java scanner. The

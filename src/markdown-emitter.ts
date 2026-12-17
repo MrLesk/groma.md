@@ -1,4 +1,4 @@
-import { parseFrontmatter } from 'comark'
+import { parseFrontmatter } from 'comark/plugins/frontmatter'
 import { renderFrontmatter } from 'comark/render'
 
 import { GromaFileSystem } from './groma-filesystem.ts'

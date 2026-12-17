@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { parseFrontmatter } from 'comark'
+import { parseFrontmatter } from 'comark/plugins/frontmatter'
 import { chmod, cp, link, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

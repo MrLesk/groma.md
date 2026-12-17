@@ -24,8 +24,8 @@ async function setup() {
     expect(engine.includes(Buffer.from('ch/qos/logback/core/Context.class'))).toBeFalse()
     expect(engine.includes(Buffer.from('org/slf4j/Logger.class'))).toBeFalse()
     for (const [jar, hash] of [
-      ['logback-core-1.6.5.jar', '03dcbf053b40166849b8eb0a30cbde40c04a448820e9a7589c4b0a2ec3a9db63'],
-      ['logback-classic-1.6.5.jar', '2e8c73aadad525e854af1ac95793af3dc75ecedd53c010ea2389de44c08e729b'],
+      ['logback-core-1.6.8.jar', 'dc59a732c3fcb60b9a5df01c459a705fccf7dbe3b4858267265ffc72706685fa'],
+      ['logback-classic-1.6.8.jar', '3fb623a3dd20bcc00790616165a0d53b40b3a7407d78e56d985ad3a7bd1d2ef0'],
       ['slf4j-api-2.0.20.jar', '7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439'],
     ]) {
       expect(createHash('sha256').update(await readFile(path.join(artifact, 'dist/lib', jar!))).digest('hex')).toBe(hash!)

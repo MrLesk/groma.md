@@ -31,7 +31,7 @@ a build unit lives, for [execution entries](#execution-entries).
 It does not evaluate Gradle or Maven builds, discover source sets,
 inspect dependencies, or read generated source. Kotlin scripts (`.kts`) are not
 read. A `.kt` file is a discovery clue; it does not prove a compiler version.
-Files are parsed with the parser of `kotlin-compiler-embeddable` 2.4.21. Syntax
+Files are parsed with the parser of `kotlin-compiler-embeddable` 2.5.0. Syntax
 newer than that parser supports is not promised.
 
 ## Evidence and outlines

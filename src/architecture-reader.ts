@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { parseFrontmatter } from 'comark'
+import { parseFrontmatter } from 'comark/plugins/frontmatter'
 
 import { parseArchitectureMarkdown } from './architecture-markdown.ts'
 

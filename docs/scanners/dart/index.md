@@ -8,7 +8,7 @@ operation and unresolved call evidence, `main` entries and explicit library part
 groma plugin add @groma/scanner-dart
 ```
 
-The package contains Dart analyzer 14.6.0 compiled with Dart SDK 3.13.6 into a
+The package contains Dart analyzer 14.8.0 compiled with Dart SDK 3.13.6 into a
 standalone executable. Scanning requires no installed Dart or Flutter SDK,
 project dependencies, package download, `pub get`, build or code generation.
 The package passed [fresh-checkout fixture checks](https://github.com/MrLesk/groma.md/actions/runs/38817786034)

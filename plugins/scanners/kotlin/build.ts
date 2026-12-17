@@ -11,20 +11,24 @@ import { buildJvmPackage, jdkTool } from '../jvm-package.ts'
 const execute = promisify(execFile)
 const pluginRoot = fileURLToPath(new URL('./', import.meta.url))
 const maven = 'https://repo.maven.apache.org/maven2'
-const kotlin = '2.4.21'
+const kotlin = '2.5.0'
 // Each Maven Central artifact with the SHA-256 of the reviewed jar; a download that differs fails the build.
 // The compiler parses the scanned source; the other two are what it needs to start.
 const libraries = [
   [`org/jetbrains/kotlin/kotlin-compiler-embeddable/${kotlin}/kotlin-compiler-embeddable-${kotlin}.jar`,
-    'ef19419c765e7ac8404465fa026ca8fc4dbb8a822de0fc79aa53c8dce29f1d02'],
+    '16f389272d6bfd2a02dde9b2f5b99048de8a55ffa03877accb45ec46fba15b81'],
   [`org/jetbrains/kotlin/kotlin-stdlib/${kotlin}/kotlin-stdlib-${kotlin}.jar`,
-    'bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3'],
+    '6163cdd7e635d01bf9f0329f9b4e7f67bb46454497c235e82d129fee470183a7'],
   ['org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.11.0/kotlinx-coroutines-core-jvm-1.11.0.jar',
     'd1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa'],
 ] as const
 // Needed only while the compiler compiles the worker; never shipped.
-const buildOnly = ['org/jetbrains/annotations/26.1.0/annotations-26.1.0.jar',
-  'ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054'] as const
+const buildOnly = [
+  [`org/jetbrains/kotlin/kotlin-reflect/${kotlin}/kotlin-reflect-${kotlin}.jar`,
+    'ab765c9368e133d98b6de21f90c629248733b1a844147d0631321e4a79d8ca75'],
+  ['org/jetbrains/annotations/26.1.0/annotations-26.1.0.jar',
+    'ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054'],
+] as const
 
 async function download([artifact, hash]: readonly [string, string], directory: string): Promise<string> {
   const response = await fetch(`${maven}/${artifact}`, { tls: { ca: runtimeCertificates() }, decompress: false, headers: { 'Accept-Encoding': 'identity' } })
@@ -45,7 +49,10 @@ export async function buildWorker(dist: string): Promise<void> {
   try {
     const lib = path.join(dist, 'lib')
     await mkdir(lib, { recursive: true })
-    const jars = await Promise.all([...libraries.map(artifact => download(artifact, lib)), download(buildOnly, temporary)])
+    const jars = await Promise.all([
+      ...libraries.map(artifact => download(artifact, lib)),
+      ...buildOnly.map(artifact => download(artifact, temporary)),
+    ])
     const classpath = jars.join(path.delimiter)
     const sources = path.join(pluginRoot, 'worker/md/groma/scanner')
     const files = (await readdir(sources)).filter(file => file.endsWith('.kt')).sort()
@@ -62,8 +69,8 @@ export async function buildWorker(dist: string): Promise<void> {
 
 /** Consumers receive the parser, its jars and a Java runtime; the compilation above is used only by maintainers. */
 export function buildPackage(destination: string): Promise<void> {
-  // The compiler's parser links javax.swing.Icon and java.util.logging at class load; it needs no other module.
-  return buildJvmPackage(pluginRoot, destination, 'java.base,java.desktop,java.logging,jdk.unsupported', buildWorker)
+  // The parser loads desktop icons, logging and process management classes at startup.
+  return buildJvmPackage(pluginRoot, destination, 'java.base,java.desktop,java.logging,java.management,jdk.unsupported', buildWorker)
 }
 
 if (import.meta.main) {

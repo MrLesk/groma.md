@@ -1,4 +1,4 @@
-import { parseFrontmatter } from 'comark'
+import { parseFrontmatter } from 'comark/plugins/frontmatter'
 
 import { inlineLinkTarget, markdownHref, relationshipTargetFilename } from './architecture-markdown.ts'
 import { freeId } from './architecture-model.ts'

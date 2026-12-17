@@ -2,7 +2,7 @@
 
 The experimental `@groma/scanner-r` plugin parses R source with
 [r-lib/tree-sitter-r 1.3.0](https://github.com/r-lib/tree-sitter-r/tree/v1.3.0)
-and web-tree-sitter 0.25.10. Its runnable package includes the JavaScript parser
+and web-tree-sitter 0.27.3. Its runnable package includes the JavaScript parser
 and both WebAssembly assets. It needs no R installation, package library,
 project build, or network access while scanning. Project code is never run.
 
