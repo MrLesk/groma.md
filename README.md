@@ -167,7 +167,7 @@ List relative child repo paths under `projects` in `groma/config.json`, or add t
     "./analytics-pipeline"
   ],
   "workSources": [
-    { "id": "backlog" }
+    { "id": "backlog", "version": "1.57.4" }
   ]
 }
 ```
