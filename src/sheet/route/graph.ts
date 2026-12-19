@@ -1,6 +1,6 @@
 import { EPSILON, visibleObstacle, type Endpoint, type Point, type PortSide } from './geometry.ts'
 import type { PortChoices } from './ports.ts'
-import { BUNDLE_SPACING, ROUTE_CLEARANCE, ROUTE_SPACING } from './space.ts'
+import { BUNDLE_SPACING, ROUTE_CLEARANCE, ROUTE_SPACING, USABLE_CLEARANCE } from './space.ts'
 
 /** Neighbour directions; a node's neighbours sit at `node * 4 + direction`. */
 export const EAST = 0
@@ -390,6 +390,10 @@ function linkLines(stops: Map<Line, number[]>, nodes: Nodes, boxes: readonly Box
 function linkLine(line: Line, number: number, ids: readonly number[], nodes: Nodes, strips: readonly Strips[], links: Links): Edge[] {
   const along = line.horizontal ? nodes.x : nodes.y
   const [ahead, back, axis] = line.horizontal ? [EAST, WEST, 0] : [SOUTH, NORTH, 1]
+  // Each straight run keeps one position through all its edges. Walls at opposite ends
+  // can limit the same bundle even where the middle of the line is wide open.
+  const [low, high] = strips[axis]!.freeAcross(line.at, line.from, line.to)
+  const lineCapacity = lanes([low - USABLE_CLEARANCE, high + USABLE_CLEARANCE])
   const unique = [...new Set(ids)].sort((a, b) => along[a]! - along[b]!)
   const edges: Edge[] = []
   for (let index = 1; index < unique.length; index += 1) {
@@ -402,7 +406,7 @@ function linkLine(line: Line, number: number, ids: readonly number[], nodes: Nod
     // A bundle is centred on its line and one run keeps one position along a whole line, so only the room on the
     // line's narrower side, mirrored, is sure to be free wherever the run goes.
     const half = Math.min(line.at - free[0], free[1] - line.at)
-    links.capacity[slot] = lanes([line.at - half, line.at + half])
+    links.capacity[slot] = Math.min(lineCapacity, lanes([line.at - half, line.at + half]))
     links.comfort[slot] = lanes([line.at - half, line.at + half], BUNDLE_SPACING)
     links.owners[slot] = line.owners
     links.line[slot] = number

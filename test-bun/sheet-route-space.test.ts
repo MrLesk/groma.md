@@ -5,6 +5,8 @@ import { overlaps } from '../src/sheet/grid.ts'
 import { routeReach, connectionCounts, ROUTE_SPACING, ROUTE_UNIT } from '../src/sheet/route/space.ts'
 import { visibleObstacle, type Endpoint, type FlatRoute } from '../src/sheet/route/geometry.ts'
 import { orthogonal, sharedPathMeasure, crossingRouteIdsFor } from '../src/sheet/route/checks.ts'
+import { routeGraph, EAST } from '../src/sheet/route/graph.ts'
+import { portChoices } from '../src/sheet/route/ports.ts'
 import { sheetScene } from '../src/sheet/scene.ts'
 import type { SheetScene } from '../src/sheet/types.ts'
 import type { ArchitectureGraph } from '../src/types.ts'
@@ -72,6 +74,32 @@ test.concurrent('connection demand grows port capacity and clear routing envelop
   assert.ok(scene.sheet.w * scene.sheet.d > small.sheet.w * small.sheet.d)
   checkRoutes(scene, world)
   assert.deepEqual(world, before)
+})
+
+test.concurrent('the wide middle of a straight bundle respects staggered walls at its ends', () => {
+  const endpoints = new Map<string, Endpoint>()
+  function building(name: string, gx: number, gy: number, d: number): void {
+    const key = `observed:${name}`
+    endpoints.set(key, { key, kind: 'building', rect: { gx, gy, w: 4, d } })
+  }
+  building('west', -10, -2, 4)
+  building('east', 22, -2, 4)
+  building('north', 6, -7, 3)
+  building('south', 6, 4, 3)
+  building('upper', 0, -2.75, 2)
+  building('lower', 13, 0.75, 2)
+  const requests = [uses('across', 'west', 'east'), uses('down', 'north', 'south')]
+  const graph = routeGraph(endpoints, portChoices(endpoints, requests))
+
+  // The crossing splits the wide middle into edges. The outer walls still leave just
+  // 1.5 cells for the bundle, with one stroke of clearance at each wall.
+  const middle = graph.x.flatMap((x, node) => {
+    const next = graph.next[node * 4 + EAST]!
+    return graph.y[node] === 0 && x > 4 * ROUTE_UNIT && next >= 0 && graph.x[next]! < 13 * ROUTE_UNIT
+      ? [graph.capacity[node * 2]!] : []
+  })
+  assert.ok(middle.length > 0)
+  assert.ok((Math.max(...middle) + 1) * ROUTE_SPACING <= 1.5 * ROUTE_UNIT)
 })
 
 test.concurrent('dense sibling connections route every relationship without losing or overlapping any', () => {
