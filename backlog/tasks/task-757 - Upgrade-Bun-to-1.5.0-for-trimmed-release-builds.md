@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-19T00:14:02Z'
-updated_date: '2026-12-19T00:35:33Z'
+updated_date: '2026-12-19T00:41:06Z'
 field_updated_at:
   status: '2026-12-19T00:22:31.264Z'
   assignee: '2026-12-19T00:22:31.264Z'
-  content: '2026-12-19T00:35:33.136Z'
+  content: '2026-12-19T00:41:06.691Z'
 labels: []
 dependencies: []
 references:
@@ -40,7 +40,7 @@ workflow_history:
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Bun 1.5.0 was released on 2026-12-18. TASK-750 and TASK-751 prepared Bun 1.5 builds that keep bytecode and trim four development tools: the macOS ARM64 npm archive dropped from 86.16 MB to 56.97 MB. A wider trim breaks Groma: scanners need the embedded Bun command line to install packages and the JIT for the WebAssembly they load from disk, so AOT and full trimming are not options. CI, release, the architecture workflow and packageManager still pin the verified Bun 1.4.4 runtime, so Groma 1.0 would ship 1.4 executables without trimming. Only the release workflow builds the release executables and runs the packaged checks, so a trim problem would first show up while releasing. Alex asked on 2026-12-19 for CI to build them the same way as the release. TASK-628 is the previous runtime upgrade and shows where the runtime is pinned.
+Bun 1.5.0 was released on 2026-12-18. TASK-750 and TASK-751 prepared Bun 1.5 builds that keep bytecode and trim four development tools. The trim offsets Bun 1.5's larger runtime: the macOS ARM64 npm archive is 57.5 MB, against 57.9 MB for 0.8 on Bun 1.4.4 and about 86 MB for an untrimmed Bun 1.5 build. A wider trim breaks Groma: scanners need the embedded Bun command line to install packages and the JIT for the WebAssembly they load from disk, so AOT and full trimming are not options. CI, release, the architecture workflow and packageManager still pin the verified Bun 1.4.4 runtime. CI runs the packaged checks against a host build on three platforms, but only the release workflow builds the five release executables with the verified runtime, so a problem in one of them would first show up while releasing. Alex asked on 2026-12-19 for CI to build them the same way as the release. TASK-628 is the previous runtime upgrade and shows where the runtime is pinned.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
