@@ -373,6 +373,10 @@ jobs:
           GROMA_BUILD_OUTFILE: dist/${{ matrix.binary }}
         run: bun scripts/build.ts
         shell: bash
+      - name: Test release signing with a temporary macOS identity
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash scripts/smoke-macos-signing.sh "dist/${{ matrix.binary }}"
       - name: Check standalone and npm runtime requirements
         env:
           GROMA_TEST_CLI: dist/${{ matrix.binary }}
