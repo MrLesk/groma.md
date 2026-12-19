@@ -39,7 +39,8 @@
 
 <p align="center">
   <a href="https://github.com/MrLesk/groma.md-action/pull/4">See automatic PR architecture diffs</a> &middot;
-  <a href="https://github.com/MrLesk/Backlog.md">Companion task board: Backlog.md</a>
+  <a href="https://github.com/MrLesk/Backlog.md">Companion task board: Backlog.md</a> &middot;
+  <a href="MIGRATING-TO-1.0.md">Upgrading from 0.8?</a>
 </p>
 
 groma.md scans your code into a first [C4](https://c4model.com) architecture map. Curate it into the architecture you would explain to a new teammate, either yourself or with your coding agent. Keep the map open while you work: save a file and the map updates, work on a [Backlog.md](https://github.com/MrLesk/Backlog.md) task and it appears pinned to the components it touches, and review architecture changes in the same pull request as the code.
