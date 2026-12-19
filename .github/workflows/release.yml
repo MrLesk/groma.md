@@ -358,7 +358,7 @@ jobs:
     environment:
       name: ${{ matrix.npm_os == 'darwin' && inputs.cli_release != 'check' && 'macos-signing' || '' }}
       deployment: false
-    strategy:
+    strategy: &cli-platforms
       fail-fast: false
       matrix:
         # CI's release-build job builds these runners and targets on pull requests. Keep both lists the same.
@@ -505,35 +505,7 @@ jobs:
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     name: publish-${{ matrix.package }}
     needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: bun-linux-x64-baseline
-            binary: groma
-            package: groma.md-linux-x64
-            npm_os: linux
-            npm_cpu: x64
-          - target: bun-linux-arm64
-            binary: groma
-            package: groma.md-linux-arm64
-            npm_os: linux
-            npm_cpu: arm64
-          - target: bun-darwin-arm64
-            binary: groma
-            package: groma.md-darwin-arm64
-            npm_os: darwin
-            npm_cpu: arm64
-          - target: bun-windows-x64-baseline
-            binary: groma.exe
-            package: groma.md-windows-x64
-            npm_os: win32
-            npm_cpu: x64
-          - target: bun-windows-arm64
-            binary: groma.exe
-            package: groma.md-windows-arm64
-            npm_os: win32
-            npm_cpu: arm64
+    strategy: *cli-platforms
     runs-on: ubuntu-latest
     steps:
       - *prepare-trust
@@ -568,10 +540,55 @@ jobs:
         env:
           NPM_CONFIG_PROVENANCE: true
 
-  publish-wrapper:
-    if: ${{ !cancelled() && needs.publish-platform.result == 'success' }}
-    name: publish-groma.md
+  # npm can accept a publish before the binary is downloadable. Retry this job independently.
+  verify-platform:
+    if: ${{ !cancelled() && needs.publish-platform.result == 'success' && inputs.cli_release != 'check' }}
+    name: verify-${{ matrix.package }}
     needs: publish-platform
+    strategy: *cli-platforms
+    runs-on: ${{ matrix.runner }}
+    permissions: {}
+    timeout-minutes: 20
+    steps:
+      - *prepare-trust
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          registry-url: https://registry.npmjs.org
+      - name: Install the published package and check its binary
+        env:
+          PACKAGE: ${{ matrix.package }}
+          BINARY: ${{ matrix.binary }}
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          spec="$PACKAGE@$version"
+          max_attempts=60
+          for ((attempt=1; attempt<=max_attempts; attempt++)); do
+            echo "Installing $spec (attempt $attempt/$max_attempts)"
+            prefix="install-$attempt"
+            if npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
+                --prefer-online --fetch-retries=0 "$spec"; then
+              actual=$("$prefix/node_modules/$PACKAGE/$BINARY" --version)
+              if [[ "${actual%$'\r'}" != "$version" ]]; then
+                echo "Expected $spec but the binary reported '$actual'." >&2
+                exit 1
+              fi
+              echo "Verified $spec"
+              exit 0
+            fi
+            if (( attempt < max_attempts )); then sleep 15; fi
+          done
+          echo "Timed out waiting for $spec to become installable." >&2
+          exit 1
+
+  publish-wrapper:
+    if: >-
+      ${{ !cancelled() && needs.publish-platform.result == 'success' &&
+        (inputs.cli_release == 'check' || needs.verify-platform.result == 'success')
+      }}
+    name: publish-groma.md
+    needs: [publish-platform, verify-platform]
     runs-on: ubuntu-latest
     steps:
       - *prepare-trust
