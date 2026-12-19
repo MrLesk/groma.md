@@ -22,7 +22,7 @@ permissions:
 
 env:
   NODE_OPTIONS: --use-openssl-ca
-  BUN_VERSION: 1.4.4
+  BUN_VERSION: 1.5.0
   NODE_VERSION: 26.12.1
   PUBLISH_CLI: ${{ github.event_name == 'release' || inputs.cli_release == 'publish' }}
 
@@ -361,6 +361,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # CI's release-build job builds these runners and targets on pull requests. Keep both lists the same.
         include:
           - runner: ubuntu-latest
             target: bun-linux-x64-baseline

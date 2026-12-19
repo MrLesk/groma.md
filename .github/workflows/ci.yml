@@ -11,7 +11,7 @@ permissions:
 
 env:
   NODE_OPTIONS: --use-openssl-ca
-  BUN_VERSION: 1.4.4
+  BUN_VERSION: 1.5.0
   RUST_VERSION: 1.99.1
 
 jobs:
@@ -324,3 +324,57 @@ jobs:
       - name: Check npm installation under Rosetta
         if: runner.os == 'macOS'
         run: GROMA_TEST_CLI=dist/groma bun test --timeout 60000 test-bun/npm-packaging.test.ts
+
+  # Build each release executable on its release runner the way release.yml's build job does, then run the packaged
+  # checks on it, so a release build problem shows up in the pull request instead of during the release.
+  release-build:
+    name: release-build-${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep these runners and targets the same as the build matrix in release.yml.
+        include:
+          - runner: ubuntu-latest
+            target: bun-linux-x64-baseline
+            binary: groma
+          - runner: ubuntu-24.04-arm
+            target: bun-linux-arm64
+            binary: groma
+          - runner: macos-15
+            target: bun-darwin-arm64
+            binary: groma
+          - runner: windows-latest
+            target: bun-windows-x64-baseline
+            binary: groma.exe
+          - runner: windows-11-arm
+            target: bun-windows-arm64
+            binary: groma.exe
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - *prepare-trust
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26.12.1
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install all Bun target dependencies
+        run: bun install --frozen-lockfile --cafile="$SSL_CERT_FILE" --os="*" --cpu="*" --ignore-scripts
+        shell: bash
+      # The release embeds published scanner metadata at this point. A scanner version raised in a pull request is not
+      # on npm yet, so this build keeps the scanner manifests from the checkout.
+      - name: Prepare verified standalone runtime
+        run: node scripts/prepare-bun-runtime.cjs "${{ matrix.target }}"
+        shell: bash
+      - name: Build standalone binary
+        env:
+          GROMA_BUILD_TARGET: ${{ matrix.target }}
+          GROMA_BUILD_OUTFILE: dist/${{ matrix.binary }}
+        run: bun scripts/build.ts
+        shell: bash
+      - name: Check standalone and npm runtime requirements
+        env:
+          GROMA_TEST_CLI: dist/${{ matrix.binary }}
+        run: bun test --timeout 60000 test-bun/npm-packaging.test.ts test-bun/scanner-installation.test.ts --test-name-pattern '^packaged Groma'
+        shell: bash
