@@ -75,6 +75,9 @@ To verify a registry install using the built binary, run this check against the 
 GROMA_TEST_CLI=dist/groma bun test test-bun/scanner-installation.test.ts --test-name-pattern '^packaged Groma'
 ```
 
+On pull requests, the `release-build` job in the [CI workflow](.github/workflows/ci.yml) builds each release
+executable on its release runner the way the release workflow does and runs the `packaged Groma` checks against it.
+
 Windows produces `dist/groma.exe`. Pass an output path after `bun run build` to choose a different location.
 The compiled executable embeds the browser renderer, dependency credit files, and the agent guide under `docs/` as asset directories (resolved through `compiledAsset` in `src/compiled-asset.ts` using `Bun.isStandaloneExecutable`), so it does not read those from the source checkout or run a bundler at runtime.
 
