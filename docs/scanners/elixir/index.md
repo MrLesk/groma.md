@@ -143,7 +143,37 @@ defaults and guards lends no calls. Code inside `fn`, an `&` capture or
 `quote` belongs to a value or to generated code and is not attributed to the
 enclosing function. The forms of `Kernel.SpecialForms`, such as `case`, `with`
 and `for`, are syntax and are not calls. `defdelegate` is an operation without
-a resolved call. The scanner reports no compared-operation tokens.
+a resolved call.
+
+## Compared operations
+
+Every function operation with a body supplies its inclusive line range, from
+the first line of its first clause to the last line of its last clause, and
+binding-normalized tokens for `groma lint` and scan findings. Elixir selects
+and takes apart a function's input in its clause heads, so the tokens of one
+function are those of all its clauses in source order: for each clause `def`,
+its parameter patterns, its guard and its body. The function's own name and
+the parentheses around its parameters are left out. `def` and `defp` compare
+alike.
+
+A local variable becomes a slot in the order it first appears in the function.
+A name in the pattern of a `fn`, `case`, `with`, `receive` or `try` clause is a
+variable of that clause, whatever an enclosing clause calls the same; `^name`
+reads the enclosing variable, and the conditions of `cond` declare nothing.
+Names of called functions, members after a dot, modules, module attributes,
+the function of `&name/arity`, `__MODULE__` and alike remain significant, as do
+atoms, literals, operators and every other parenthesis as written, so
+`total(a)` and `total a` differ. A string, charlist, sigil or quoted atom
+without interpolation is one token. Comments are excluded. Harmless renaming of the function and
+its variables does not hide a copy.
+
+A name written without parentheses or arguments reads as a variable, also
+where it calls a function, as in `value |> halt`. A function without a body,
+such as `defdelegate`, supplies no tokens, and neither do macros, guards,
+protocol signatures, Ash actions and module code, which are not function
+operations. `fn` and `&` values are anonymous callbacks, not standalone
+compared operations; their syntax stays within the function that contains
+them. Core owns minimum body sizes, similarity and finding presentation.
 
 ## Phoenix endpoints
 
@@ -307,7 +337,7 @@ the scan with a file, line and column. This parser version is not a guarantee
 for every Elixir release.
 
 The scanner does not report outgoing HTTP requests (Req, Tesla, HTTPoison,
-Finch and others), compared-operation tokens, call targets, HEEx or EEx
+Finch and others), call targets, HEEx or EEx
 templates, LiveView or component source units, Phoenix channels and sockets,
 AshGraphql, AshPhoenix forms, Ecto schemas, or process and message
 relationships. It expands no macro, `use` callback or protocol, and follows no

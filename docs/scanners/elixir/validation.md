@@ -9,7 +9,8 @@ application-specific extractor rules or copied test architecture.
 - `test-bun/elixir-scanner.test.ts` and `test/fixtures/elixir-mix/` verify
   source selection through `elixirc_paths`, umbrella membership, a source
   directory two projects compile, the unreadable source-directory fallback,
-  declarations, visibility, positions, unresolved calls, the single execution
+  declarations, visibility, positions, unresolved calls, compared tokens that
+  survive renaming and change with a call or a clause pattern, the single execution
   entry per project (also from an escript that `project/0` reads through a
   function) and Code outlines. A template under `priv/` that is not Elixir is
   never parsed. A further test scans the fixture through core and
@@ -309,3 +310,39 @@ generic names, and its test failed before the change.
 These checks qualify the documented extraction subset and its core
 integration. They do not establish complete Elixir, Phoenix or Ash support,
 each application's runtime route table, or runtime network behavior.
+
+## Compared operations on the same repositories
+
+On 21 December 2026 the built package (`@groma/scanner-elixir` 0.1.2) was
+checked alone on the ten snapshots above, at the same commits and with its
+default include and exclude lists, on a computer without Elixir, Erlang or Mix
+(macOS, arm64, Bun 1.4.4). Each snapshot was scanned twice through the scanner
+interface, the repeat with the selected input order reversed, and the two
+observations were equal. The function counts equal the table above. A fresh
+clone then ran `init --directory groma`, `plugin add`, `scan` and a repeat
+`scan`; both scans reported the same number of findings and Git reported only
+Groma's own files.
+
+| Repository | Function operations | With tokens | Without a body | Median tokens | Scan findings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| tunez | 107 | 107 | 0 | 22 | 4 |
+| realworld | 99 | 99 | 0 | 32 | 12 |
+| noted_ash | 98 | 98 | 0 | 28 | 9 |
+| chironium | 586 | 586 | 0 | 38 | 28 |
+| ash_admin | 340 | 340 | 0 | 37 | 21 |
+| papercups | 1,493 | 1,493 | 0 | 39 | 150 |
+| plausible | 4,222 | 4,213 | 9 | 37 | 255 |
+| livebook | 3,296 | 3,284 | 12 | 31 | 216 |
+| sequin | 3,044 | 3,028 | 16 | 41 | 244 |
+| teslamate | 720 | 714 | 6 | 41 | 31 |
+
+The functions without a body are `defdelegate` declarations. Scan findings
+count the functions core reports with a copy or a near-copy, by its own
+minimum sizes and similarity. The reported pairs were read by hand in livebook
+only: they are functions of one shape, such as two controller actions that
+differ in one call, and LiveView callbacks repeated across views. A first
+version that kept the quotation marks of every string and the parentheses of
+every parameter list as tokens reported 248 livebook findings instead of 216,
+because functions that map one literal to another, clause by clause, then
+consisted mostly of shared punctuation. No other repository's findings were
+reviewed for usefulness.
