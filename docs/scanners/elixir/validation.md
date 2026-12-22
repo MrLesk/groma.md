@@ -340,9 +340,5 @@ The functions without a body are `defdelegate` declarations. Scan findings
 count the functions core reports with a copy or a near-copy, by its own
 minimum sizes and similarity. The reported pairs were read by hand in livebook
 only: they are functions of one shape, such as two controller actions that
-differ in one call, and LiveView callbacks repeated across views. A first
-version that kept the quotation marks of every string and the parentheses of
-every parameter list as tokens reported 248 livebook findings instead of 216,
-because functions that map one literal to another, clause by clause, then
-consisted mostly of shared punctuation. No other repository's findings were
-reviewed for usefulness.
+differ in one call, and LiveView callbacks repeated across views. No other
+repository's findings were reviewed for usefulness.

@@ -37,7 +37,8 @@ const isField = (node: Node, parent: Node, field: string) => parent.childForFiel
 function isVariable(node: Node): boolean {
   const parent = node.parent
   if (node.type !== 'identifier' || !parent || /^__\w+__$/.test(node.text)) return false
-  if (parent.type === 'call') return !isField(node, parent, 'target')
+  // An identifier directly under a call is the called name; arguments sit under their own node.
+  if (parent.type === 'call') return false
   if (parent.type === 'dot') return !isField(node, parent, 'right')
   if (operator(parent) === '/' && prefix(parent.parent) === '&') return !isField(node, parent, 'left')
   return prefix(parent) !== '@'
@@ -49,13 +50,10 @@ const quoted = new Set(['string', 'charlist', 'sigil', 'quoted_atom', 'quoted_ke
 const isLiteral = (node: Node) => quoted.has(node.type) && node.descendantsOfType('interpolation').length === 0
 
 /** `cond` writes conditions, not patterns, before its arrows. */
-function declaresVariables(clause: Node): boolean {
-  const form = clause.parent?.parent
-  return !form || callName(form) !== 'cond'
-}
+const declaresVariables = (clause: Node) => callName(clause.parent!.parent!) !== 'cond'
 
 /** In a pattern a name is a new variable of its clause, whatever an enclosing clause calls the same. */
-function variable(name: string, scope: Scope, pattern: boolean, reading: Reading): string {
+function slotFor(name: string, scope: Scope, pattern: boolean, reading: Reading): string {
   const known = pattern ? scope.slots.get(name) : slotOf(name, scope)
   if (known) return known
   const slot = `$${reading.variables++}`
@@ -68,7 +66,7 @@ function visit(node: Node, scope: Scope, pattern: boolean, reading: Reading): vo
   if (node.type === 'stab_clause') {
     arrowClause(node, scope, reading)
   } else if (node.childCount === 0 || isLiteral(node)) {
-    reading.tokens.push(isVariable(node) ? variable(node.text, scope, pattern, reading) : node.text.trim())
+    reading.tokens.push(isVariable(node) ? slotFor(node.text, scope, pattern, reading) : node.text.trim())
   } else {
     // `^name` in a pattern reads an existing variable instead of declaring one.
     const declares = pattern && prefix(node) !== '^'
@@ -77,14 +75,14 @@ function visit(node: Node, scope: Scope, pattern: boolean, reading: Reading): vo
 }
 
 /** A guard reads the variables the patterns before it declare. */
-function guard(condition: Node | null, scope: Scope, reading: Reading): void {
+function guardTokens(condition: Node | null, scope: Scope, reading: Reading): void {
   if (!condition) return
   reading.tokens.push('when')
   visit(condition, scope, false, reading)
 }
 
 /** `patterns when guard` in its two parts; the guard is absent when none is written. */
-function guarded(head: Node | null | undefined): { patterns: Node | null | undefined; condition: Node | null } {
+function splitGuard(head: Node | null | undefined): { patterns: Node | null | undefined; condition: Node | null } {
   if (!head || operator(head) !== 'when') return { patterns: head, condition: null }
   return { patterns: head.childForFieldName('left'), condition: head.childForFieldName('right') }
 }
@@ -92,9 +90,9 @@ function guarded(head: Node | null | undefined): { patterns: Node | null | undef
 /** One `patterns -> body` clause, as `fn`, `case`, `receive`, `try`, `else` and `cond` have them, with variables of its own. */
 function arrowClause(clause: Node, enclosing: Scope, reading: Reading): void {
   const scope = { slots: new Map<string, string>(), enclosing }
-  const { patterns, condition } = guarded(clause.childForFieldName('left'))
+  const { patterns, condition } = splitGuard(clause.childForFieldName('left'))
   if (patterns) visit(patterns, scope, declaresVariables(clause), reading)
-  guard(condition, scope, reading)
+  guardTokens(condition, scope, reading)
   reading.tokens.push('->')
   const result = clause.childForFieldName('right')
   if (result) visit(result, scope, false, reading)
@@ -103,20 +101,20 @@ function arrowClause(clause: Node, enclosing: Scope, reading: Reading): void {
 /** One clause of a function: `def`, its parameter patterns, its guard and its body. */
 function functionClause(clause: Node, statements: readonly Node[], reading: Reading): void {
   const scope = { slots: new Map<string, string>() }
-  const { patterns: named, condition } = guarded(positional(clause)[0])
+  const { patterns: named, condition } = splitGuard(positional(clause)[0])
   reading.tokens.push('def')
   // Each parameter is a pattern; the function's name and the parentheses around the parameters are left out.
   const parameters = named?.namedChildren.find(child => child.type === 'arguments')
   for (const parameter of parameters?.children ?? []) {
     if (parameter && parameter.type !== '(' && parameter.type !== ')') visit(parameter, scope, true, reading)
   }
-  guard(condition, scope, reading)
+  guardTokens(condition, scope, reading)
   for (const statement of statements) visit(statement, scope, false, reading)
 }
 
 /**
  * The declaration line range and tokens of one function, or nothing when no clause has a body, as
- * for `defdelegate`. The function's name is left out, because a copy usually has another name.
+ * for `defdelegate`. A clause without a body supplies no tokens. The function's name is left out, because a copy usually has another name.
  */
 export function comparedFunction(clauses: readonly Node[]): { startLine?: number; endLine?: number; tokens?: string[] } {
   const reading: Reading = { tokens: [], variables: 0 }

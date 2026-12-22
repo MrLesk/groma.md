@@ -152,20 +152,25 @@ the first line of its first clause to the last line of its last clause, and
 binding-normalized tokens for `groma lint` and scan findings. Elixir selects
 and takes apart a function's input in its clause heads, so the tokens of one
 function are those of all its clauses in source order: for each clause `def`,
-its parameter patterns, its guard and its body. The function's own name and
-the parentheses around its parameters are left out. `def` and `defp` compare
-alike.
+its parameter patterns, its guard and its body. The function's own name, the
+parentheses around its parameters and the `do`, `end` or `do:` around its body
+are left out, so `def` and `defp`, and both ways of writing a body, compare
+alike. A clause without a body, such as a head that only states defaults,
+supplies no tokens but belongs to the line range.
 
 A local variable becomes a slot in the order it first appears in the function.
 A name in the pattern before a `->`, as in a `fn`, `case`, `receive`, `try` or
 `else` clause, is a variable of that clause, whatever an enclosing clause
 calls the same. `^name` reads the enclosing variable, and the conditions of
-`cond` declare nothing. A name bound with `=` or `<-` belongs to the clause it
-is written in. Names of called functions, members after a dot, modules, module
+`cond` declare nothing. A name first bound with `=` or `<-` gets its slot in
+the clause where it first appears; a name an enclosing clause already has
+keeps that slot. Names of called functions, members after a dot, modules, module
 attributes, the function of `&name/arity`, `__MODULE__` and the like remain
 significant, as do atoms, literals, operators and every other parenthesis as
-written, so `total(a)` and `total a` differ. A string, charlist, sigil or
-quoted atom without interpolation is one token. Comments are excluded.
+written, so `total(a)` and `total a` differ. A string, charlist, sigil,
+quoted atom or quoted keyword key without interpolation is one token, so
+clauses that map one literal to another are not mostly shared quotation
+marks. Comments are excluded.
 Harmless renaming of the function and its variables does not hide a copy.
 
 A name written without parentheses or arguments reads as a variable, also
