@@ -7,7 +7,7 @@ import { body, callName, lineOf, operator, positional } from './syntax.ts'
  * numbered slot, so renaming a variable does not hide a copy. Core owns the comparison itself.
  */
 
-/** The variables visible at one place: those of a function clause, or of a `fn`, `case` or other `->` clause inside it. */
+/** The variables visible at one place: those of a function clause, or of a `->` clause inside it. */
 interface Scope {
   slots: Map<string, string>
   enclosing?: Scope
@@ -32,7 +32,7 @@ const isField = (node: Node, parent: Node, field: string) => parent.childForFiel
 /**
  * Whether an identifier is a local variable. The other identifiers name something and keep their
  * text: a called function, the member after a dot, a module attribute, the function of `&name/arity`,
- * and the compile-time values written `__MODULE__`, `__ENV__` and alike.
+ * and the compile-time values written `__MODULE__`, `__ENV__` and the like.
  */
 function isVariable(node: Node): boolean {
   const parent = node.parent
@@ -89,7 +89,7 @@ function guarded(head: Node | null | undefined): { patterns: Node | null | undef
   return { patterns: head.childForFieldName('left'), condition: head.childForFieldName('right') }
 }
 
-/** One `patterns -> body` clause of `fn`, `case`, `with`, `receive`, `try` or `cond`, with variables of its own. */
+/** One `patterns -> body` clause, as `fn`, `case`, `receive`, `try`, `else` and `cond` have them, with variables of its own. */
 function arrowClause(clause: Node, enclosing: Scope, reading: Reading): void {
   const scope = { slots: new Map<string, string>(), enclosing }
   const { patterns, condition } = guarded(clause.childForFieldName('left'))
@@ -105,7 +105,7 @@ function functionClause(clause: Node, statements: readonly Node[], reading: Read
   const scope = { slots: new Map<string, string>() }
   const { patterns: named, condition } = guarded(positional(clause)[0])
   reading.tokens.push('def')
-  // Each parameter is a pattern; the function's name and the parentheses around the parameters say nothing.
+  // Each parameter is a pattern; the function's name and the parentheses around the parameters are left out.
   const parameters = named?.namedChildren.find(child => child.type === 'arguments')
   for (const parameter of parameters?.children ?? []) {
     if (parameter && parameter.type !== '(' && parameter.type !== ')') visit(parameter, scope, true, reading)

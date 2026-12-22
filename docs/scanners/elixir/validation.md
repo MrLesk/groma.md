@@ -330,10 +330,10 @@ Groma's own files.
 | noted_ash | 98 | 98 | 0 | 28 | 9 |
 | chironium | 586 | 586 | 0 | 38 | 28 |
 | ash_admin | 340 | 340 | 0 | 37 | 21 |
-| papercups | 1,493 | 1,493 | 0 | 39 | 150 |
-| plausible | 4,222 | 4,213 | 9 | 37 | 255 |
-| livebook | 3,296 | 3,284 | 12 | 31 | 216 |
-| sequin | 3,044 | 3,028 | 16 | 41 | 244 |
+| papercups | 1493 | 1493 | 0 | 39 | 150 |
+| plausible | 4222 | 4213 | 9 | 37 | 255 |
+| livebook | 3296 | 3284 | 12 | 31 | 216 |
+| sequin | 3044 | 3028 | 16 | 41 | 244 |
 | teslamate | 720 | 714 | 6 | 41 | 31 |
 
 The functions without a body are `defdelegate` declarations. Scan findings
