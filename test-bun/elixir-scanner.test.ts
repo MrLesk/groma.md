@@ -94,6 +94,11 @@ test.concurrent('Elixir functions are compared by all their clauses, whatever th
     expect(compared('declared').tokens).toEqual(compared('declared_again').tokens)
     expect(compared('pinned').tokens).toEqual(compared('pinned_again').tokens)
     expect(compared('pinned').tokens).not.toEqual(compared('pinned_other').tokens)
+    // A bit-string size and a receive timeout read the parameter they name, and a bit-string type keeps its name.
+    const framed = observation.operations!.find(operation => operation.name === 'Tool.Copies.framed/3')!
+    for (const other of ['framed_other', 'framed_bits']) {
+      expect(framed.tokens).not.toEqual(observation.operations!.find(operation => operation.name === `Tool.Copies.${other}/3`)!.tokens)
+    }
     // A delegate has no body to compare.
     const delegate = observation.operations!.find(operation => operation.name === 'Tool.Copies.count/1')!
     expect(delegate.tokens).toBeUndefined()

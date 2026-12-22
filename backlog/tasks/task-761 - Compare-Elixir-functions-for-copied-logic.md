@@ -4,7 +4,7 @@ title: Compare Elixir functions for copied logic
 status: Done
 assignee: []
 created_date: '2026-12-21T07:17:00Z'
-updated_date: '2026-12-21T07:27:00Z'
+updated_date: '2026-12-22T02:12:00Z'
 labels: []
 dependencies: []
 references:
@@ -54,12 +54,12 @@ The Elixir scanner reports named functions as operations without a line range or
 <!-- SECTION:PLAN:BEGIN -->
 OKF and C4: tokens are scanner evidence on existing operations. They add no stored metadata, no Markdown and no architecture element; core already owns the comparison and the finding.
 
-1. plugins/scanners/elixir/src/tokens.ts reads one function's clauses into tokens: per clause `def`, the parameter patterns without the function name and the surrounding parentheses, the guard, the body. Local variables become slots in order of first appearance. A `->` clause has variables of its own: names in its pattern are declared there, `^name` reads the enclosing variable, and `cond` conditions declare nothing. Called names, members, modules, attributes, `&name/arity` and `__MODULE__` forms keep their text. Quoted text without interpolation is one token.
+1. plugins/scanners/elixir/src/tokens.ts reads one function's clauses into tokens: per clause `def`, the parameter patterns without the function name and the surrounding parentheses, the guard, the body. Local variables become slots in order of first appearance. A `->` clause has variables of its own: names in its pattern are declared there, `^name` and a name after `::` in a bit-string read the enclosing variable, and `cond` conditions and `after` timeouts declare nothing. Bit-string types keep their text. Called names, members, modules, attributes, `&name/arity` and `__MODULE__` forms keep their text. Quoted text without interpolation is one token.
 2. plugins/scanners/elixir/src/source.ts attaches the range and tokens to each executable function operation. A function with no body (defdelegate) gets none.
 3. Documentation: a Compared operations section on the Elixir page, Elixir in the covered languages of docs/architecture-findings.md, a scenario in features/elixir-phoenix-ash.feature, and the validation record.
 4. Package version 0.1.2.
 
-Test (one, in test-bun/elixir-scanner.test.ts, fixture test/fixtures/elixir-mix/apps/tool/lib/tool/copies.ex). Rule and authority: AC 1 to 4 and the compared operations rule in docs/architecture-findings.md. Wrong results it detects: a renamed copy with different tokens; a changed call or a changed clause pattern with equal tokens; a `fn` pattern name taken for the enclosing variable; a pinned name taken for a new variable; a range that leaves out the second clause; tokens on a delegate. Gap: no Elixir test read tokens.
+Test (one, in test-bun/elixir-scanner.test.ts, fixture test/fixtures/elixir-mix/apps/tool/lib/tool/copies.ex). Rule and authority: AC 1 to 4 and the compared operations rule in docs/architecture-findings.md. Wrong results it detects: a renamed copy with different tokens; a changed call or a changed clause pattern with equal tokens; a `fn` pattern name taken for the enclosing variable; a pinned name taken for a new variable; a bit-string size or a receive timeout that names another parameter, or another bit-string type, with equal tokens; a range that leaves out the second clause; tokens on a delegate. Gap: no Elixir test read tokens.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -70,6 +70,8 @@ Verification: test-bun/elixir-scanner.test.ts passes 5 tests. The new test was c
 Qualification: the ten public repositories of the validation record, at the same commits, scanned twice with equal observations and run through init, plugin add, scan and a repeat scan with equal finding counts. Results are in docs/scanners/elixir/validation.md.
 
 Correction during the work: the first version kept the quotation marks of every string and the parentheses of every parameter list as tokens. Functions that map one literal to another clause by clause then consisted mostly of shared punctuation and were reported as near-copies (248 livebook findings, 216 after the change). Quoted text without interpolation became one token and the parameter parentheses were dropped.
+
+Review round (cold simplicity review, then full-context complexity review, 2026-12-21 and 22). Simplicity findings applied: the scanner page said a name bound with `=` or `<-` belongs to its clause, while a name an enclosing clause already has keeps that slot; it did not say that a clause without a body counts toward the line range or that the `do`, `end` and `do:` around a body are left out. Two conditions for cases that cannot occur were removed and three functions renamed. Defects from the full-context review, each reproduced and covered by a fixture pair that failed first: a size after `::` and a bit-string type were read as new variables, so `size(n)` and `size(m)`, and `binary` and `bits`, compared equal; a `receive ... after` timeout was read as a pattern. Finding counts on the ten repositories did not change. Not applied: moving the unary operator reader to syntax.ts, because calls.ts has its own capture test and changing it is outside this task.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

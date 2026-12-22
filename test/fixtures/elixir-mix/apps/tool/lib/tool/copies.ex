@@ -58,5 +58,30 @@ defmodule Tool.Copies do
 
   def pinned_other(items, _limit), do: Enum.map(items, fn {^items, size} -> size end)
 
+  # The size after `::` and the timeout after `after` read a parameter; `binary` is a type.
+  def framed(data, size, _wait) do
+    receive do
+      <<head::binary-size(size), _rest::binary>> -> {data, head}
+    after
+      size -> :timeout
+    end
+  end
+
+  def framed_other(data, _size, wait) do
+    receive do
+      <<head::binary-size(wait), _rest::binary>> -> {data, head}
+    after
+      wait -> :timeout
+    end
+  end
+
+  def framed_bits(data, size, _wait) do
+    receive do
+      <<head::binary-size(size), _rest::bits>> -> {data, head}
+    after
+      size -> :timeout
+    end
+  end
+
   defdelegate count(items), to: Enum
 end

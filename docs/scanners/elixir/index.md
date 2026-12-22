@@ -160,18 +160,19 @@ supplies no tokens but belongs to the line range.
 
 A local variable becomes a slot in the order it first appears in the function.
 A name in the pattern before a `->`, as in a `fn`, `case`, `receive`, `try` or
-`else` clause, is a variable of that clause, whatever an enclosing clause
-calls the same. `^name` reads the enclosing variable, and the conditions of
-`cond` declare nothing. A name first bound with `=` or `<-` gets its slot in
-the clause where it first appears; a name an enclosing clause already has
-keeps that slot. Names of called functions, members after a dot, modules, module
-attributes, the function of `&name/arity`, `__MODULE__` and the like remain
-significant, as do atoms, literals, operators and every other parenthesis as
-written, so `total(a)` and `total a` differ. A string, charlist, sigil,
-quoted atom or quoted keyword key without interpolation is one token, so
-clauses that map one literal to another are not mostly shared quotation
-marks. Comments are excluded.
-Harmless renaming of the function and its variables does not hide a copy.
+`else` clause, is a variable of that clause, whatever an enclosing clause calls
+the same. `^name` reads the enclosing variable, as does a name after `::` in a
+bit-string, such as the `n` of `size(n)`. The conditions of `cond` and the
+timeout of `after` declare nothing. A name first bound with `=` or `<-` gets
+its slot in the clause where it first appears; a name an enclosing clause
+already has keeps that slot. Names of called functions, members after a dot,
+modules, module attributes, the function of `&name/arity`, bit-string types
+such as `binary`, `__MODULE__` and the like remain significant, as do atoms,
+literals, operators and every other parenthesis as written, so `total(a)` and
+`total a` differ. A string, charlist, sigil, quoted atom or quoted keyword key
+without interpolation is one token, so clauses that map one literal to another
+are not mostly shared quotation marks. Comments are excluded. Harmless renaming
+of the function and its variables does not hide a copy.
 
 A name written without parentheses or arguments reads as a variable, also
 where it calls a function, as in `value |> halt`. A function without a body,
