@@ -337,7 +337,7 @@ direct fan-out retains its local placement. These are shared presentation rules,
 independent of scanner identity, language and project names. They add no stored
 metadata or architecture boundaries.
 The package
-requires `groma/index.md` with the OKF v0.2 declaration and a generated
+requires `groma/index.md` with the OKF bundle metadata and a generated
 listing of immediate Markdown files and directories, and
 `groma/project.md` with the explicit groma.md architecture marker.
 

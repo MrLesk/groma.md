@@ -11,7 +11,7 @@ import { resolveFlows, type FlowResolutionModel } from './flow-model.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { parsedDocument, replaceLeadProse, type TagChanges, withDescription, withTags, withTitle } from './markdown-emitter.ts'
 import { kebabCase, requireText } from './naming.ts'
-import { FLOW_TYPE, requireConceptType } from './okf-profile.ts'
+import { FLOW_TYPE, isConcept, requireConceptType } from './okf-profile.ts'
 import type { ProjectTree } from './project-discovery.ts'
 import { sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
 import {
@@ -73,7 +73,7 @@ async function readSuperprojectFlowDocuments(
     .map(entry => path.posix.join('flows', entry.name))
     .sort()
   const rawDocs = await Promise.all(entries.map(rel => readParsedSuperFile(filesystem, rel, onFilesystemAccess)))
-  return rawDocs.map(requireFlowConcept)
+  return rawDocs.filter(document => isConcept(document.frontmatter)).map(requireFlowConcept)
 }
 
 /**

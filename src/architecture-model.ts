@@ -86,13 +86,19 @@ function optionalText(
   return value as string
 }
 
-/** OKF `tags` is a top-level list of short strings. An empty list means the same as no tags. */
+/** OKF reads a field without a value the same as a field that is not there. */
+function isAbsent(value: unknown): boolean {
+  return value === undefined || value === null || value === ''
+}
+
+/** OKF `tags` is a top-level list of short strings. Text in its place is one tag, commas included, and an empty list means no tags. */
 export function tagsOf(value: unknown, sourceFilename: string): string[] | undefined {
-  if (value === undefined) return undefined
-  if (!Array.isArray(value) || value.some(tag => typeof tag !== 'string' || tag.trim() === '')) {
+  if (isAbsent(value)) return undefined
+  const tags = typeof value === 'string' ? [value] : value
+  if (!Array.isArray(tags) || tags.some(tag => typeof tag !== 'string' || tag.trim() === '')) {
     invalidElement(sourceFilename, 'tags must be a list of non-empty strings')
   }
-  return value.length === 0 ? undefined : [...value]
+  return tags.length === 0 ? undefined : [...tags]
 }
 
 /** Reads the optional map color and icon of an element or a group. `invalid` refuses an unknown name in the words of the calling reader. */
@@ -122,8 +128,10 @@ function requireTitle(value: unknown, sourceFilename: string, id: string): strin
   return value as string
 }
 
-function statusOf(frontmatter: Record<string, unknown>, sourceFilename: string): ElementStatus {
+/** The status of an element's document. OKF reads a missing status as stable. */
+export function statusOf(frontmatter: Record<string, unknown>, sourceFilename: string): ElementStatus {
   const status = frontmatter.status
+  if (isAbsent(status)) return 'stable'
   if (typeof status !== 'string' || !statuses.has(status)) {
     invalidElement(sourceFilename, 'status must be draft or stable')
   }

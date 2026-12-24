@@ -43,7 +43,7 @@ reasons, not the approaches tried.
 ## OKF and C4 are design foundations
 
 When proposing or changing architecture concepts, relationships, flows, or stored knowledge, reason explicitly about
-both OKF 0.2 and C4 before choosing the model.
+both OKF 0.3 and C4 before choosing the model.
 
 - OKF defines how knowledge remains readable, linked, and portable. Prefer standard metadata, ordinary Markdown, and
   Markdown links. Keep Groma-specific metadata under `groma`; do not duplicate information already expressed by standard
@@ -61,7 +61,7 @@ For a relevant proposal, briefly explain:
 3. What Groma must interpret, and which existing concept owns that meaning.
 
 Read [the architecture Markdown contract](docs/component-markdown.md) and the relevant product documentation.
-Consult the authoritative [OKF specification](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md)
+Consult the authoritative [OKF specification](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)
 or [C4 model](https://c4model.com) when the decision depends on rules those documents do not establish. Do not invent a
 standard requirement or add optional metadata merely because the standard supports it.
 
