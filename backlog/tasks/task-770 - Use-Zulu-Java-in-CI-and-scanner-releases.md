@@ -1,13 +1,14 @@
 ---
 id: TASK-770
 title: Use Zulu Java in CI and scanner releases
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-24T23:02:21Z'
-updated_date: '2026-12-24T23:07:36Z'
+updated_date: '2026-12-24T23:24:48Z'
 field_updated_at:
-  content: '2026-12-24T23:07:36.430Z'
+  content: '2026-12-24T23:24:48.271Z'
+  status: '2026-12-24T23:24:48.271Z'
 labels: []
 dependencies: []
 references:
@@ -23,6 +24,10 @@ workflow_history:
     status: In Progress
   - at: '2026-12-24T23:07:36Z'
     checked: {ac: [2]}
+  - at: '2026-12-24T23:24:48Z'
+    from: In Progress
+    status: Done
+    checked: {ac: [1], dod: [1, 2, 3, 4]}
 ---
 
 ## Description
@@ -33,16 +38,16 @@ CI and the release workflow install Temurin 27 through api.adoptium.net. Adoptiu
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 CI installs Zulu 27 on Linux, macOS and Windows and its checks pass there
+- [x] #1 CI installs Zulu 27 on Linux, macOS and Windows and its checks pass there
 - [x] #2 The release workflow installs Zulu 27 wherever it installed Temurin, and Windows ARM64 keeps its verified Microsoft JDK
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria have objective verification evidence.
-- [ ] #2 Relevant checks pass and changes remain task-scoped.
-- [ ] #3 Public contracts or documentation are updated when behavior changes.
-- [ ] #4 Implementation Plan reflects the final approach; correction history and verification are recorded in Implementation Notes.
+- [x] #1 Acceptance criteria have objective verification evidence.
+- [x] #2 Relevant checks pass and changes remain task-scoped.
+- [x] #3 Public contracts or documentation are updated when behavior changes.
+- [x] #4 Implementation Plan reflects the final approach; correction history and verification are recorded in Implementation Notes.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -64,4 +69,15 @@ Verification so far
 - Repository check: lint, types and Node tests pass. One Bun test failed, "closing a wrapped watcher only stops its own processes" in test-bun/backlog-lifecycle.test.ts. Alone it fails about 1 run in 10 on a busy machine, and this change touches no code it runs.
 
 Open: the pull request checks have to prove the first criterion.
+
+Verification on GitHub
+- Pull request checks pass on Linux, macOS and Windows, including the COBOL, Scala, Java and Kotlin package builds and the full test suite.
+- Release workflow started by hand on this branch with publishing off: the scanner packages build and pass their fresh-checkout check on Linux x64 and ARM64, macOS ARM64, Windows x64 and Windows ARM64.
+- In that run, validate-release failed at first because Maven Central answered 429 (too many requests) to three package downloads. That job was started again. It has no cache for these packages, unlike CI.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+CI and the release workflow install Azul Zulu 27 instead of Temurin 27, because api.adoptium.net is offline over a security incident. Windows ARM64 releases keep the verified Microsoft JDK. The next releases of the COBOL, Java, Kotlin and Scala scanner packages contain a runtime made from Zulu. setup-java verifies its checksum but supports no signature check for it.
+<!-- SECTION:FINAL_SUMMARY:END -->
