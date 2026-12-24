@@ -62,8 +62,7 @@ Leave the row for review when you cannot confirm where the work moved.
 
 `--description` is a short verb phrase for what the source does with the
 target, usually two to five words: `Authorizes payments`, not `Sends the card,
-amount, and currency to authorize a payment`. Start with the verb: the terminal
-map prints only the first word on a route, two at the Components level. Name
+amount, and currency to authorize a payment`. Start with the verb. Name
 one purpose, without lists. Leave out what the map already shows: the
 endpoints, where they live, and the mechanism, which `--technology` names. Put
 further detail in the source element's overview or a flow step's Action.

@@ -2,17 +2,10 @@ import { GROMA_ACCENT } from '../../../brand.ts'
 import { COLOR_NAMES } from '../../../colors.ts'
 import { bundledTheme, bundledThemes } from '../../../themes/bundled.ts'
 import type { ThemeDefinition } from '../../../themes/definition.ts'
+import { mixColour } from '../../../themes/mix.ts'
 
 /** Shared typography for the interactive map and its published cover. */
 export const webFontFamily = "'DejaVu Sans Mono', monospace"
-
-/** Shared sRGB mixing for explicit SVG colours and the web theme's graph paper. */
-export function mixColour(paper: string, ink: string, share: number): string {
-  const channel = (colour: string, index: number) => Number.parseInt(colour.slice(index, index + 2), 16)
-  const channels = [1, 3, 5].map(index => Math.round(channel(paper, index) * (1 - share) + channel(ink, index) * share)
-    .toString(16).padStart(2, '0')).join('')
-  return `#${channels}`
-}
 
 /** Brand signals shared by every theme. */
 export const accent = GROMA_ACCENT

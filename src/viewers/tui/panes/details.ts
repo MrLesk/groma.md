@@ -4,6 +4,7 @@ import { copiesOfSymbol, type OperationCopies } from '../../../architecture-find
 import { pairDescriptions, type RelationshipPair } from '../../relationship-text.ts'
 import { kindLabel } from '../../atoms/kind.ts'
 import type { ProjectProfile } from '../../../project-profile.ts'
+import { wrap } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
 import type { TerminalViewModel } from '../model.ts'
 import { KEYS_BOX } from '../keys.ts'
@@ -23,7 +24,7 @@ import type {
 } from '../../../types.ts'
 import type { TaskFileDiff } from '../../source/diff.ts'
 import type { CodeDeclaration, CodeFile, CodeSymbol } from '../../source/structure.ts'
-import { accent, bold, chunk, dim, kindMark, lineWidth, plain, styleRow, wrap, type Line, type PaneLines } from './text.ts'
+import { accent, bold, chunk, dim, kindMark, lineWidth, plain, styleRow, type Line, type PaneLines } from './text.ts'
 
 export const DETAILS_TABS: readonly DetailsTab[] = ['what', 'how', 'tasks']
 export const DETAILS_TAB_NAMES: Record<DetailsTab, string> = { what: 'What', how: 'How', tasks: 'Tasks' }

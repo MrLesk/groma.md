@@ -8,17 +8,21 @@ import { resolveProjectTree } from '../src/project-discovery.ts'
 import type { WorkItem, WorkSnapshot } from '../src/types.ts'
 import { readTaskDiff } from '../src/viewers/source/diff.ts'
 import { initialState, reduceViewer, type ViewerState } from '../src/viewers/tui/navigation.ts'
-import { projectWorld } from '../src/viewers/tui/projection.ts'
+import { litOf } from '../src/viewers/tui/navigation-lit.ts'
+import { mapOf } from '../src/viewers/tui/map/map.ts'
+import type { Zoom } from '../src/viewers/tui/map/zoom.ts'
+import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
 import {
   toggleShownStatus,
   initialWorkFocus,
   moveWorkFocus,
-  projectWork,
   reconcileWorkFocus,
   selectedWorkId,
+  taskMarks,
   workGroups,
+  type WorkFocus,
 } from '../src/viewers/tui/work/model.ts'
-import { mapViewportOf, mountProjects, navigationWorld, repositoryRoot, withFixture } from './helpers.ts'
+import { SCREEN, mountProjects, navigationWorld, repositoryRoot, withFixture } from './helpers.ts'
 
 const snapshot = (items: WorkItem[] = []): WorkSnapshot => ({
   statuses: ['To Do', 'In Progress', 'Done'],
@@ -87,6 +91,11 @@ test.concurrent('Work orders default, active and terminal groups while selecting
   assert.deepEqual(moveWorkFocus(model, header, 1).selection, header.selection)
 })
 
+/** The task marks on the map at one zoom. */
+function marksAt(model: TerminalViewModel, zoom: Zoom, focus?: WorkFocus) {
+  return taskMarks(model, mapOf(model, zoom, SCREEN).layout, focus)
+}
+
 test.concurrent('default-status work is mapped by default while its task group stays folded', () => {
   const work = snapshot([
     item('TASK-TODO', { status: 'To Do', references: ['cleft'] }),
@@ -94,21 +103,16 @@ test.concurrent('default-status work is mapped by default while its task group s
   ])
   const model = { ...navigationWorld(), work }
   const focus = initialWorkFocus(work, beforeWork())
-  const projection = projectWorld(model, {
-    viewport: mapViewportOf({ width: 120, height: 36 }),
-    currentId: 'observed:alpha',
-  })
-  const map = projectWork(model, projection, focus)
 
   assert.deepEqual(focus.expanded, ['In Progress'])
   assert.deepEqual(focus.shown, ['To Do', 'In Progress'])
-  assert.deepEqual(map.corners.map(corner => [corner.taskId, corner.stage]).sort(), [
+  assert.deepEqual(marksAt(model, 'containers', focus).map(mark => [mark.taskId, mark.stage]).sort(), [
     ['TASK-ACTIVE', 'progress'],
     ['TASK-TODO', 'todo'],
   ])
 })
 
-test.concurrent('Work projection shares modified-file and reference touch meaning with the web', () => {
+test.concurrent('a task marks and lights the containers of its modified files and of its references', () => {
   const base = navigationWorld()
   const model = {
     ...base,
@@ -122,31 +126,12 @@ test.concurrent('Work projection shares modified-file and reference touch meanin
       modifiedFiles: ['src/cleft.ts'],
     })]),
   }
-  const projection = projectWorld(model, {
-    viewport: mapViewportOf({ width: 120, height: 36 }),
-    currentId: 'observed:alpha',
-  })
-  const geometry = {
-    items: projection.items.map(item => [item.key, item.cellBounds]),
-    routes: projection.relationships.map(route => route.cellRoute),
-  }
-  const work = projectWork(model, projection, {
-    selection: { state: 'selected', taskId: 'TASK-1' },
-    before: beforeWork(),
-    shown: ['In Progress'],
-  })
+  const mark = (key: string, selected: boolean) => ({ key, taskId: 'TASK-1', others: 0, stage: 'progress' as const, selected })
+  assert.deepEqual(marksAt(model, 'containers'), [mark('observed:cleft', false), mark('observed:cright', false)])
 
-  const corner = (elementId: string, selected: boolean) => ({ elementId, taskId: 'TASK-1', others: 0, stage: 'progress', selected })
-  assert.deepEqual(projectWork(model, projection, undefined), {
-    corners: [corner('observed:cleft', false), corner('observed:cright', false)],
-    touched: new Set(),
-  })
-  assert.deepEqual([...work.touched].sort(), ['observed:cleft', 'observed:cright'])
-  assert.deepEqual(work.corners, [corner('observed:cleft', true), corner('observed:cright', true)])
-  assert.deepEqual({
-    items: projection.items.map(item => [item.key, item.cellBounds]),
-    routes: projection.relationships.map(route => route.cellRoute),
-  }, geometry)
+  const inWork = reduceViewer(model, initialState(model, SCREEN), 'toggle-work')
+  assert.deepEqual(marksAt(model, 'containers', inWork.work), [mark('observed:cleft', true), mark('observed:cright', true)])
+  assert.deepEqual([...litOf(model, inWork)!.involved], ['observed:cleft', 'observed:cright'])
 })
 
 test.concurrent('Work refresh preserves a valid task, initializes delayed work, and clears a removed task', () => {
@@ -162,13 +147,13 @@ test.concurrent('Work refresh preserves a valid task, initializes delayed work, 
   assert.equal(reconcileWorkFocus(snapshot(), cleared), cleared)
 })
 
-test.concurrent('a component task stands on its collapsed container at root and on its exact component inside', () => {
+test.concurrent('the task of a component stands on the box around it until a zoom draws the component', () => {
   const model = { ...navigationWorld(), work: snapshot([item('TASK-DEEP', { title: 'Deep', references: ['pleft'] })]) }
-  const viewport = mapViewportOf({ width: 120, height: 36 })
-  const root = projectWork(model, projectWorld(model, { viewport, currentId: 'observed:alpha' }), undefined).corners
-  assert.deepEqual(root.map(corner => corner.elementId), ['observed:cleft'])
-  const inside = projectWork(model, projectWorld(model, { viewport, level: 'components', currentId: 'observed:pmid' }), undefined).corners
-  assert.deepEqual(inside.map(corner => corner.elementId), ['observed:pleft'])
+  const zooms: readonly Zoom[] = ['system', 'containers', 'components', 'close-up']
+  assert.deepEqual(
+    zooms.map(zoom => marksAt(model, zoom).map(mark => mark.key)),
+    [['observed:alpha'], ['observed:cleft'], ['observed:pleft'], ['observed:pleft']],
+  )
 })
 
 test.concurrent('status toggles start with the default and without the final status and flip one status without moving the map', () => {
@@ -182,7 +167,7 @@ test.concurrent('status toggles start with the default and without the final sta
   assert.deepEqual(toggleShownStatus(first, 'Done').shown, ['To Do', 'In Progress', 'Done'])
   assert.deepEqual(toggleShownStatus(toggleShownStatus(first, 'Done'), 'Done').shown, ['To Do', 'In Progress'])
 
-  let state = reduceViewer(model, initialState(model), 'toggle-work')
+  let state = reduceViewer(model, initialState(model, SCREEN), 'toggle-work')
   state = reduceViewer(model, state, 'down')
   assert.deepEqual(state.work?.selection, { state: 'status', status: 'Done' })
   const folded = reduceViewer(model, state, 'enter')
@@ -190,12 +175,12 @@ test.concurrent('status toggles start with the default and without the final sta
   assert.ok(folded.work?.expanded?.includes('Done'))
   const toggled = reduceViewer(model, folded, 'toggle-selection')
   assert.deepEqual(toggled.work?.shown, ['To Do', 'In Progress', 'Done'])
-  assert.deepEqual([toggled.level, toggled.currentId, toggled.work?.selection], [state.level, state.currentId, state.work?.selection])
+  assert.deepEqual([toggled.zoom, toggled.currentId, toggled.work?.selection], [state.zoom, state.currentId, state.work?.selection])
 })
 
 test.concurrent('the component Tasks tab walks related tasks and Enter opens the record', () => {
   const model = { ...navigationWorld(), work: snapshot([item('TASK-HERE', { title: 'Here', references: ['pmid'], acceptanceCriteriaCompleted: 1, acceptanceCriteriaCount: 3 })]) }
-  let state: ViewerState = { ...initialState(model), currentId: 'observed:pmid', level: 'components', focus: 'details', detailsTab: 'tasks' }
+  let state: ViewerState = { ...initialState(model, SCREEN), currentId: 'observed:pmid', zoom: 'components', focus: 'details', detailsTab: 'tasks' }
   state = reduceViewer(model, state, 'down')
   state = reduceViewer(model, state, 'down')
   assert.equal(state.actionCursor, 'TASK-HERE')

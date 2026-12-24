@@ -1,9 +1,8 @@
 import type { ArchitectureSearch } from '../../search.ts'
 import type { TerminalViewModel } from './model.ts'
-import { syncTree } from './navigation-selection.ts'
+import { goToElement } from './navigation-selection.ts'
 import type { ViewerState } from './navigation.ts'
-import { levelFor } from './navigation-spatial.ts'
-import type { AnnotatedElement, TerminalLevel } from '../../types.ts'
+import type { AnnotatedElement } from '../../types.ts'
 
 export type SearchInput =
   | { type: 'open' }
@@ -18,8 +17,8 @@ export interface SearchState {
   query: string
   index: number
   matches: AnnotatedElement[]
-  /** The view to restore when search is cancelled. */
-  before: { level: TerminalLevel; currentId?: string }
+  /** What Escape returns to. */
+  before: ViewerState
 }
 
 /** The current match drives selection live; no match leaves the view alone. */
@@ -27,11 +26,22 @@ function followMatch(world: TerminalViewModel, state: ViewerState): ViewerState 
   const search = state.search
   if (!search) return state
   const match = search.matches[search.index]
-  if (!match) return state
-  return syncTree(world, state, {
-    level: levelFor(match),
-    currentId: match.representationId,
-  })
+  return match === undefined ? state : goToElement(world, state, match)
+}
+
+function find(architectureSearch: ArchitectureSearch, query: string): AnnotatedElement[] {
+  return architectureSearch.find(query).map(result => result.element)
+}
+
+/** An open search looks again in a newly read architecture. The current match stays; when it is gone, the best one takes its place. */
+export function searchAgain(world: TerminalViewModel, architectureSearch: ArchitectureSearch, state: ViewerState): ViewerState {
+  const { search } = state
+  if (search === undefined) return state
+  const matches = find(architectureSearch, search.query)
+  const current = search.matches[search.index]?.representationId
+  const index = matches.findIndex(match => match.representationId === current)
+  const next = { ...state, search: { ...search, matches, index: Math.max(0, index) } }
+  return index < 0 ? followMatch(world, next) : next
 }
 
 export function reduceSearch(
@@ -41,15 +51,7 @@ export function reduceSearch(
   input: SearchInput,
 ): ViewerState {
   if (input.type === 'open') {
-    return {
-      ...state,
-      search: {
-        query: '',
-        index: 0,
-        matches: [],
-        before: { level: state.level, currentId: state.currentId },
-      },
-    }
+    return { ...state, search: { query: '', index: 0, matches: [], before: state } }
   }
   const search = state.search
   if (!search) return state
@@ -57,11 +59,8 @@ export function reduceSearch(
     const query = input.type === 'char'
       ? search.query + input.char
       : search.query.slice(0, -1)
-    const matches = architectureSearch.find(query).map(result => result.element)
-    return followMatch(world, {
-      ...state,
-      search: { ...search, query, matches, index: 0 },
-    })
+    const matches = find(architectureSearch, query)
+    return followMatch(world, { ...state, search: { ...search, query, matches, index: 0 } })
   }
   if (input.type === 'next' || input.type === 'previous') {
     const count = search.matches.length
@@ -73,9 +72,6 @@ export function reduceSearch(
   if (input.type === 'accept') {
     return { ...state, search: undefined }
   }
-  return syncTree(world, state, {
-    search: undefined,
-    level: search.before.level,
-    currentId: search.before.currentId,
-  })
+  // The outline of the source files is read again, because it may have arrived during the search.
+  return { ...search.before, screen: state.screen, codeStructure: undefined }
 }

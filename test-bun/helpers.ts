@@ -3,7 +3,6 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
-import { DETAILS_PANE_WIDTH, HIERARCHY_PANE_WIDTH, type PaneVisibility } from '../src/viewers/tui/layout.ts'
 import { sheetScene } from '../src/sheet/scene.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
 import type {
@@ -64,26 +63,8 @@ export const openclawFixtureRoot = path.join(
 
 export { loadTerminalModel as terminalModel } from '../src/view-host.ts'
 
-/** Where the screen puts its panes at a terminal size: one row above and below, the frames, and the recap row. */
-export function paneLayout(width: number, height: number, panes: PaneVisibility = { hierarchy: true, details: true }) {
-  const body = { y: 2, height: Math.max(1, height - 4) }
-  const detailsWidth = panes.details ? DETAILS_PANE_WIDTH : 0
-  const hierarchy = { x: 0, ...body, width: panes.hierarchy ? HIERARCHY_PANE_WIDTH : 0 }
-  const details = { x: Math.max(hierarchy.width, width - detailsWidth), ...body, width: detailsWidth }
-  const map = { x: hierarchy.width, ...body, width: Math.max(3, details.x - hierarchy.width) }
-  return {
-    header: { x: 0, y: 1, width, height: 1 },
-    hierarchy,
-    map,
-    mapViewport: { x: map.x + 1, y: map.y + 1, width: Math.max(1, map.width - 2), height: Math.max(1, map.height - 3) },
-    details,
-    footer: { x: 0, y: height - 2, width, height: 1 },
-  }
-}
-
-export function mapViewportOf(size: { width: number; height: number }): Bounds {
-  return paneLayout(size.width, size.height).mapViewport
-}
+/** A terminal of an ordinary size, for the tests that do not depend on it. */
+export const SCREEN = { width: 120, height: 36 }
 
 export function box(
   id: string,

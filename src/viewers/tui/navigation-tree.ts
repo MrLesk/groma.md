@@ -1,8 +1,7 @@
 import type { TerminalViewModel } from './model.ts'
 import type { ViewerAction, ViewerState } from './navigation.ts'
-import { syncTree } from './navigation-selection.ts'
+import { goToElement } from './navigation-selection.ts'
 import { toggleFlow } from './flow-navigation.ts'
-import { levelFor } from './navigation-spatial.ts'
 import { semanticTreeRows, type TreeRow, type TreeState } from './tree.ts'
 
 function expandRow(tree: TreeState, id: string): TreeState {
@@ -26,9 +25,8 @@ function foldRow(world: TerminalViewModel, current: ViewerState, row: TreeRow): 
 function openRow(world: TerminalViewModel, current: ViewerState, row: TreeRow): ViewerState {
   const element = world.elements.find(item => item.representationId === row.id)
   if (element === undefined) return current
-  return syncTree(world, current, {
+  return goToElement(world, current, element, {
     tree: row.hasChildren && !row.expanded ? expandRow(current.tree, row.id) : current.tree,
-    level: levelFor(element), currentId: element.representationId,
   })
 }
 
@@ -38,11 +36,13 @@ export function reduceTree(world: TerminalViewModel, current: ViewerState, actio
   const rows = semanticTreeRows(world, current.currentId === undefined ? [] : [current.currentId], current.tree)
   const ids = [...flows.map(flow => flow.id), ...rows.map(row => row.id)]
   if (ids.length === 0) return current
-  const index = Math.max(0, ids.indexOf(current.tree.cursor ?? ''))
+  // Without a cursor the first arrow lands on the first row.
+  const index = ids.indexOf(current.tree.cursor ?? '')
   if (action === 'up' || action === 'down') {
     const next = ids[Math.max(0, Math.min(ids.length - 1, index + (action === 'down' ? 1 : -1)))]!
     return { ...current, tree: { ...current.tree, cursor: next } }
   }
+  if (index < 0) return current
   if (index < flows.length) return action === 'enter' || action === 'toggle-selection'
     ? toggleFlow(current, ids[index]!) : current
   const cursor = rows[index - flows.length]!

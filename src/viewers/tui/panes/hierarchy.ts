@@ -66,7 +66,7 @@ export function hierarchyLines(
 export function legendLines(theme: ViewerTheme, width: number): Line[] {
   return [
     [dim(theme, '─'.repeat(width))],
-    ...legendKinds.map(kinds => [plain(theme, ` ${kinds.map(kind => `${kindGlyph(kind)} ${kindLabel(kind)}`).join('  ')}`)]),
+    ...legendKinds.map(kinds => [plain(theme, kinds.map(kind => ` ${kindGlyph(kind)} ${kindLabel(kind)}`).join(''))]),
   ]
 }
 

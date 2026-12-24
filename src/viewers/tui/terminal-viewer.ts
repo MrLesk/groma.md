@@ -2,47 +2,30 @@ import type { CliRenderer, KeyEvent } from '@opentui/core'
 
 import { isEmptyWorld } from '../../empty-world.ts'
 import { createArchitectureSearch } from '../../search.ts'
-import { litLegs, projectFlowStep } from './flow.ts'
-import { panesForWidth, terminalLayout } from './layout.ts'
-import {
-  clickTreeRow,
-  defaultSelection,
-  initialState,
-  litAction,
-  reduceViewer,
-  selectMapItem,
-} from './navigation.ts'
-import type { ViewerAction, ViewerState } from './navigation.ts'
-import { MAP_KEYS } from './keys.ts'
-import { reduceSearch } from './navigation-search.ts'
-import type { SearchInput } from './navigation-search.ts'
-import { viewerTheme } from './atoms/theme.ts'
-import { paintMap } from './paint.ts'
-import { mountScreen } from './panes/screen.ts'
-import { screenView } from './panes/view.ts'
-import { depthFor, depthKey, itemAt, projectWorld } from './projection.ts'
-import { firstPlaced } from './navigation-spatial.ts'
-import { ease, glide, morph } from './projection-motion.ts'
-import type { TerminalProjection } from './projection.ts'
-import type { TerminalCamera } from './projection-camera.ts'
-import type { TerminalViewModel } from './model.ts'
-import { reconcileWorkFocus, workView } from './work/model.ts'
-import type { TerminalLevel, WorkItemDetails } from '../../types.ts'
+import type { WorkItemDetails } from '../../types.ts'
 import type { TaskDiffPayload } from '../source/diff.ts'
 import type { CodeFile } from '../source/structure.ts'
+import { mapColors } from './atoms/colors.ts'
+import { MAP_KEYS } from './keys.ts'
+import { terminalLayout } from './layout.ts'
+import { nextCamera, type MapView } from './map/camera.ts'
+import type { Lit } from './map/lit.ts'
+import { MovingMap } from './map/moving-map.ts'
+import { nextZoom } from './map/zoom.ts'
+import type { TerminalViewModel } from './model.ts'
 import { clickHistoryRevision } from './navigation-history.ts'
-
-/** Motion frames: a pan glides, a depth change or world update morphs a little longer. */
-const MOTION_MS = 24
-const PAN_FRAMES = 6
-const MORPH_FRAMES = 10
-/** Pulses advance one cell per step along a lit flow; nothing else on the map moves on its own. */
-const PULSE_MS = 90
+import { litOf } from './navigation-lit.ts'
+import { clickMap, elementUnder, mapViewOf, panBy, shownMap, zoomTo } from './navigation-map.ts'
+import { reduceSearch } from './navigation-search.ts'
+import type { SearchInput } from './navigation-search.ts'
+import { clickTreeRow, initialState, reduceViewer, withNewWorld } from './navigation.ts'
+import type { ViewerAction, ViewerState } from './navigation.ts'
+import { mountScreen } from './panes/screen.ts'
+import { screenView } from './panes/view.ts'
+import { taskMarks } from './work/model.ts'
 
 interface ViewerOptions {
   openPluginSettings?: () => Promise<void>
-  level?: TerminalLevel
-  currentId?: string
   onRefresh?: () => void | Promise<void>
   /** The full record of one task, read when the details pane opens it. */
   readTask?: (id: string) => Promise<WorkItemDetails>
@@ -61,12 +44,12 @@ export interface TerminalViewer {
   destroy(): void
   refresh(): Promise<void>
   update(next: TerminalViewModel): void
-  setView(next: {
-    level?: TerminalLevel
-    currentId?: string
-  }): void
 }
 
+/**
+ * One terminal session. Every key and every move of the mouse makes the next state, and `repaint` shows it:
+ * the panes at once, the map with a short way to its new place.
+ */
 export function mountTerminalViewer(
   renderer: CliRenderer,
   response: TerminalViewModel,
@@ -74,145 +57,63 @@ export function mountTerminalViewer(
 ): TerminalViewer {
   let viewModel = response
   let architectureSearch = createArchitectureSearch(response.elements)
-  let state: ViewerState = {
-    ...initialState(response),
-    panes: panesForWidth(renderer.width),
-    terminalWidth: renderer.width,
-    ...(options.level === undefined ? {} : { level: options.level }),
-    ...(options.currentId === undefined ? {} : { currentId: options.currentId }),
-  }
+  let state = initialState(response, renderer)
+  let colors = mapColors()
   let closed = false
   let pluginSettingsOpen = false
-  const theme = viewerTheme()
-  // Each depth keeps its own camera, so returning to it finds the map where it was.
-  const cameras = new Map<string, TerminalCamera>()
-  // Map clicks resolve against the projection last painted; motion moves from what the map showed.
-  let lastProjection: TerminalProjection | undefined
-  let motion: { from: TerminalProjection; to: TerminalProjection; frame: number; frames: number; morph: boolean } | undefined
-  // After the wheel or a drag, the camera stays where it was put until the selection moves.
-  let freeCamera = false
-  let pulsePhase = 0
-  let frameTimer: ReturnType<typeof setTimeout> | undefined
+  /** The map as it was last shown. The camera goes on from there. */
+  let shown: MapView | undefined
   let loadingRevision: string | null | false = false
-  const screen = mountScreen(renderer, theme, {
-    onMapResize: () => repaint(),
+  const screen = mountScreen(renderer, {
+    onResize: () => repaint({ moves: false }),
     onHierarchyRow(id) {
       transition(state.history === undefined
         ? clickTreeRow(viewModel, state, id)
         : clickHistoryRevision(viewModel, state, id))
     },
-    onMapCell(x, y) {
-      const item = lastProjection === undefined ? undefined : itemAt(lastProjection.items, x, y)
-      // A collapsed group opens on its first component.
-      const id = item?.representationId ?? firstPlaced(viewModel, item?.members ?? [])
-      if (id !== undefined) {
-        transition(selectMapItem(viewModel, state, id))
-      }
+    onZoomName: zoom => transition(zoomTo(viewModel, state, zoom)),
+    onClick: at => transition(clickMap(viewModel, state, at), elementUnder(viewModel, state, at)),
+    onDoubleClick: at => transition(reduceViewer(viewModel, state, 'closer'), elementUnder(viewModel, state, at)),
+    onPan(by) {
+      state = panBy(state, by)
+      repaint({ moves: false })
     },
-    onMapPan(dx, dy) {
-      const shown = lastProjection
-      if (shown === undefined) return
-      // The hand moves the map directly; the projection holds the moved camera inside the map.
-      cameras.set(shown.depth, { x: shown.camera.x + dx, y: shown.camera.y + dy })
-      freeCamera = true
-      motion = undefined
-      repaint('instant')
-    },
+    onZoom: (step, at) => transition(zoomTo(viewModel, state, nextZoom(state.zoom, step)), elementUnder(viewModel, state, at)),
   })
+  const map = new MovingMap(screen.map)
 
-  function project() {
-    const lit = litAction(viewModel, state)
-    const taskView = workView(viewModel, state.work)
-    const flowAttention = state.actionStep === undefined
-      ? undefined
-      : litLegs(viewModel, lit)[state.actionStep]?.target
-    const level = taskView?.level ?? state.level
-    const currentId = taskView?.currentId ?? state.currentId
-    const viewport = screen.mapViewport()
-    const depth = depthKey(depthFor(viewModel, level, currentId, viewport))
-    const projection = projectWorld(viewModel, {
-      viewport,
-      level,
-      currentId,
-      attentionIds: taskView?.attentionIds ?? (flowAttention === undefined ? [] : [flowAttention]),
-      camera: cameras.get(depth),
-      follow: !freeCamera,
-    })
-    cameras.set(depth, projection.camera)
-    return projection
-  }
-
-  /** What the map shows right now, part way through any motion. */
-  function displayed(): TerminalProjection | undefined {
-    if (motion === undefined) return lastProjection
-    const t = ease(motion.frame / motion.frames)
-    return motion.morph ? morph(motion.from, motion.to, t) : glide(motion.from, motion.to, t)
-  }
-
-  /** Moving starts from the displayed frame: a new depth or world morphs, a new camera glides. */
-  function startMotion(next: TerminalProjection, worldChanged: boolean): void {
-    const shown = displayed()
-    if (shown === undefined) return
-    const morphs = worldChanged || shown.depth !== next.depth
-    const pans = shown.camera.x !== next.camera.x || shown.camera.y !== next.camera.y
-    if (!morphs && !pans) return
-    motion = { from: shown, to: next, frame: 0, frames: morphs ? MORPH_FRAMES : PAN_FRAMES, morph: morphs }
-  }
-
-  function paintFrame(): void {
-    if (closed || screen.map.isDestroyed || lastProjection === undefined) return
-    clearTimeout(frameTimer)
-    const lit = litAction(viewModel, state)
-    const frame = displayed()!
-    const pulsing = motion === undefined && viewModel.flows.some(flow => flow.id === lit.id)
-    paintMap(screen.map.frameBuffer, frame, viewModel, theme, {
-      lit,
-      step: projectFlowStep(viewModel, lastProjection, lit.id, state.actionStep),
-      workFocus: state.work,
-      workList: state.workList,
-      ...(pulsing ? { animationPhase: pulsePhase } : {}),
-    })
-    screen.map.requestRender()
-    nextFrame(pulsing)
-  }
-
-  /** Motion advances quickly, pulses at their own pace; a settled map paints once more without pulses, then rests. */
-  function nextFrame(pulsing: boolean): void {
-    if (motion !== undefined) {
-      motion = motion.frame + 1 >= motion.frames ? undefined : { ...motion, frame: motion.frame + 1 }
-      frameTimer = setTimeout(paintFrame, MOTION_MS)
-    } else if (pulsing) {
-      pulsePhase += 1
-      frameTimer = setTimeout(paintFrame, PULSE_MS)
-    } else if (pulsePhase !== 0) {
-      pulsePhase = 0
-      frameTimer = setTimeout(paintFrame, 0)
-    }
-  }
-
-  /** Paints the current state: a world update morphs into it, a pan by hand jumps, anything else glides. */
-  function repaint(change?: 'world' | 'instant'): void {
+  /** Shows the state. The hand and the size of the terminal move the map at once, anything else moves it a short way. */
+  function repaint({ moves = true, pointed }: { moves?: boolean; pointed?: string } = {}): void {
     if (closed || screen.map.isDestroyed) return
-    const map = screen.mapViewport()
-    state = { ...state, terminalWidth: renderer.width, mapSize: { width: map.width, height: map.height } }
-    if (!terminalLayout(state).map && lastProjection !== undefined) {
-      screen.apply(screenView(theme, viewModel, state, lastProjection, litAction(viewModel, state), undefined))
-      return
-    }
-    const projection = project()
-    const lit = litAction(viewModel, state)
-    if (state.work === undefined && state.currentId === undefined) {
-      state = { ...state, currentId: projection.currentId ?? undefined }
-    }
-    if (change !== 'instant') startMotion(projection, change === 'world')
-    lastProjection = projection
-    paintFrame()
-    screen.apply(screenView(theme, viewModel, state, projection, lit, projectFlowStep(viewModel, projection, lit.id, state.actionStep)))
+    state = { ...state, screen: { width: renderer.width, height: renderer.height } }
+    const lit = litOf(viewModel, state)
+    const view = mapViewOf(viewModel, state, lit)
+    screen.apply(screenView({ world: viewModel, state, lit, layout: view.layout }, colors))
+    if (isEmptyWorld(viewModel)) map.showEmpty(viewModel.project?.title ?? '', colors)
+    else if (terminalLayout(state).map) showMap(view, lit, moves, pointed)
+  }
+
+  function showMap(view: MapView, lit: Lit | undefined, moves: boolean, pointed: string | undefined): void {
+    const camera = nextCamera(shown, view, pointed)
+    state = { ...state, camera }
+    shown = { ...view, camera }
+    // While a flow is lit, its ends carry the marks.
+    const tasks = lit?.isFlow ? [] : taskMarks(viewModel, view.layout, state.work, state.workList)
+    map.show({ map: shownMap(viewModel, state), camera, lit, tasks, colors }, moves)
+  }
+
+  /** The map stands on the terminal's own background, also when that changes while the viewer is open. */
+  function takeBackground({ defaultBackground }: { defaultBackground: string | null }): void {
+    const next = mapColors(defaultBackground ?? undefined)
+    if (next.paper === colors.paper) return
+    colors = next
+    repaint({ moves: false })
   }
 
   function release(): void {
-    clearTimeout(frameTimer)
+    map.stop()
     renderer.keyInput.off('keypress', onKeypress)
+    renderer.off('palette', takeBackground)
     renderer.off('destroy', onRendererDestroy)
   }
 
@@ -236,50 +137,17 @@ export function mountTerminalViewer(
 
   function update(next: TerminalViewModel): void {
     if (closed) return
-    const revisionChanged = next.revision?.id !== viewModel.revision?.id
-    const worldChanged = next.sheet !== viewModel.sheet
-    viewModel = next
     architectureSearch = createArchitectureSearch(next.elements)
-    const work = next.revision === undefined ? reconcileWorkFocus(next.work, state.work) : undefined
-    const currentId = next.elements.some(element => element.representationId === state.currentId)
-      ? state.currentId
-      : defaultSelection(next, state.level)?.representationId
-    state = {
-      ...state,
-      currentId,
-      work,
-      revisionId: next.revision?.id,
-      ...(revisionChanged ? {
-        taskRecord: undefined,
-        sourceView: undefined,
-        diffView: undefined,
-        codeStructure: undefined,
-      } : {}),
-    }
-    repaint(worldChanged ? 'world' : undefined)
+    const kept = withNewWorld(viewModel, next, state, architectureSearch)
+    viewModel = next
+    transition(kept)
   }
 
-  function actionFor(key: KeyEvent): ViewerAction | undefined {
-    return MAP_KEYS.find(entry => entry.name === key.name && Boolean(entry.ctrl) === key.ctrl)?.action
-  }
-
-
-  function searchInputFor(key: KeyEvent): SearchInput | undefined {
-    if (key.name === 'return') return { type: 'accept' }
-    if (key.name === 'backspace') return { type: 'delete' }
-    if (key.name === 'down') return { type: 'next' }
-    if (key.name === 'up') return { type: 'previous' }
-    if (key.name === 'space') return { type: 'char', char: ' ' }
-    if (key.name?.length === 1 && !key.ctrl) return { type: 'char', char: key.name }
-    return undefined
-  }
-
-  /** A user action: the map moves to its new state, and a new selection takes the camera back from the hand. */
-  function transition(next: ViewerState): void {
-    if (next.currentId !== state.currentId || next.level !== state.level) freeCamera = false
+  /** The state changes, what it lacks is read, and the screen follows. `pointed` is the element under the mouse. */
+  function transition(next: ViewerState, pointed?: string): void {
     state = next
     loadPending()
-    repaint()
+    repaint({ pointed })
   }
 
   function loadPendingRevision(): void {
@@ -328,33 +196,28 @@ export function mountTerminalViewer(
     repaint()
   }
 
-  function onSearchKey(key: KeyEvent): void {
-    if (key.name === 'escape') {
-      state = reduceSearch(viewModel, architectureSearch, state, { type: 'cancel' })
-      repaint()
-      return
-    }
-    const input = searchInputFor(key)
-    if (!input) return
-    transition(reduceSearch(viewModel, architectureSearch, state, input))
+  function actionFor(key: KeyEvent): ViewerAction | undefined {
+    if (key.ctrl) return undefined
+    return MAP_KEYS.find(({ name, shift = key.shift }) => name === key.name && shift === key.shift)?.action
   }
 
-  function handleNonSearchKey(key: KeyEvent): boolean {
-    if (key.name === '/' && state.work === undefined) {
-      state = reduceSearch(viewModel, architectureSearch, state, { type: 'open' })
-      repaint()
-    } else if (key.name === 'escape') {
-      transition(reduceViewer(viewModel, state, 'dismiss'))
-    } else if (key.name === 'r' && !key.ctrl) {
-      void refresh()
-    } else return false
-    return true
+  function searchInputFor(key: KeyEvent): SearchInput | undefined {
+    if (key.name === 'escape') return { type: 'cancel' }
+    if (key.name === 'return') return { type: 'accept' }
+    if (key.name === 'backspace') return { type: 'delete' }
+    if (key.name === 'down') return { type: 'next' }
+    if (key.name === 'up') return { type: 'previous' }
+    if (key.name === 'space') return { type: 'char', char: ' ' }
+    if (key.name?.length === 1 && !key.ctrl) return { type: 'char', char: key.name }
+    return undefined
   }
 
-  function handleEmptyWorldKey(key: KeyEvent): boolean {
-    if (!isEmptyWorld(viewModel)) return false
-    if (key.name === 'escape' || key.name === 'q') destroy()
-    else if (key.name === 'r' && !key.ctrl) void refresh()
+  /** The keys that do more than change the state. */
+  function handleSessionKey(key: KeyEvent): boolean {
+    if (key.ctrl) return false
+    if (key.name === 'q' || (key.name === 'escape' && isEmptyWorld(viewModel))) destroy()
+    else if (key.name === 'r') void refresh()
+    else return isEmptyWorld(viewModel)
     return true
   }
 
@@ -378,36 +241,26 @@ export function mountTerminalViewer(
 
   function onKeypress(key: KeyEvent): void {
     if (globalKey(key)) return
-    if (handleEmptyWorldKey(key)) return
-    if (state.search) {
-      onSearchKey(key)
+    if (state.search !== undefined) {
+      const input = searchInputFor(key)
+      if (input !== undefined) transition(reduceSearch(viewModel, architectureSearch, state, input))
       return
     }
-    if (handleNonSearchKey(key)) return
+    if (handleSessionKey(key)) return
+    if (key.name === '/' && state.work === undefined) {
+      transition(reduceSearch(viewModel, architectureSearch, state, { type: 'open' }))
+      return
+    }
     const action = actionFor(key)
-    if (!action) return
-    transition(reduceViewer(viewModel, state, action))
+    if (action !== undefined) transition(reduceViewer(viewModel, state, action))
   }
 
   renderer.keyInput.on('keypress', onKeypress)
+  renderer.on('palette', takeBackground)
   renderer.once('destroy', onRendererDestroy)
+  // A renderer without a terminal has no background to report.
+  renderer.getPalette().then(takeBackground, () => {})
   repaint()
 
-  return {
-    closed: renderer.closed,
-    destroy,
-    refresh,
-    update,
-    setView(next: {
-      level?: TerminalLevel
-      currentId?: string
-      }) {
-      state = {
-        ...state,
-        level: next.level ?? state.level,
-        currentId: next.currentId ?? state.currentId,
-      }
-      repaint()
-    },
-  }
+  return { closed: renderer.closed, destroy, refresh, update }
 }

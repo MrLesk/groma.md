@@ -84,11 +84,14 @@ export async function startTerminalViewer(
   }
   const renderer = options.renderer ?? await createCliRenderer({
     clearOnShutdown: true,
-    consoleMode: 'disabled',
+    // A message printed over the map would tear it, such as that of a Backlog watch without a Backlog project.
+    consoleMode: 'console-overlay',
     exitOnCtrlC: false,
     screenMode: 'alternate-screen',
     useMouse: true,
   })
+  // The map stands on the terminal's own background, so ask for it while the project is read. The viewer takes the answer.
+  void renderer.getPalette().catch(() => {})
 
   try {
     revisions = await listGromaRevisions(repositoryRoot)
@@ -141,7 +144,6 @@ export async function startTerminalViewer(
         viewer.destroy()
       },
       refresh: () => viewer.refresh(),
-      setView: next => viewer.setView(next),
       update: next => viewer.update(next),
     }
   } catch (error) {

@@ -14,9 +14,9 @@ ArchitectureWorld → sheetScene (blueprint sheet) → TUI plugin
 
 ## What every viewer does
 
-- Show one world, one box per element. Drafted elements are ghosts.
-- Let someone walk System Context, Containers, and Components without
-  moving the architecture.
+- Show one world, one place per element. Drafted elements are ghosts.
+- Let someone walk System Context, Containers, and Components with everything
+  on the side where the sheet has it.
 - Leave changes to `groma draft`, `groma edit` and `groma accept`; no
   viewer edits architecture.
 - Leave when asked, without leaving presentation state in the model.
@@ -43,7 +43,7 @@ architecture and sheet; it does not lay the map out again.
 `groma view` calls `startTerminalViewer` in `src/view-host.ts`. The host loads
 the annotated architecture, composes its sheet, projects the Backlog work read
 so far with `projectActiveWork`, and mounts
-`mountTerminalViewer(renderer, viewModel, { palette, onRefresh })`. It then
+`mountTerminalViewer(renderer, viewModel, options)`. It then
 pulls work with `workSource.read()` and starts three watches: `watchScan` for
 source folds, `watchArchitecture` for architecture Markdown, and
 `workSource.watch` for work-source notifications from the Backlog CLI stream.
@@ -53,19 +53,18 @@ composition before calling the plugin's `update`. Work refreshes read Backlog
 and call `update` with new markers over the cached map. When the plugin's
 `closed` promise settles, the host stops all three watches. The host's
 `destroy` marks the viewer closed, stops the watches and destroys the plugin;
-its `refresh`, `update` and `setView` pass through to the plugin.
+its `refresh` and `update` pass through to the plugin.
 
 The TUI plugin is `mountTerminalViewer(renderer, viewModel, options)` in
-`src/viewers/tui/terminal-viewer.ts`; `options` may carry `level`,
-`currentId`, `camera`, `palette` and `onRefresh`. It returns a handle:
+`src/viewers/tui/terminal-viewer.ts`. Through `options` the host supplies what
+the viewer cannot read itself: `onRefresh`, `openPluginSettings`, and the readers
+of a task, a revision, a source file, its structure and a task's diffs. It returns a handle:
 
 - `closed`: a promise that settles when the viewer leaves;
 - `destroy()`: leaves, see below;
 - `refresh()`: asks the host for the world again through `onRefresh`;
-- `update(next)`: replaces the view model and repaints, keeping level,
-  selection, focus and camera;
-- `setView({ level, currentId, camera })`: moves the view without a key
-  press; every field is optional.
+- `update(next)`: replaces the view model and repaints, keeping zoom,
+  selection, focus and camera.
 
 Work comes through the public `@groma/work-source` contract: `read()`
 resolves the configured workflow and available Backlog tasks, and
@@ -94,7 +93,7 @@ Leave when asked means `destroy`, which Ctrl+C calls. The plugin marks
 itself closed, removes its frame callback and key listener, settles
 `closed`, and destroys the renderer, which restores the terminal. When
 the renderer is destroyed from outside, the plugin releases the same way
-without destroying it again. Level, selection, focus and camera live only
+without destroying it again. Zoom, selection, focus and camera live only
 in the plugin's state; the world is never changed on the way out.
 
 The [TUI viewer](tui/index.md) is one plugin. The [web

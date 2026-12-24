@@ -1,10 +1,11 @@
 import type { PaneVisibility } from '../layout.ts'
-import type { TerminalLevel, WorkItem, WorkSnapshot } from '../../../types.ts'
-import { touchedElements, type WorkStage } from '../../../work/pins.ts'
+import type { WorkItem, WorkSnapshot } from '../../../types.ts'
+import { stageOf, touchedElements } from '../../../work/pins.ts'
 import { toggleWorkStatus, workStatusFilters } from '../../../work/status-filter.ts'
+import type { TaskMark } from '../map/drawing/marks.ts'
+import type { MapLayout } from '../map/layout/layout.ts'
 import type { TerminalViewModel } from '../model.ts'
-import type { TerminalProjection } from '../projection.ts'
-import { visibleItemFor } from '../projection-sheet.ts'
+import type { ViewerState } from '../navigation.ts'
 
 export interface WorkPresentationSnapshot {
   panes: PaneVisibility
@@ -37,28 +38,6 @@ export type WorkRow =
 export interface WorkGroup {
   status: string
   items: WorkItem[]
-}
-
-/** The corner of a touched shape: the task naming it and how many other shown tasks touch it. */
-export interface WorkCorner {
-  /** The drawn shape's key: the element itself, or the collapsed group or container standing for it. */
-  elementId: string
-  taskId: string
-  others: number
-  stage: WorkStage
-  selected: boolean
-}
-
-export interface WorkMap {
-  corners: WorkCorner[]
-  /** Keys of the drawn shapes the selected task touches. */
-  touched: Set<string>
-}
-
-export interface WorkView {
-  level: TerminalLevel
-  currentId: string
-  attentionIds: string[]
 }
 
 const itemsOf = (work: WorkSnapshot | undefined): WorkItem[] => work?.items ?? []
@@ -128,6 +107,22 @@ export function initialWorkFocus(
   }
 }
 
+/** Ends Work focus. The panes and the details are as before it, and the list keeps its open and its shown statuses. */
+export function closeWork(current: ViewerState): ViewerState {
+  const { work } = current
+  if (work === undefined) return current
+  return {
+    ...current,
+    work: undefined,
+    workList: { shown: work.shown, expanded: work.expanded },
+    panes: work.before.panes,
+    detailsScroll: work.before.detailsScroll,
+    actionCursor: work.before.actionCursor,
+    taskRecord: undefined,
+    diffView: undefined,
+  }
+}
+
 /** The Work focus list: each status with its count and, when it is a toggle, then its tasks. */
 export function workRows(model: TerminalViewModel, settings?: WorkListSettings, elementId?: string): WorkRow[] {
   const toggles = new Set(mappedStatuses(model))
@@ -172,7 +167,7 @@ export function moveWorkFocus(model: TerminalViewModel, focus: WorkFocus, step: 
   return { ...focus, selection: workRowSelection(row) }
 }
 
-/** Shows or hides one status's tasks on the map, in the corners and in the recap marks. */
+/** Shows or hides one status's tasks on the map. */
 export function toggleShownStatus(focus: WorkFocus, status: string): WorkFocus {
   return { ...focus, shown: toggleWorkStatus({ available: [], enabled: focus.shown }, status).enabled }
 }
@@ -190,55 +185,28 @@ export function reconcileWorkFocus(
   return initialWorkFocus(work, focus.before)
 }
 
-/** The smallest terminal scope that can show every touched element for one task. */
-export function workView(
-  model: TerminalViewModel,
-  focus: WorkFocus | undefined,
-): WorkView | undefined {
-  const task = selectedWorkItem(model.work, focus)
-  if (task === undefined) return undefined
-  const attentionIds = touchedElements(task, model)
-  if (attentionIds.length === 0) return undefined
-  const elements = new Map(model.elements.map(element => [element.representationId, element]))
-  const containerOf = (id: string): string | undefined => {
-    let element = elements.get(id)
-    while (element !== undefined && element.kind !== 'container') {
-      element = element.parent === null ? undefined : elements.get(element.parent)
-    }
-    return element?.representationId
-  }
-  const containers = attentionIds.map(containerOf)
-  const container = containers[0]
-  const level = container !== undefined && containers.every(id => id === container)
-    ? 'components'
-    : 'context'
-  return { level, currentId: attentionIds[0]!, attentionIds }
-}
-
 /**
- * Every drawn shape's corner and the shapes the selected task touches, counting only the shown statuses. Work on an
- * element this depth does not draw stands on the shape that does: its collapsed group or container.
+ * The task mark on every box and name of the map that a task touches, counting only the shown statuses. Work on an
+ * element that a zoom does not draw stands on the box around it.
  */
-export function projectWork(
+export function taskMarks(
   model: TerminalViewModel,
-  projection: TerminalProjection,
+  { places }: MapLayout,
   focus: WorkFocus | undefined,
   settings?: WorkListSettings,
-): WorkMap {
-  const visibleIds = (item: WorkItem): Set<string> => new Set(touchedElements(item, model)
-    .flatMap(id => visibleItemFor(model, projection.items, id)?.key ?? []))
-  const selected = selectedWorkItem(model.work, focus)
-  const touched = selected === undefined ? new Set<string>() : visibleIds(selected)
+): TaskMark[] {
+  const { work } = model
+  if (work === undefined) return []
+  const selected = selectedWorkId(focus)
   const shown = new Set(shownStatuses(model, focus ?? settings))
-  const terminal = model.work?.statuses.at(-1)
-  const stageOf = (item: WorkItem): WorkStage => item.status === model.work?.defaultStatus ? 'todo' : item.status === terminal ? 'done' : 'progress'
-  const byElement = new Map<string, WorkItem[]>()
-  for (const item of workGroups(model.work).flatMap(group => group.items).filter(item => shown.has(item.status))) {
-    for (const elementId of visibleIds(item)) byElement.set(elementId, [...(byElement.get(elementId) ?? []), item])
+  const byPlace = new Map<string, WorkItem[]>()
+  for (const item of workGroups(work).flatMap(group => group.items).filter(item => shown.has(item.status))) {
+    for (const key of new Set(touchedElements(item, model).map(id => places.get(id)!.key))) {
+      byPlace.set(key, [...(byPlace.get(key) ?? []), item])
+    }
   }
-  const corners = [...byElement].map(([elementId, items]) => {
-    const current = items.find(item => item.id === selected?.id) ?? items[0]!
-    return { elementId, taskId: current.id, others: items.length - 1, stage: stageOf(current), selected: current.id === selected?.id }
+  return [...byPlace].map(([key, items]) => {
+    const item = items.find(({ id }) => id === selected) ?? items[0]!
+    return { key, taskId: item.id, others: items.length - 1, stage: stageOf(work, item), selected: item.id === selected }
   })
-  return { corners, touched }
 }

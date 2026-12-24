@@ -1,10 +1,9 @@
 /**
  * The colours of the card map, once for a dark terminal and once for a light one.
  *
- * `groma view` draws only in the terminal's own colours, so it never needs to know the theme. The card look needs
- * fills a terminal does not offer: a card's fill, the band behind its description, chips and label pills are each
- * a small step away from the ground. So the card map carries its own colours for both themes, and every cell it
- * paints sets both its ink and its fill.
+ * The card look needs fills that `groma view` does not have: a card's fill, the band behind its description, chips
+ * and label pills are each a small step away from the ground. So the card map carries its own colours for both
+ * themes, and every cell it paints sets both its ink and its fill.
  */
 import type { ThemeMode } from '@opentui/core'
 

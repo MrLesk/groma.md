@@ -13,9 +13,7 @@ export function openHistory(world: TerminalViewModel, current: ViewerState): Vie
     history: { cursor: Math.max(0, selected) },
     work: undefined,
     focus: 'hierarchy',
-    panes: { ...current.panes, hierarchy: true },
-    profile: false,
-    keys: false,
+    overlay: undefined,
     detailsScroll: 0,
     actionCursor: undefined,
   }
@@ -55,35 +53,20 @@ function reduceOpenHistory(
   return current
 }
 
-function reduceHistoricalWorld(
-  world: TerminalViewModel,
-  current: ViewerState,
-  action: ViewerAction,
-): ViewerState | undefined {
-  if (action === 'toggle-work' && world.revision !== undefined) return current
-  if (action === 'dismiss' && world.revision !== undefined) {
-    return {
-      ...current,
-      revisionId: undefined,
-      focus: 'architecture',
-      actionCursor: undefined,
-      detailsScroll: 0,
-    }
-  }
-  return undefined
+/** Returns to the live architecture. */
+export function leaveRevision(current: ViewerState): ViewerState {
+  return { ...current, revisionId: undefined, actionCursor: undefined, detailsScroll: 0 }
 }
 
-/** Moves in the revision list, chooses one compatible commit, or returns to Current. */
+/** Opens the revision list, moves in it, chooses one compatible commit, or closes it. A revision has no tasks. */
 export function reduceHistoryNavigation(
   world: TerminalViewModel,
   current: ViewerState,
   action: ViewerAction,
 ): ViewerState | undefined {
   if (action === 'toggle-history' && current.history === undefined) return openHistory(world, current)
-  const history = current.history
-  return history === undefined
-    ? reduceHistoricalWorld(world, current, action)
-    : reduceOpenHistory(world, current, history, action)
+  if (current.history !== undefined) return reduceOpenHistory(world, current, current.history, action)
+  return action === 'toggle-work' && world.revision !== undefined ? current : undefined
 }
 
 /** A clicked history row chooses the same revision as keyboard Enter. */

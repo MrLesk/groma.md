@@ -1,32 +1,22 @@
 # TUI map validation
 
-The TUI world is a map inside fixed chrome: a one-row header, a
-hierarchy pane, the map pane, a details pane, and a one-row footer,
-with one blank row above the header and below the footer.
-Panes reserve width; they never overlay the map. The map is a terminal plan of
-the shared sheet: nesting and the order of neighbours along the axis that
-separates them match the web 2D view, while sizes follow the text each box holds.
+Check a change to the terminal map in a running `groma view`. The [guide](index.md)
+describes the behavior and the [review examples](interaction-spec.md) how it is judged.
+These rules hold at every zoom and terminal size:
 
-- The details pane shows the current architecture selection, except while an
-  explicitly focused flow, work record, source, diff, profile or help view is open.
-- Root draws islands, collapsed containers with their component counts and island
-  buildings, and no component inside a container.
-- Enter opens a container on its first component; every other container stays
-  collapsed in its direction. Backspace returns to root with the container
-  selected. Arrows never change scope. Both changes animate.
-- An open container too large for the map opens only the selected component's
-  group; the others stand collapsed with their counts and open when an arrow or
-  click reaches them.
-- Components with an unidentified container stand inside their system. Selecting one through the hierarchy opens its system surface and the
-  Unidentified container group; Backspace returns to that system at root.
-- Arrowing selects the nearest box by its rectangle, including slight overlap.
-  Map arrows never move pane focus. The camera keeps the selection clear of the
-  edges and never shows space beyond the map; the wheel and dragging pan it.
-- Within one depth, boxes and routes keep their world cells across selection and
-  pane changes; only the camera moves.
-- Routes leave their source with a tee, end in an arrowhead at their target and
-  go around boxes. A run that rounds onto a frame line moves to a free line within
-  two cells. Selection routes are green and still; only a lit flow's routes pulse.
+- Boxes stand apart on what holds them, and every box and line has room for its text.
+- Neighbours on the web map keep their sides. In a crowded map a pair may still swap now and then.
+- Choosing something and opening a pane move no box. Only a zoom, a new size of the
+  terminal and a change of the architecture set the map out anew.
+- A route starts and ends beside its boxes and crosses neither a box nor a text.
+  Routes with a different start and a different end only cross at a right angle.
+- What is chosen, the end of a flow's step, and what a task touches are in view.
+- The map never shows ground beyond its edges while it is larger than the window.
+- The map rests once a zoom or a glide ends, except while a flow is lit.
+
+`test-bun/map-layout.test.ts`, `map-routes.test.ts` and `map-navigation.test.ts`
+hold these rules for the fixture worlds. They cannot tell whether a map is easy to
+read, so look at it too.
 
 The automated terminal procedure requires `tui-test` on `PATH` in the
 shell running it, plus Bun and the installed project dependencies.
@@ -35,10 +25,7 @@ Check availability with `Get-Command tui-test` in PowerShell or
 a dependency required to run groma.md.
 
 Drive `groma view` with `tui-test`. Read the terminal, send keys, and
-capture a screenshot.
-Compare world geometry across arrow moves within one depth; the camera may pan,
-but boxes and labels must not rearrange. The map rests once zooms and pans
-finish, except while a flow is lit, so wait for idle or for text. Do not wait
+capture a screenshot. Wait for idle, or for a text while a flow is lit. Do not wait
 for a human screenshot.
 
 ### Windows (PowerShell)
@@ -75,4 +62,4 @@ tui-test close --session "$GROMA_TUI_SESSION"
 trap - EXIT
 ```
 
-Look at the root view, details, a container, and a large size such as 200x60.
+Look at all four zooms, a chosen component, the details, and a large size such as 200x60.

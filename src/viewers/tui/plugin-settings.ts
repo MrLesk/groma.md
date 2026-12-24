@@ -4,8 +4,7 @@ import { createScannerSession, type ScannerSession } from '../../scanner/session
 import { pluginGroups, pluginSettingAction, scannerMatchReason, pluginSettingLabel, type PluginSetting, type PluginSettingsAction } from '../../plugins/settings-model.ts'
 import { loadWelcomeModel, welcomeSheet } from '../../welcome/model.ts'
 import { paintShell } from '../../welcome/view.ts'
-import { wrap } from './panes/text.ts'
-import { text } from './atoms/text.ts'
+import { text, wrap } from './atoms/text.ts'
 
 /** A keyboard-only settings page, shared by the launcher and the live terminal map. */
 export async function mountPluginSettings(renderer: CliRenderer, session: ScannerSession, root: string): Promise<void> {
