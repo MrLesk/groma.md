@@ -54,6 +54,8 @@ interface WebStartOptions {
   scan: boolean
   /** False for --no-open. */
   open: boolean
+  /** True for --loopback-only. */
+  loopbackOnly?: boolean
   themeFiles?: readonly string[]
 }
 
@@ -75,12 +77,12 @@ function selectedInOption(): string | undefined {
 /**
  * Starts `groma web` for the discovered project or superproject, respecting `--in <project>` when provided.
  */
-async function startWeb({ port, scan, open, themeFiles }: WebStartOptions) {
+async function startWeb({ port, scan, open, loopbackOnly, themeFiles }: WebStartOptions) {
   const root = await resolveCommandRoot(process.cwd(), selectedInOption())
   const resolvedThemeFiles = themeFiles?.map(file => path.resolve(file))
   const { startWebViewer } = await import('./viewers/web/server.ts')
   return startWebViewer(root, {
-    port, scan, themeFiles: resolvedThemeFiles, onListening: listening => announceWeb(listening, open),
+    port, scan, loopbackOnly, themeFiles: resolvedThemeFiles, onListening: listening => announceWeb(listening, open),
   })
 }
 
@@ -359,6 +361,7 @@ program
   .option('--port <number>', 'port to listen on', Number)
   .option('--no-scan', 'start without running an initial scan')
   .option('--no-open', 'do not open the browser (only a start from an interactive terminal opens it)')
+  .option('--loopback-only', 'listen on 127.0.0.1 for this launch, ignoring webHost in config.json')
   .option(
     '--theme-file <path>',
     'load an extra *.theme.json file for this web session (repeatable)',
@@ -366,7 +369,10 @@ program
     [],
   )
   .action(async options => {
-    await openWeb({ port: options.port, scan: options.scan, open: options.open, themeFiles: options.themeFile })
+    await openWeb({
+      port: options.port, scan: options.scan, open: options.open, loopbackOnly: options.loopbackOnly === true,
+      themeFiles: options.themeFile,
+    })
   })
 
 program

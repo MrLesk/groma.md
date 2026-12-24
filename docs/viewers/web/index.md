@@ -51,7 +51,8 @@ forms and live progress.
 
 The server listens on this computer only. A project can set another host with
 [`webHost` in `config.json`](../../config.md#web-host); `groma web` then warns at
-every start that the map is served without sign-in.
+every start that the map is served without sign-in. `--loopback-only` overrides
+`webHost` for one launch and listens on `127.0.0.1` only.
 
 If startup reports an occupied port, an interactive terminal asks whether to try
 the next available port above the requested port (`4748`, `4749`, and onward for

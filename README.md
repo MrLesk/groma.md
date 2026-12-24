@@ -142,7 +142,7 @@ cd your-repo
 groma web     # scans and opens the browser map on http://127.0.0.1:4747
 ```
 
-`groma web` scans your repo automatically at startup and serves the map. Run from an interactive terminal, it opens your default browser (`--no-open` keeps the browser closed). Agents and non-interactive scripts get only the printed URL. On a new repo, `groma web` walks you through setup and scanner selection in your browser.
+`groma web` scans your repo automatically at startup and serves the map. Run from an interactive terminal, it opens your default browser (`--no-open` keeps the browser closed, and `--loopback-only` ignores a shared `webHost` for that launch). Agents and non-interactive scripts get only the printed URL. On a new repo, `groma web` walks you through setup and scanner selection in your browser.
 
 ### 3. Review and curate
 
