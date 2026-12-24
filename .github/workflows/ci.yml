@@ -162,7 +162,7 @@ jobs:
           - uses: actions/setup-java@v6.1.0
             id: java
             with:
-              distribution: temurin
+              distribution: zulu
               java-version: '27'
           - uses: actions/setup-go@v7.0.0
             with:
