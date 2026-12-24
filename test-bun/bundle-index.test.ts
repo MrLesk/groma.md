@@ -74,7 +74,7 @@ test.concurrent('a bundle of any OKF version loads its records and leaves out Ma
     expect(await loadArchitecture(root)).toEqual(records)
 
     const buyer = await filesystem.read('actors/buyer.md')
-    await filesystem.write('actors/buyer.md', buyer.replace('type: C4 Actor\n', ''))
+    await filesystem.write('actors/buyer.md', buyer.replace(/^type: C4 Actor\r?\n/m, ''))
     await expect(loadArchitecture(root)).rejects.toThrow('actors/buyer.md')
   } finally { await rm(root, { recursive: true, force: true }) }
 })

@@ -5,10 +5,10 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-24T21:56:32Z'
-updated_date: '2026-12-24T22:04:44Z'
+updated_date: '2026-12-24T23:47:27Z'
 field_updated_at:
-  content: '2026-12-24T22:04:44.850Z'
   status: '2026-12-24T22:04:44.850Z'
+  content: '2026-12-24T23:47:27.882Z'
 labels: []
 dependencies: []
 references:
@@ -105,6 +105,9 @@ Verification
 Corrections during the work
 - The reader still parses index.md, so malformed frontmatter is reported with its file name before a write needs it.
 - Links that start with two slashes stay URLs, and a document that moves keeps its root-relative links as written.
+
+Correction after the first Windows run
+- The test that removes the type of a record looked for a plain line feed, so on a Windows checkout it changed nothing and the record still loaded. It now accepts both line endings. A clone with Windows line endings reproduced the failure, and the changed tests pass there. Groma refuses the damaged record with either line ending.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
