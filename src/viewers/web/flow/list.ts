@@ -68,6 +68,7 @@ export function createFlowList() {
       const heading = sidebarRow(actor.id, actor.title, 'actor', { expanded, count: actorFlows.length, toggle }, actor.icon)
       heading.dataset.id = actor.id
       heading.classList.toggle('selected', options.selectedIds?.includes(actor.id) === true)
+      heading.classList.toggle('ghost', actor.origin === 'draft')
       heading.prepend(...sidebarBranches([followingActor]))
       const selectActor = options.onSelectActor
       heading.addEventListener('click', selectActor === undefined ? toggle : event => selectActor(actor.id, event.shiftKey))

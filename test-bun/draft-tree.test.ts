@@ -17,8 +17,8 @@ title: Ratings
 - [Shop](shop)
   - **Backstage** (container)
     - **Report**
-  - [Api](api)
-    - **Badges** (component)
+  - [Api](api): Takes ratings
+    - **Badges** (component): Shows what a customer earned
     - [Commerce](api-commerce)
       - [Orders](orders) (built)
       - **Discounts**
@@ -28,14 +28,15 @@ title: Ratings
 - [Orders](orders) → Badges: Awards one
 `
 
-/** The rows of the tree from top to bottom: how deep each one stands, and how many parts inside are discovered. */
+/** The rows of the tree from top to bottom: how deep each one stands, how many parts inside are discovered, and its text. */
 function rows(parts: readonly TreePart[], depth = 0): string[] {
-  return parts.flatMap(({ id, inside, progress }) => [
-    `${'  '.repeat(depth)}${id}${progress === undefined ? '' : ` ${progress.discovered}/${progress.asked}`}`, ...rows(inside, depth + 1),
+  return parts.flatMap(({ id, inside, note, progress }) => [
+    `${'  '.repeat(depth)}${id}${progress === undefined ? '' : ` ${progress.discovered}/${progress.asked}`}${note === undefined ? '' : `: ${note}`}`,
+    ...rows(inside, depth + 1),
   ])
 }
 
-test.concurrent('the tree of a draft has each part once on its surface below the only system, and an approved one counts the discovered components', async () => {
+test.concurrent('the tree of a draft has each part once with its text, on its surface below the only system, and an approved one counts the discovered components', async () => {
   await withFixture(okfFixtureRoot, async root => {
     const { id } = await writes.draft(root, page) as StructuralResult
     const read = async () => {
@@ -43,12 +44,14 @@ test.concurrent('the tree of a draft has each part once on its surface below the
       return rows(draftTree(world.drafts.find(draft => draft.id === id)!, world))
     }
     expect(await read()).toEqual([
-      'api', '  api-commerce', '    orders', '    discounts', '  badges', 'backstage', '  report', 'editor', 'spam-check',
+      'api: Takes ratings', '  api-commerce', '    orders', '    discounts', '  badges: Shows what a customer earned',
+      'backstage', '  report', 'editor', 'spam-check',
     ])
 
     await writes.approve(root, { id })
     expect(await read()).toEqual([
-      'api 1/3', '  api-commerce 1/2', '    orders', '    discounts', '  badges', 'backstage 0/1', '  report', 'editor', 'spam-check',
+      'api 1/3: Takes ratings', '  api-commerce 1/2', '    orders', '    discounts', '  badges: Shows what a customer earned',
+      'backstage 0/1', '  report', 'editor', 'spam-check',
     ])
   })
 })

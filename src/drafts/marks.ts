@@ -1,4 +1,4 @@
-import type { AnnotatedArchitectureModel, AnnotatedElement, ArchitectureDraft, DraftPart } from '../types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedElement, ArchitectureDraft, DraftPart, ExistingPart, PlannedPart } from '../types.ts'
 
 /** What a draft says about a part: it is planned, planned and approved, it changes, or it goes away. */
 export type DraftMark = 'drafted' | 'approved' | 'changes' | 'goes'
@@ -43,20 +43,20 @@ export interface DraftAboutPart {
   id: string
   title: string
   mark?: DraftMark
-  /** What the draft changes about the part, in the author's words. */
+  /** What the draft changes about the part, or why it goes away, in the author's words. */
   change?: string
 }
 
 /** The drafts that plan a part, had it built, change it or take it away. One that only builds on it says nothing about it. */
 export function draftsAbout(id: string, drafts: readonly ArchitectureDraft[]): DraftAboutPart[] {
   return drafts.flatMap(({ id: draft, title, approved, parts }) => {
-    const part = parts.find(candidate => candidate.state !== 'gone' && candidate.id === id)
+    const part = parts.find((candidate): candidate is PlannedPart | ExistingPart => candidate.state !== 'gone' && candidate.id === id)
     if (part === undefined) return []
     const mark = markOf(part, approved)
     if (mark === undefined && part.state !== 'built') return []
     return [{
       id: draft, title, ...(mark === undefined ? {} : { mark }),
-      ...(part.state === 'current' && part.change !== undefined ? { change: part.change } : {}),
+      ...(part.state === 'planned' || part.change === undefined ? {} : { change: part.change }),
     }]
   })
 }

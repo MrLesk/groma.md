@@ -26,8 +26,9 @@ function rowEnd({ built, inside, progress }: TreePart, isOpen: boolean): HTMLEle
 function partRow(part: TreePart, isOpen: boolean, onToggle: () => void, onSelect: (id: string) => void): HTMLElement {
   const row = treeRow(part.id, part.title, miniature(part), part.inside.length === 0 ? undefined : { expanded: isOpen, toggle: onToggle })
   row.dataset.id = part.id
-  row.classList.toggle('goes', part.mark === 'goes')
-  if (part.change !== undefined) row.querySelector('.name')!.append(node('span', part.change, 'note'))
+  const name = row.querySelector('.name')!
+  if (part.mark === 'goes') name.replaceChildren(node('s', part.title))
+  if (part.note !== undefined) name.append(node('span', part.note, 'note'))
   row.append(...rowEnd(part, isOpen))
   row.addEventListener('click', () => onSelect(part.id))
   return row
@@ -57,7 +58,6 @@ export const draftTreeCss = `
   .draft-tree .miniature { width: 20px; height: 17px; }
   .draft-tree .name { flex: 1; }
   .draft-tree .name .note { display: block; white-space: normal; }
-  .draft-tree .goes .name { text-decoration: line-through; }
   .draft-tree .row-end { flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
   .draft-tree .row-end.begun { color: var(--ink); }
 `

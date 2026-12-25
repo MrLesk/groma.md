@@ -16,8 +16,8 @@ interface MapPart {
 export interface TreePart extends MapPart {
   /** What the draft says about the part. One that exists and stays as it is has no mark. */
   mark?: DraftMark
-  /** What the draft changes about an existing part, in the author's words. */
-  change?: string
+  /** The text beside the part on the page: what a new part does, what changes about one that exists, or why it goes away. */
+  note?: string
   /** The draft asked for the part, and it is discovered by now. */
   built: boolean
   /** How many of the parts inside are discovered. A draft that waits for approval has nothing to count yet. */
@@ -63,7 +63,8 @@ function partsBySurface(draft: ArchitectureDraft, world: AnnotatedArchitectureMo
   for (const named of draft.parts) {
     if (named.state === 'gone') continue
     const part = inTree(named.id)
-    if (part !== undefined && named.state === 'current' && named.change !== undefined) part.change = named.change
+    const note = named.state === 'planned' ? named.description : named.change
+    if (part !== undefined && note !== undefined) part.note = note
   }
   const position = new Map([...onMap.keys()].map((id, index) => [id, index]))
   for (const siblings of [top, ...[...tree.values()].map(part => part.inside)]) {

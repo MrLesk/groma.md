@@ -5,11 +5,11 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-24T22:49:06Z'
-updated_date: '2026-12-25T11:01:08Z'
+updated_date: '2026-12-25T18:33:59Z'
 field_updated_at:
   status: '2026-12-25T10:22:14.914Z'
   assignee: '2026-12-25T08:07:20.253Z'
-  content: '2026-12-25T11:01:08.792Z'
+  content: '2026-12-25T18:33:59.360Z'
 labels: []
 milestone: m-7
 dependencies:
@@ -102,6 +102,13 @@ Reviews: the cold simplicity review and the full-context review covered this tas
 Checks: typecheck, lint and the complete fast, Node, compiler and packaging suites at this commit. All tests of drafts pass. TASK-763 names the tests that ran into a time limit.
 
 - Correction after the reviews: the panes and the hierarchy listed a connection, a flow or a child that only a draft has like one that exists. The arrow and the checkbox are now dashed, as on the map, and the child is dimmed, as in the hierarchy. Looked at in the pane of a system, a container and a connection, in dark and light.
+
+Found while preparing the review, after Done
+- A new part had only its name in the draft's pane, so a person approved it without reading what it does. Every row of the tree now has the text of the page below the name: what a new part does, what changes, or why a part goes away. The Draft row of a part that goes away has the reason too.
+- An approved draft with nothing built yet only said "approved" while its tree counted "0 of 7". It now says "approved, 0 of 7 discovered".
+- The hierarchy showed a planned person like one that exists. It is dimmed now, like every planned element there.
+- The counts in the header included planned parts. They now count what exists.
+Looked at in Iso, 2D and Layers, dark and light, and at phone width, with a small and a large draft.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

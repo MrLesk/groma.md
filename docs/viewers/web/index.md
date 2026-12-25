@@ -351,8 +351,9 @@ Historical and exported maps are read-only and expose no write controls.
 The top header groups the groma.md lockup (on a project
 [opened from another project's map](#multi-repository-superprojects-and-linked-external-systems),
 the lockup and the other project's name link back to it), the project title from `project.md`,
-system/container/component counts, the revision picker, **Search**, and the view
-controls (**Fit**, `-`, zoom readout, `+`, **Settings**, **Help**, and **Info**):
+the counts of the systems, containers, and components that exist, the revision
+picker, **Search**, and the view controls (**Fit**, `-`, zoom readout, `+`,
+**Settings**, **Help**, and **Info**):
 
 - **Iso**, **2D**, and **Layers** sit in the projection bar at the top left of
   the map, above the C4 filter. `F2` toggles **Layers**, `F1` hides the controls
@@ -362,8 +363,8 @@ controls (**Fit**, `-`, zoom readout, `+`, **Settings**, **Help**, and **Info**)
   Choices persist in `localStorage` and URL parameters.
 - **Drafts** appears beside the view switch when the project has a
   [draft](../../product-model.md#drafts). Its list names every draft with its
-  state: waiting for approval, approved, how many of its parts are discovered,
-  or that its page does not fit the architecture. A click opens the draft
+  state: waiting for approval, approved with how many of its components are
+  discovered, or that its page does not fit the architecture. A click opens the draft
   ([`draft/list.ts`](../../../src/viewers/web/draft/list.ts)).
 - **Tags** appears beside the view switch when an element, group, or flow carries
   a tag. Open it with a click or `T`. The list shows tags alphabetically and
@@ -527,17 +528,18 @@ its outcome, its state, and what its page plans:
 
 - **Parts** is one tree by place
   ([`draft/parts-tree.ts`](../../../src/viewers/web/draft/parts-tree.ts)). The
-  small picture of a part has the lines that the part has on the map. In a draft
-  with more than 20 rows the containers start closed, and a closed one says how
-  many parts it holds. Once the draft is approved, a surface says how many of its
-  components are discovered. A click selects the part.
+  small picture of a part has the lines that the part has on the map, and below
+  its name stands its text from the page. In a draft with more than 20 rows the
+  containers start closed, and a closed one says how many parts it holds. Once the
+  draft is approved, a surface says how many of its components are discovered. A
+  click selects the part.
 - **Connections** and **Flows** of the draft. A connection is selected with a
   click, and a flow is lit with its checkbox. A flow over a connection that went
   away since cannot be lit, so it is listed with that connection.
 
 The pane of a part has a **Draft** row for each draft that plans it, changes it,
-or takes it away, with what changes. The panes of a planned connection and a
-planned flow have the same row. It opens the draft.
+or takes it away, with what changes or why it goes away. The panes of a planned
+connection and a planned flow have the same row. It opens the draft.
 
 A name that stands for an element in a list shows the element's ID while the
 pointer rests on it, as a link to an element does in the stored records: a

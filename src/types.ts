@@ -345,7 +345,7 @@ export type PlannedPart = PlannedElement | PlannedGroup
 export interface ExistingPart {
   state: 'current' | 'built' | 'leaving'
   id: string
-  /** What the draft changes about it, in the author's words. */
+  /** What the draft changes about it, or why it goes away, in the author's words. */
   change?: string
 }
 
