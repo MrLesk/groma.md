@@ -1,13 +1,14 @@
 ---
 id: TASK-772
 title: Move existing projects to OKF 0.3 with groma init
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-25T08:03:39Z'
-updated_date: '2026-12-25T08:28:55Z'
+updated_date: '2026-12-25T08:33:53Z'
 field_updated_at:
-  content: '2026-12-25T08:28:55.391Z'
+  content: '2026-12-25T08:33:53.990Z'
+  status: '2026-12-25T08:33:53.990Z'
 labels: []
 dependencies:
   - TASK-762
@@ -35,6 +36,10 @@ workflow_history:
     status: In Progress
   - at: '2026-12-25T08:28:55Z'
     checked: {ac: [1, 2, 3, 4], dod: [1, 3, 4]}
+  - at: '2026-12-25T08:33:53Z'
+    from: In Progress
+    status: Done
+    checked: {dod: [2]}
 ---
 
 ## Description
@@ -60,7 +65,7 @@ Running `groma init` again must therefore be safe on every existing project. It 
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [x] #1 Acceptance criteria have objective verification evidence.
-- [ ] #2 Relevant checks pass and changes remain task-scoped.
+- [x] #2 Relevant checks pass and changes remain task-scoped.
 - [x] #3 Public contracts or documentation are updated when behavior changes.
 - [x] #4 Implementation Plan reflects the final approach; correction history and verification are recorded in Implementation Notes.
 <!-- DOD:END -->
@@ -101,6 +106,8 @@ The new and changed tests failed before the change for the intended reason and a
 Checks on this Mac: lint, types and 31 Node tests pass. Of 1106 Bun tests, 1032 pass, 68 are skipped and 6 hit their time limit (three Python, one Swift, one superproject export, one npm packaging test) while other sessions kept the load above 100 on 10 cores. None failed an assertion and none runs `groma init`.
 
 The browser setup also calls the shared initialization, but only for a folder without project records, so it never changes an existing declaration.
+
+Rerun of the six: the three Python tests and the superproject export pass alone. The Swift scanner needs 82 seconds to compile under this load, more than the test's 60; with it prebuilt, as in CI, all six Swift tests pass. The npm packaging test passes in 72 seconds with a longer limit.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
