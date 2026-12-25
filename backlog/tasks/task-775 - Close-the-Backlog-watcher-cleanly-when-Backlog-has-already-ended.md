@@ -5,10 +5,10 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-25T22:55:25Z'
-updated_date: '2026-12-25T23:11:11Z'
+updated_date: '2026-12-25T23:12:13Z'
 field_updated_at:
-  content: '2026-12-25T23:11:11.756Z'
   status: '2026-12-25T23:11:11.756Z'
+  content: '2026-12-25T23:12:13.159Z'
 labels: []
 dependencies: []
 references:
@@ -70,7 +70,7 @@ Cause measured on macOS 27.3: a signal to a process group whose processes have a
 Regression test: 24 of 24 runs failed with EPERM before the change, 24 of 24 passed after it. The whole test file passed 268 of 268 runs under load (six loops and five busy processes).
 
 Running map with the installed Backlog CLI 2.0.2:
-- `groma web`, Backlog ended right before SIGTERM: 4 of 6 runs printed the stack trace and exited with code 1 before the change, 18 of 18 quit cleanly with code 0 after it.
+- `groma web`, paused with SIGSTOP while Backlog ended to force the timing, then asked to quit: 4 of 6 runs printed the stack trace and exited with code 1 before the change, 18 of 18 quit cleanly with code 0 after it.
 - `groma web` with a Backlog that prints unreadable output and exits: the released 1.0.0 printed a stack trace and exited with code 1 (4 of 4). With the change it prints one `Backlog watch:` line and exits with code 0 (4 of 4).
 - `groma web` with only the Backlog launcher killed: the native Backlog ends by itself within a second (3 of 3), and Groma quits normally (3 of 3).
 
