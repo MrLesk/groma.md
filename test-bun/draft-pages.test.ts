@@ -212,6 +212,18 @@ test.concurrent('an approval holds for the plan a person saw: a moved part keeps
   })
 })
 
+test.concurrent('an agent that sends a page again moves nothing that a person placed, except a part it gives another surface', async () => {
+  await withFixture(okfFixtureRoot, async root => {
+    const { id } = await store(root, reviews)
+    const placed = (await draftPage(root, id)).replace('groma:\n', 'groma:\n  places: {"island:external": [40, 2], api-community: [6, 1], badges: [1, 1], discounts: [4, 2]}\n')
+    await store(root, placed)
+    // Discounts leaves its group and stands on the container now, so its old place in the group means nothing.
+    await store(root, reviews.replace('    - **Discounts** (component)\n', '  - **Discounts** (component)\n'))
+    const draft = (await loadAnnotatedArchitecture(root)).drafts.find(candidate => candidate.id === id)!
+    expect(draft.places).toEqual({ 'island:external': [40, 2], 'api-community': [6, 1], badges: [1, 1] })
+  })
+})
+
 test.concurrent('the map of a superproject approves its own draft and one of a mounted project', async () => {
   await withFixture(path.join(repositoryRoot, 'test/fixtures/empty-project'), async root => {
     for (const project of ['front', 'back']) await cp(path.join(repositoryRoot, 'test/fixtures/flows'), path.join(root, project), { recursive: true })

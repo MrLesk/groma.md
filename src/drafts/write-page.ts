@@ -3,7 +3,7 @@ import { renderFrontmatter } from 'comark/render'
 import { elementLink, escapedTitle } from '../element-links.ts'
 import { DRAFT_TYPE } from '../okf-profile.ts'
 import type { ArchitectureDraft, DraftConnection, DraftPart, ExistingPart, PlannedPart } from '../types.ts'
-import { sameName, type CurrentParts } from './names.ts'
+import { isOnlySurface, sameName, type CurrentParts } from './names.ts'
 import { idFromName, kindWord } from './new-parts.ts'
 
 /*
@@ -85,17 +85,21 @@ class PageWriter {
     return part.state === 'planned' ? plannedText(part) : existingText(part, this.link(part.id))
   }
 
-  /** The tree under "## Parts": each part indented below its nearest surface that has a line. */
+  /**
+   * The tree under "## Parts": each part indented below its nearest surface that has a line. A line that says nothing
+   * about a part that exists is there for what stands on the part, so it goes with the last line below it.
+   */
   partLines(): string[] {
     const parts = withSurfaces(this.draft.parts, this.current)
     const onPage = new Set(parts.flatMap(part => part.state === 'gone' ? [] : part.id))
     const below = Map.groupBy(parts, part =>
       part.state === 'gone' ? undefined : surfacesOf(part, this.current).find(id => onPage.has(id)))
-    const linesBelow = (surface: string | undefined, indent: string): string[] => (below.get(surface) ?? []).flatMap(part => [
-      `${indent}- ${this.partText(part)}`,
-      ...part.state === 'planned' && part.overview !== '' ? part.overview.split('\n').map(line => `${indent}  > ${line}`.trimEnd()) : [],
-      ...part.state === 'gone' ? [] : linesBelow(part.id, `${indent}  `),
-    ])
+    const linesBelow = (surface: string | undefined, indent: string): string[] => (below.get(surface) ?? []).flatMap(part => {
+      const inside = part.state === 'gone' ? [] : linesBelow(part.id, `${indent}  `)
+      if (inside.length === 0 && isOnlySurface(part)) return []
+      const overview = part.state === 'planned' && part.overview !== '' ? part.overview.split('\n') : []
+      return [`${indent}- ${this.partText(part)}`, ...overview.map(line => `${indent}  > ${line}`.trimEnd()), ...inside]
+    })
     return linesBelow(undefined, '')
   }
 
@@ -116,10 +120,11 @@ class PageWriter {
   }
 
   text(): string {
-    const { outcome, parts, connections, flows } = this.draft
+    const { outcome, connections, flows } = this.draft
+    const parts = this.partLines()
     const sections = [
       outcome,
-      ...parts.length === 0 ? [] : ['## Parts', this.partLines().join('\n')],
+      ...parts.length === 0 ? [] : ['## Parts', parts.join('\n')],
       ...connections.length === 0 ? [] : ['## Connections', connections.map(connection => this.connectionLine(connection)).join('\n')],
       ...flows.flatMap(({ title, overview, steps }) => [
         `## Flow: ${oneLine(title)}`, overview,

@@ -74,8 +74,9 @@ A new part gets its ID from its name, and it keeps that ID once it is built.
 To rename a part of a stored draft, keep its ID behind the new name:
 ``**Opinions** `reviews` (component)``.
 
-Icons, colors and tags of new parts stand in the frontmatter by part ID. Leave
-`places` as it is: it holds where a person put a part on the map.
+Icons, colors and tags of new parts stand in the frontmatter by part ID. Do not
+write `places`: it holds where a person put a part on the map, and a page sent
+again without it moves nothing.
 
 ```yaml
 groma:

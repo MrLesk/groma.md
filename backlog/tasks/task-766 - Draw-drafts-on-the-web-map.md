@@ -1,12 +1,15 @@
 ---
 id: TASK-766
 title: Draw drafts on the web map
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-24T22:49:07Z'
-updated_date: '2026-12-25T08:00:09Z'
+updated_date: '2026-12-25T23:07:58Z'
 field_updated_at:
-  content: '2026-12-25T08:00:09.634Z'
+  status: '2026-12-25T20:07:05.955Z'
+  assignee: '2026-12-25T20:07:05.955Z'
+  content: '2026-12-25T23:07:58.567Z'
 labels: []
 milestone: m-7
 dependencies:
@@ -14,12 +17,53 @@ dependencies:
 references:
   - browser-map
   - web-editing
+modified_files:
+  - src/sheet/drafts/seam.ts
+  - src/sheet/drafts/settle.ts
+  - src/sheet/drafts/boxes.ts
+  - src/sheet/drafts/surface.ts
+  - src/sheet/drafts/insert.ts
+  - src/sheet/drafts/lay.ts
+  - src/sheet/drafts/places.ts
+  - src/sheet/drafts/layer.ts
+  - src/sheet/drafts/wish.ts
+  - src/sheet/drafts/map.ts
+  - src/sheet/scene.ts
+  - test-bun/sheet-drafts.test.ts
+  - src/sheet/name-order.ts
+  - src/sheet/place.ts
+  - src/sheet/measure.ts
+  - src/sheet/compose.ts
+  - src/sheet/route/ports.ts
+  - src/shared-islands.ts
+  - src/drafts/resolve.ts
+  - src/drafts/page.ts
+  - src/drafts/edit.ts
+  - src/drafts/store.ts
+  - src/drafts/drawn.ts
+  - src/authoring.ts
+  - src/viewers/web/map-session.ts
+  - src/viewers/web/data.ts
+  - src/drafts/part-ids.ts
+  - src/drafts/graph.ts
+  - src/drafts/write-page.ts
+  - src/drafts/names.ts
+  - src/viewers/web/draft/parts-tree.ts
+  - test-bun/draft-drawing.test.ts
+  - test-bun/draft-pages.test.ts
+  - docs/component-markdown.md
+  - docs/agent-instructions/draft.md
+  - docs/product-model.md
+  - src/types.ts
 priority: medium
 type: feature
 ordinal: 796000
 workflow_history:
   - at: '2026-12-24T22:49:08Z'
     status: To Do
+  - at: '2026-12-25T20:07:05Z'
+    from: To Do
+    status: In Progress
 ---
 
 ## Description
@@ -45,3 +89,25 @@ Planning by typing a page suits agents. A person who thinks about architecture w
 - [ ] #3 Public contracts or documentation are updated when behavior changes.
 - [ ] #4 Implementation Plan reflects the final approach; correction history and verification are recorded in Implementation Notes.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Where it belongs. OKF: a drawn draft is the page that `groma draft` stores today, and only `groma.places` is filled in addition. It is presentation, so an ordinary Markdown reader loses nothing without it. C4: the bar offers the kinds the page already knows (person, external system, system, container, component) and a relationship. Drawing adds no concept and no level. Groma interprets the places, and `src/sheet/drafts/` owns their meaning.
+
+1. A part stays where it was put (`src/sheet/drafts/`). Laying a map again with the places it recorded moved drafted parts in 173 of 420 random steps, because every later part pushed the earlier ones again. New rule: a part with a place stands exactly there. Whatever is in its way moves aside, together with everything of its kind beyond one line. Parts without a place are inserted as before and never push a placed one. A place counts from the corner of what the part stands in, so a group has a place too and its members count from the group. The island that all people share, and the one of all external systems, has a place under its key as long as only drafts put parts on it. `placesOf` reads the places of a draft from a map, and the map can make room for the one part that was just put down. The layout sorts names in one fixed order, so every browser lays the map like the server does.
+2. Editing steps without a screen (`src/drafts/edit.ts`): add, change, move, connect, change a connection, remove. Each takes a draft and returns another one, so undo is a list of drafts. Removing a part removes what stands on it, its connections, its places and the flows through it, so the page can always be stored. While drawing, new parts have internal ids.
+3. Save (`src/drafts/store.ts`, POST /draft). The browser sends the draft as data. The server gives the new parts ids from their names, checks that the existing parts still exist, writes the page and stores it with the checks that `groma draft` uses. It refuses when the stored plan changed since the drawing began, and when a new draft has the name of another one. A changed plan takes the approval back, a moved part does not: that rule exists.
+4. Web map (`src/viewers/web/drawing/`): `control.ts` is the only thing the page talks to. `bar.ts` holds the tools, undo, redo, the name, Cancel and Save, and opens with names on hover. `hand.ts` draws what hangs at the pointer and tells which surface takes it. `gestures.ts` puts down, connects and picks up. `name-tag.ts` asks for a name in place. `pane.ts` holds the fields of the selected part, connection or draft. The browser lays the map after each step with the functions the server uses, so the map on screen is the map that Save stores.
+5. Entries: Draw beside Drafts in the toolbar (draws in the open draft, or in a new one), New draft in the Drafts menu, Draw on the card of an empty project. Only on the current revision of a writable map of one project. Combined maps get no Draw.
+6. Docs: the write rule and the table of writes in `docs/viewers/web/index.md`, places in `docs/component-markdown.md`, one sentence in `docs/agent-instructions/draft.md`, keys under Help.
+
+Tests (rule, wrong result, gap):
+- Places (criterion 3): after a part is put down, renamed or moved in a crowded map, laying the map again with its places gives the same map. Wrong result: parts drift with every load. Today's test lays a page once and never records places.
+- Placed parts and Groma's own placing (criterion 3): a part without a place never moves one that has a place. Wrong result: an agent adds a part and the drawing shifts. Not covered.
+- Editing steps (criteria 4 and 6): a removed part leaves nothing that names it, and the page can be stored. Wrong result: Save is refused after a deletion. No code does this today.
+- Saving (criteria 3, 5 and 6): ids come from the names, places are on the page, a changed plan loses the approval and a moved part keeps it, a page that changed meanwhile is not overwritten, a taken name does not replace the other draft. The store tests cover pages that an agent writes, not a draft sent as data.
+- Pointer (criterion 4): a press on a drafted part moves it while drawing and pans the map otherwise. The pointer tests know no tool.
+
+Checks: the random drawing script on the sample maps, Chrome against Bun in five languages, a walk on the live map in both themes, on touch and with reduced motion, `bun run check`, codehygiene.
+<!-- SECTION:PLAN:END -->

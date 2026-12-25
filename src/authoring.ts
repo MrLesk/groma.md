@@ -3,7 +3,7 @@ import type { AddInput } from './add.ts'
 import { editRelation, removeRelation, type RelationInput } from './relation.ts'
 import type { StructuralResult } from './curate.ts'
 import { acceptPart } from './drafts/accept.ts'
-import { approveDraft, hasDraftPage, removeDraft, storeDraft } from './drafts/store.ts'
+import { approveDraft, hasDraftPage, removeDraft, storeDraft, storeDrawing } from './drafts/store.ts'
 import { assertValidFlowEdit, editArchitecture, relationEdit } from './edit.ts'
 import type { EditArchitectureInput as EditInput } from './edit.ts'
 import { removeThing } from './remove.ts'
@@ -115,6 +115,7 @@ function protectedWrite<Write extends (root: string, input: never) => Promise<un
 /** The writes the web shares with the CLI. Storage protects the complete operation, including its first read. */
 export const writes = {
   draft: protectedWrite(storeDraft),
+  draw: protectedWrite(storeDrawing),
   approve: protectedWrite(approveDraft),
   accept: protectedWrite(acceptPart),
   add: protectedWrite(addInRepository as typeof addThing),

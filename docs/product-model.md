@@ -305,7 +305,8 @@ A **drafted part** is a part that only a draft plans. It is dashed on the maps,
 it has an ID, and tasks can reference it. The records of parts that exist stay
 untouched until something is built.
 
-1. **Write it.** `groma draft <file>` stores a page from a person or an agent.
+1. **Write it.** `groma draft <file>` stores a page from a person or an agent,
+   and a person can [draw one on the browser map](viewers/web/index.md#drawing).
    The same page again changes nothing. A page with the ID or the title of a
    stored draft replaces it. A page with a line that cannot be read stores
    nothing, and the command names every such line with the form that works.
@@ -358,8 +359,9 @@ stands today as if no draft existed and lays each draft over it
 - A drafted part takes free room on its surface near the parts it connects to.
 - Where there is no room, everything beyond one line moves aside in one piece,
   and surfaces grow to fit.
-- A part that a person placed stands where the page says, unless something else
-  stands there by now. Then it takes the nearest free room.
+- A part that a person placed stands exactly there, and what is in its way moves
+  aside. It leaves its place only when that moves much less, such as when a
+  container of today grew by a few cells and reached it.
 - A surface that is empty so far, such as the map of a new project, gets the
   ordinary arrangement.
 - While a draft is built, the rest of its parts keep their places. A part whose
