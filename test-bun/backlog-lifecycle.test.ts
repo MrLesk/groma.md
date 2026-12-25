@@ -39,8 +39,9 @@ function alive(pid: number) {
   const probe = Bun.spawnSync(['ps', '-p', String(pid), '-o', 'stat='])
   expect(probe.exitCode, probe.stderr.toString()).toBeOneOf([0, 1])
   const state = probe.stdout.toString().trim()
-  // A terminated child can remain as a zombie until its new parent reaps it.
-  return state !== '' && !state.startsWith('Z')
+  // A terminated child can remain as a zombie (Z) until its new parent reaps it.
+  // Before that, macOS adds an E to its state while it is still exiting.
+  return state !== '' && !state.startsWith('Z') && !state.includes('E')
 }
 
 async function close(watcher: { close(): void | Promise<void> }) {
@@ -65,11 +66,12 @@ for (const wrapped of [false, true]) {
       await close(second.watcher)
       expect(alive(second.nativePid)).toBe(false)
     } finally {
+      // Kill what a failed check left running. Do not close the watchers as well: after the kill,
+      // macOS can answer their stop signal with EPERM, which would hide the failed check.
       for (const item of [first, second]) {
         for (const pid of [item.nativePid, item.launcherPid]) {
           if (alive(pid)) process.kill(pid, 'SIGKILL')
         }
-        await item.watcher.close()
         await rm(item.root, { recursive: true, force: true })
       }
     }
