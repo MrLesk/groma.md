@@ -5,10 +5,10 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-25T22:55:25Z'
-updated_date: '2026-12-25T23:12:13Z'
+updated_date: '2026-12-25T23:14:58Z'
 field_updated_at:
   status: '2026-12-25T23:11:11.756Z'
-  content: '2026-12-25T23:12:13.159Z'
+  content: '2026-12-25T23:14:58.261Z'
 labels: []
 dependencies: []
 references:
@@ -30,7 +30,7 @@ workflow_history:
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-On macOS, stopping the watcher fails with EPERM when Backlog ended by itself and Groma has not noticed yet, for example while it is busy. Quitting the map then ends with an error. A Backlog process that prints something Groma cannot read and exits leaves a stack trace in the terminal and exit code 1.
+On macOS, stopping the watcher fails with EPERM when Backlog ended by itself and Groma has not noticed yet, for example while it is busy. Stopping `groma web` then prints a stack trace and exits with code 1. A Backlog process that prints something Groma cannot read and exits has the same effect.
 
 macOS answers a signal to a process group with EPERM, not ESRCH, while every process in it has ended but is not yet reaped. The watcher ignores only ESRCH. Found while fixing the shutdown test in https://github.com/MrLesk/groma.md/pull/287.
 <!-- SECTION:DESCRIPTION:END -->
@@ -77,6 +77,8 @@ Running map with the installed Backlog CLI 2.0.2:
 The cleanup of the existing shutdown tests still does not close the watchers. Its comment now gives the lasting reason: cleanup must not depend on what the test checks.
 
 Repository check, run in parts on a Mac at load 100 to 180: Biome, scrollbar check, typecheck and the 26 Node tests passed. Bun suite: 1063 passed, 68 skipped, 12 stopped at their time limit (Java, Scala, Kotlin, web export, npm packaging). All 12 passed when rerun on their own with the same limits, the scanner tests with packages built beforehand as in CI.
+
+Terminal map: `groma view` in a pseudo terminal, quit with q in the same two cases, ended with code 0 and no error with the change (14 of 14 and 6 of 6) and also without it (8 of 8 and 6 of 6). The error was only seen in `groma web`.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
