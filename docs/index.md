@@ -2,7 +2,7 @@
 
 groma.md keeps architecture in Git as Markdown you can read and one C4 world you
 can walk. Solid boxes exist. Ghosts are next. groma.md writes architecture
-records as a strict OKF v0.2 application profile.
+records as a strict OKF v0.3 application profile.
 
 `groma init` starts by creating the Git repository when needed, then sets the
 project name and storage root. It uses the visible `groma/` directory by

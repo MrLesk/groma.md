@@ -75,7 +75,7 @@ copybook never merges its callers into a component.
 
 In C4, program declarations and calls are supporting Code knowledge. Core and
 human curation still own system, container, component, and relationship meaning.
-In OKF 0.2, architecture remains ordinary Markdown with exact Code links and
+In OKF, architecture remains ordinary Markdown with exact Code links and
 authored explanations. An ordinary reader can follow those links; Groma
 interprets the existing ownership metadata and the scanner's temporary outline.
 No COBOL-specific architecture kind or stored metadata is added.

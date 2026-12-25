@@ -104,25 +104,31 @@ test.concurrent('a concept-addressed relationship row and a flow step follow the
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test.concurrent('links follow the rename whatever spelling they use', async () => {
-  const root = await repository()
-  try {
-    await addThing(root, { thing: 'actor', name: 'Buyer', overview: 'Buys goods.' })
-    await addRelation(root, { source: 'buyer', target: 'a', description: 'Places an order', technology: 'Browser' })
-    // The loader accepts a relative prefix and any link title; the stored row is written without the prefix
-    // and with the element's id as the title.
-    const record = path.join(root, (await documentOf(root, 'buyer'))!)
-    const stored = await readFile(record, 'utf8')
-    const link = path.posix.relative('groma/actors', (await documentOf(root, 'a'))!)
-    await writeFile(record, stored.replace(`(${link} "a")`, `(./${link} "The order entry")`))
-    expect(await readFile(record, 'utf8')).toContain('"The order entry"')
+for (const { spelling, prefix, base } of [
+  { spelling: 'a relative prefix', prefix: './', base: 'groma/actors' },
+  { spelling: 'a path from the bundle root', prefix: '/', base: 'groma' },
+]) {
+  test.concurrent(`links follow the rename when they use ${spelling}`, async () => {
+    const root = await repository()
+    try {
+      await addThing(root, { thing: 'actor', name: 'Buyer', overview: 'Buys goods.' })
+      await addRelation(root, { source: 'buyer', target: 'a', description: 'Places an order', technology: 'Browser' })
+      // The loader accepts either spelling and any link title; the stored row is written without the prefix
+      // and with the element's id as the title.
+      const record = path.join(root, (await documentOf(root, 'buyer'))!)
+      const stored = await readFile(record, 'utf8')
+      const target = (await documentOf(root, 'a'))!
+      const link = path.posix.relative('groma/actors', target)
+      await writeFile(record, stored.replace(`(${link} "a")`, `(${prefix}${path.posix.relative(base, target)} "The order entry")`))
+      expect(await readFile(record, 'utf8')).toContain('"The order entry"')
 
-    await editArchitecture(root, { id: 'a', newId: 'order-entry' })
-    const after = await loadAnnotatedArchitecture(root)
-    expect(after.relationships.some(item => item.source === 'buyer' && item.target === 'order-entry')).toBe(true)
-    expect(await readFile(record, 'utf8')).toContain('"order-entry"')
-  } finally { await rm(root, { recursive: true, force: true }) }
-})
+      await editArchitecture(root, { id: 'a', newId: 'order-entry' })
+      const after = await loadAnnotatedArchitecture(root)
+      expect(after.relationships.some(item => item.source === 'buyer' && item.target === 'order-entry')).toBe(true)
+      expect(await readFile(record, 'utf8')).toContain('"order-entry"')
+    } finally { await rm(root, { recursive: true, force: true }) }
+  })
+}
 
 /** Rewrites the buyer's rows to reference links; the definitions follow the table as the given text. */
 async function referenceRows(root: string, definitions: (link: (id: string) => string) => string): Promise<void> {

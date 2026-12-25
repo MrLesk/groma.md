@@ -53,7 +53,7 @@ ordered relationships. Neither adds a C4 containment level.
   and how. Imports are evidence to investigate, not sufficient descriptions of
   collaborations. Add flows for important scenarios whose steps are supported.
 
-Open Knowledge Format (OKF) 0.2 provides the portable Markdown representation:
+Open Knowledge Format (OKF) 0.3 provides the portable Markdown representation:
 ordinary readers can understand titles, descriptions, body text, and links.
 groma.md interprets its own metadata for containment, source ownership, and map
 presentation. Use the CLI to maintain that metadata and source references.

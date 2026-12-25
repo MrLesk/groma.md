@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Your architecture, alive.</strong><br>
-  A live C4 map of your repo or multi-repo workspace, saved as OKF 0.2 Markdown in Git.
+  A live C4 map of your repo or multi-repo workspace, saved as OKF 0.3 Markdown in Git.
 </p>
 
 <p align="center">
@@ -201,9 +201,9 @@ Groma.md maps how your system is built. [Backlog.md](https://github.com/MrLesk/B
 
 ---
 
-## Plain Markdown, C4, OKF 0.2
+## Plain Markdown, C4, OKF 0.3
 
-The architecture lives in a `groma/` folder (or `.groma/`) as an [Open Knowledge Format 0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) bundle: one Markdown file per element (with its relationships), plus files for actors, external systems, groups, flows, and drafts. C4 gives the structure, OKF keeps it portable, and every file stays readable on GitHub or in any editor without groma.md. [Architecture Markdown contract](docs/component-markdown.md)
+The architecture lives in a `groma/` folder (or `.groma/`) as an [Open Knowledge Format 0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) bundle: one Markdown file per element (with its relationships), plus files for actors, external systems, groups, flows, and drafts. C4 gives the structure, OKF keeps it portable, and every file stays readable on GitHub or in any editor without groma.md. [Architecture Markdown contract](docs/component-markdown.md)
 
 ---
 
