@@ -554,8 +554,9 @@ selected (and can be expanded for wider source and diff reading):
 - **What it does:** Shows the element's description, overview, peer
   **Relationships** (grouped by ordered endpoint pair, expandable when multiple
   file relationships share a pair), **Flows** touching the element, and direct
-  children. Selecting a component highlights its directly connected neighbor
-  components on the map.
+  children. A connection or a flow that only a draft has is dashed there too, and
+  a drafted child is dimmed, as in the hierarchy. Selecting a component
+  highlights its directly connected neighbor components on the map.
 - **How it's built:** Shows declared `groma.technology` chips and the **Code**
   source outline (files and top-level functions, types, constructors, and methods
   per the [source outline contract](../../scanners/creating-a-plugin.md#source-outline)).

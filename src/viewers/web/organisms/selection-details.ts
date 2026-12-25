@@ -2,7 +2,7 @@ import { knownTags } from '../../../tags.ts'
 import type { ArchitectureGraph } from '../../../types.ts'
 import { kindLabel } from '../../atoms/kind.ts'
 import { combineEntry, editEntry, groupEntry } from './commands.ts'
-import { elementLinks, sharedElementFields } from './details.ts'
+import { elementLinks, inspectedChild, sharedElementFields } from './details.ts'
 import { isWriteViewOpen, paintWriteEntries } from './write-view.ts'
 import type { SelectionWrites } from './writes.ts'
 
@@ -38,7 +38,7 @@ export function paintSelection(
   const body = host.querySelector('.body')!
   const groupOf = new Map(world.groups.map(group => [group.id, group]))
   body.replaceChildren(elementLinks(members.map(member => ({
-    id: member.representationId, title: member.title, kind: member.kind, external: member.external,
+    ...inspectedChild(member),
     group: groupOf.get(member.group ?? ''),
   })), onSelect))
   if (writes === undefined) return true

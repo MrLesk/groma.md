@@ -5,7 +5,7 @@ import { pairDescriptions } from '../../relationship-text.ts'
 
 type Endpoint = Pick<AnnotatedElement, 'representationId' | 'id' | 'title' | 'kind' | 'external'>
 
-export interface RelationshipCardData extends Pick<AnnotatedRelationship, 'id' | 'description'> {
+export interface RelationshipCardData extends Pick<AnnotatedRelationship, 'id' | 'description' | 'draft'> {
   source: Endpoint
   target: Endpoint
 }
@@ -51,12 +51,12 @@ function endpoint(end: Endpoint, label: string, onSelect: Select, currentId?: st
   return host
 }
 
-function card(source: Endpoint, target: Endpoint, descriptions: readonly string[], onSelect: Select, currentId: string | undefined, action: CardAction | undefined): HTMLElement {
+function card(pair: RelationshipPairData, onSelect: Select, currentId: string | undefined, action: CardAction | undefined): HTMLElement {
   const host = document.createElement('div')
   host.className = 'relationship-card'
   const center = document.createElement(action === undefined ? 'div' : 'button')
   center.className = 'relationship-action'
-  for (const description of descriptions) {
+  for (const description of pairDescriptions(pair)) {
     const label = document.createElement('span')
     label.className = 'relationship-label'
     label.textContent = description
@@ -70,16 +70,17 @@ function card(source: Endpoint, target: Endpoint, descriptions: readonly string[
   }
   const arrow = document.createElement('span')
   arrow.className = 'relationship-arrow'
-  arrow.textContent = '⟶'
+  // The arrow is dashed, as the connection on the map, while only a draft has it.
+  arrow.textContent = pair.relationships.every(({ draft }) => draft !== undefined) ? '⇢' : '⟶'
   arrow.setAttribute('aria-hidden', 'true')
   center.append(arrow)
-  host.append(endpoint(source, 'Source', onSelect, currentId), center, endpoint(target, 'Destination', onSelect, currentId))
+  host.append(endpoint(pair.source, 'Source', onSelect, currentId), center, endpoint(pair.target, 'Destination', onSelect, currentId))
   return host
 }
 
 /** One directed card for an element's connections and a selected relationship. */
 export function relationshipCard(data: RelationshipCardData, onSelect: Select, currentId?: string): HTMLElement {
-  return card(data.source, data.target, [data.description], onSelect, currentId, currentId === undefined ? undefined : {
+  return card({ source: data.source, target: data.target, relationships: [data] }, onSelect, currentId, currentId === undefined ? undefined : {
     label: `Open relationship: ${data.description}`,
     run: () => onSelect(data.id, false),
   })
@@ -90,9 +91,8 @@ export function relationshipPairCard(pair: RelationshipPairData, onSelect: Selec
   if (pair.relationships.length === 1) {
     return relationshipCard({ ...pair.relationships[0]!, source: pair.source, target: pair.target }, onSelect, currentId)
   }
-  const descriptions = pairDescriptions(pair)
-  const head = card(pair.source, pair.target, descriptions, onSelect, currentId, {
-    label: `Relationships: ${descriptions.join('; ')}`,
+  const head = card(pair, onSelect, currentId, {
+    label: `Relationships: ${pairDescriptions(pair).join('; ')}`,
     run: onToggle,
     expanded,
   })

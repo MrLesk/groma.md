@@ -40,8 +40,15 @@ export interface InspectedChild {
   title: string
   kind: C4Kind
   external: boolean
+  /** Whether only a draft has the element. The list dims it, as the hierarchy does. */
+  planned: boolean
   /** The group the element is in, named after its title where a list shows it, as the selection of several does. */
   group?: { id: string; title: string }
+}
+
+/** An element as the lists of a pane show it. */
+export function inspectedChild({ representationId, title, kind, external, origin }: AnnotatedElement): InspectedChild {
+  return { id: representationId, title, kind, external, planned: origin === 'draft' }
 }
 
 export interface Inspected {
@@ -152,17 +159,17 @@ export function inspectDetails(
       source: pair.outgoing ? element : peer,
       target: pair.outgoing ? peer : element,
       relationships: pair.relationships.map(relationship => ({
-        id: relationship.id,
-        description: relationship.description,
+        ...relationship,
         source: byId.get(relationship.source)!,
         target: byId.get(relationship.target)!,
       })),
     }
   })
   const group = world.groups.find(candidate => candidate.id === element.group)
-  const children: InspectedChild[] = element.children.map(childId => {
+  const children = element.children.map((childId): InspectedChild => {
     const child = byId.get(childId)
-    return { id: childId, title: child?.title ?? childId, kind: child?.kind ?? 'component', external: child?.external ?? false }
+    if (child === undefined) return { id: childId, title: childId, kind: 'component', external: false, planned: false }
+    return inspectedChild(child)
   })
   return {
     id: element.id,
@@ -210,9 +217,7 @@ export function inspectUnidentifiedContainer(zone: Zone, world: ArchitectureGrap
     id: zone.key, title: zone.name, description: '', kind: 'container', kindLabel: 'Placement group', external: false, origin: 'observed',
     overview: unidentifiedContainerOverview,
     project: '',
-    children: world.elements.filter(element => members.has(element.representationId)).map(element => ({
-      id: element.representationId, title: element.title, kind: element.kind, external: element.external,
-    })),
+    children: world.elements.filter(element => members.has(element.representationId)).map(inspectedChild),
     drafts: [], tags: [], color: '', icon: '', relationships: [], flows: [], technology: '', files: [], findings: [],
     removable: false, movable: false, takesComponents: false, parent: zone.parent,
   }
@@ -243,6 +248,7 @@ export function elementLinks(elements: readonly InspectedChild[], onSelect: (id:
     const link = document.createElement('button')
     link.type = 'button'
     link.className = 'link'
+    link.classList.toggle('ghost', element.planned)
     link.append(mark, ' ', element.title)
     showIdOnHover(link, element.id)
     if (element.group !== undefined) {

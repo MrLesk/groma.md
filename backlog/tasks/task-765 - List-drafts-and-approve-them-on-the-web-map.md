@@ -5,11 +5,11 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-24T22:49:06Z'
-updated_date: '2026-12-25T10:45:21Z'
+updated_date: '2026-12-25T11:01:08Z'
 field_updated_at:
   status: '2026-12-25T10:22:14.914Z'
   assignee: '2026-12-25T08:07:20.253Z'
-  content: '2026-12-25T10:45:21.182Z'
+  content: '2026-12-25T11:01:08.792Z'
 labels: []
 milestone: m-7
 dependencies:
@@ -100,6 +100,8 @@ Limits
 Reviews: the cold simplicity review and the full-context review covered this task together with TASK-763 and TASK-764. Their findings are applied.
 
 Checks: typecheck, lint and the complete fast, Node, compiler and packaging suites at this commit. All tests of drafts pass. TASK-763 names the tests that ran into a time limit.
+
+- Correction after the reviews: the panes and the hierarchy listed a connection, a flow or a child that only a draft has like one that exists. The arrow and the checkbox are now dashed, as on the map, and the child is dimmed, as in the hierarchy. Looked at in the pane of a system, a container and a connection, in dark and light.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

@@ -4,7 +4,7 @@ import { heading, paintPaneTitle, paragraph } from '../atoms/text.ts'
 import { markdownBlock } from '../markdown/render-markdown.ts'
 import { tagRow } from '../tags/tag-row.ts'
 import { groupEditEntry } from './commands.ts'
-import { elementLinks } from './details.ts'
+import { elementLinks, inspectedChild } from './details.ts'
 import { draftRows } from './record-rows.ts'
 import { isWriteViewOpen, paintWriteEntries } from './write-view.ts'
 import type { GroupWrites } from './writes.ts'
@@ -33,10 +33,7 @@ export function paintGroup(
   if (group.tags?.length) body.append(tagRow(group.tags, focusTags, onToggleTag))
   const members = world.elements.filter(element => element.group === group.id)
   if (members.length > 0) {
-    const links = members.map(member => ({
-      id: member.representationId, title: member.title, kind: member.kind, external: member.external,
-    }))
-    body.append(heading('Members'), elementLinks(links, onSelect))
+    body.append(heading('Members'), elementLinks(members.map(inspectedChild), onSelect))
   }
   if (writes !== undefined) paintWriteEntries(host, group.id, [groupEditEntry(group, world, writes)], writes.onRead)
 }
