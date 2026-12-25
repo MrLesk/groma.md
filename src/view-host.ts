@@ -15,7 +15,7 @@ import { readSource } from './viewers/source/read.ts'
 import { readCodeStructure } from './viewers/source/structure.ts'
 import { createScannerSession } from './scanner/session.ts'
 import { mountPluginSettings } from './viewers/tui/plugin-settings.ts'
-import { sheetScene } from './sheet/scene.ts'
+import { placeMap } from './sheet/drafts/lay.ts'
 import { mountTerminalViewer } from './viewers/tui/terminal-viewer.ts'
 import type { TerminalViewer } from './viewers/tui/terminal-viewer.ts'
 import type { TerminalViewModel } from './viewers/tui/model.ts'
@@ -27,10 +27,10 @@ interface StartViewerOptions {
   workSource?: WorkSource
 }
 
-/** The architecture, its sheet geometry and the project profile, as the terminal viewer reads them. */
+/** The architecture, its place on the shared sheet and the project profile, as the terminal viewer reads them. */
 export async function loadTerminalModel(repositoryRoot: string): Promise<TerminalViewModel> {
   const model = await loadAnnotatedArchitecture(repositoryRoot)
-  return { ...model, sheet: sheetScene(model), project: await loadEffectiveProjectProfile(repositoryRoot) }
+  return { ...model, sheet: placeMap(model), project: await loadEffectiveProjectProfile(repositoryRoot) }
 }
 
 /** The architecture of one commit. It fails when the commit has none, or one that Groma no longer reads. */

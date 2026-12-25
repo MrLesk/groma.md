@@ -1,4 +1,4 @@
-import type { SheetScene } from '../../../sheet/types.ts'
+import type { Placement } from '../../../sheet/types.ts'
 import type { TerminalViewModel } from '../model.ts'
 import { ZOOM_LAYOUTS } from './layout/densities.ts'
 import { layoutOf, type MapLayout } from './layout/layout.ts'
@@ -46,7 +46,7 @@ export class ZoomedMap {
   }
 }
 
-const maps = new WeakMap<SheetScene, Map<string, ZoomedMap>>()
+const maps = new WeakMap<Placement, Map<string, ZoomedMap>>()
 /** Enough for every zoom in every room that the panes can leave. Only a terminal that changes its size needs more. */
 const MOST_KEPT = 24
 

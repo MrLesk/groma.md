@@ -108,12 +108,17 @@ export type Route = Pick<AnnotatedRelationship, 'id' | 'source' | 'target' | 'de
   points: RoutePoint[]
 }
 
-export interface SheetScene {
+/** Where everything stands on the shared sheet. The terminal map takes this alone and finds its own routes. */
+export interface Placement {
   /** The map domain in cells; islands sit at least MARGIN cells inside it. */
   sheet: CellRect
   islands: Island[]
   zones: Zone[]
   slabs: Slab[]
   buildings: Building[]
+}
+
+/** The shared sheet with the routes that the web map draws. */
+export interface SheetScene extends Placement {
   routes: Route[]
 }

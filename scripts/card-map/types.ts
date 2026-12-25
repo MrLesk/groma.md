@@ -7,14 +7,14 @@
  *
  * Positions are cells: 0,0 is the depth's top left corner, x grows to the right and y downward.
  */
-import type { SheetScene } from '../../src/sheet/types.ts'
+import type { Placement } from '../../src/sheet/types.ts'
 import type { AnnotatedElement, AnnotatedRelationship, Bounds, C4Kind } from '../../src/types.ts'
 
 /** The architecture and its composed sheet. */
 export interface MapSource {
   elements: readonly AnnotatedElement[]
   relationships: readonly AnnotatedRelationship[]
-  sheet: SheetScene
+  sheet: Placement
 }
 
 export type SurfaceKind = 'island' | 'container' | 'group'

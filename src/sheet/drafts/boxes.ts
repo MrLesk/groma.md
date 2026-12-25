@@ -1,6 +1,5 @@
 import { MARGIN, shadeOf, translate, unionRects } from '../grid.ts'
-import type { Placement } from '../place.ts'
-import type { Building, CellRect, Island, Slab, Zone } from '../types.ts'
+import type { Building, CellRect, Island, Placement, Slab, Zone } from '../types.ts'
 
 /*
  * A finished placement as boxes that stand on each other, so that moving a box moves everything on it.

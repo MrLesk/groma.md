@@ -7,10 +7,9 @@ import { visibleObstacle, type Endpoint, type FlatRoute } from '../src/sheet/rou
 import { orthogonal, sharedPathMeasure, crossingRouteIdsFor } from '../src/sheet/route/checks.ts'
 import { routeGraph, EAST } from '../src/sheet/route/graph.ts'
 import { portChoices } from '../src/sheet/route/ports.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { SheetScene } from '../src/sheet/types.ts'
 import type { AnnotatedArchitectureModel } from '../src/types.ts'
-import { box, uses } from './helpers.ts'
+import { box, sheetScene, uses } from './helpers.ts'
 
 const unit = { x: 0, y: 0, width: 1, height: 1 }
 

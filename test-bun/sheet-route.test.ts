@@ -12,10 +12,9 @@ import {
 import { ROUTE_CLEARANCE, ROUTE_UNIT } from '../src/sheet/route/space.ts'
 import { artifactRouteIds, orthogonal, sharedPathMeasure, crossingRouteIdsFor } from '../src/sheet/route/checks.ts'
 import { routeAll } from '../src/sheet/route/route.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { SheetScene } from '../src/sheet/types.ts'
 import type { AnnotatedArchitectureModel } from '../src/types.ts'
-import { openclawFixtureRoot, viewerFixtureRoot } from './helpers.ts'
+import { openclawFixtureRoot, sheetScene, viewerFixtureRoot } from './helpers.ts'
 
 
 function endpointsOf(scene: SheetScene): Map<string, Endpoint> {

@@ -18,10 +18,9 @@ import {
   heightUnitsOf,
   textWidth,
 } from '../src/sheet/measure.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { CellRect, SheetScene } from '../src/sheet/types.ts'
 import type { AnnotatedArchitectureModel, WorldElement } from '../src/types.ts'
-import { box, uses, viewerFixtureRoot, worldOf } from './helpers.ts'
+import { box, sheetScene, uses, viewerFixtureRoot, worldOf } from './helpers.ts'
 
 const unit = { x: 0, y: 0, width: 1, height: 1 }
 

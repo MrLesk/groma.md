@@ -38,6 +38,7 @@ groma:
       file: src/sheet/pack.ts
     - scanner: typescript
       file: src/sheet/place.ts
+      symbol: placeWorld
     - scanner: typescript
       file: src/sheet/rank.ts
       symbol: flowRanks

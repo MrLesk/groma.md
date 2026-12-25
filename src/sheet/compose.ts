@@ -1,8 +1,7 @@
 import type { AnnotatedRelationship } from '../types.ts'
-import type { Placement } from './place.ts'
 import { MARGIN, translate, unionRects } from './grid.ts'
 import { nameBand, nameCells } from './measure.ts'
-import type { CellRect } from './types.ts'
+import type { CellRect, Placement } from './types.ts'
 import { connectionCounts, portSideCells, routeReach } from './route/space.ts'
 
 const SURFACE_INSET = 2

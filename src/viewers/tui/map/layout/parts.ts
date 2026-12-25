@@ -1,5 +1,5 @@
 import type { ColorName } from '../../../../colors.ts'
-import type { Building, CellRect, Island, SheetItem, SheetScene, Slab, Zone } from '../../../../sheet/types.ts'
+import type { Building, CellRect, Island, Placement, SheetItem, Slab, Zone } from '../../../../sheet/types.ts'
 import type { AnnotatedElement, Bounds } from '../../../../types.ts'
 import { countOf } from '../../atoms/text.ts'
 import type { TerminalViewModel } from '../../model.ts'
@@ -78,7 +78,7 @@ function webBounds({ gx, gy, w, d }: CellRect): Bounds {
 
 class SheetReader {
   private readonly elements: ReadonlyMap<string, AnnotatedElement>
-  private readonly sheet: SheetScene
+  private readonly sheet: Placement
   private readonly zoom: Zoom
 
   constructor(model: TerminalViewModel, zoom: Zoom) {

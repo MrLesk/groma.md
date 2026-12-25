@@ -257,8 +257,9 @@ a different command, not scan.
 
 `groma scan --watch` is the same scan, left running. It watches source and
 project files selected by the enabled scanners in `config.json`. It does not
-open a viewer. `groma view` and `groma web` run one scan before opening, then
-start that watch in-process.
+open a viewer. `groma web` runs one scan before it opens the map. `groma view`
+opens the map first and runs that scan behind it, while the map keeps answering.
+Both keep that watch running in-process.
 
 Each language scanner returns a validated observation of source files, symbols,
 source roots, supported execution and interaction facts, and diagnostics. Core
@@ -337,9 +338,10 @@ by deleting its page.
 Core is the only runtime that reads architecture Markdown. It loads every C4
 element document under the architecture directory and every draft page under
 `drafts/`, merges them into one world, and composes one shared sheet before any
-viewer sees it. The sheet gives both maps their surfaces, buildings, groups,
-and route paths. Each viewer only projects those fixed cells for its own
-screen. It never reads the architecture files or creates another world layout.
+viewer sees it. The sheet gives both maps their surfaces, buildings and groups,
+and the web map its route paths; the terminal map finds its own. Each viewer only
+projects those fixed cells for its own screen. It never reads the architecture
+files or creates another world layout.
 Sibling placement follows the actual relationship endpoints inside each subtree,
 so containers serving nearby components can stand together beside that region.
 Packing, path costs and alignment use those endpoint positions while preserving

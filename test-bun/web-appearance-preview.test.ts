@@ -2,9 +2,8 @@ import assert from 'node:assert/strict'
 
 import { test } from 'bun:test'
 
-import { sheetScene } from '../src/sheet/scene.ts'
 import { withAppearance } from '../src/viewers/web/editing/appearance-preview.ts'
-import { box, worldOf } from './helpers.ts'
+import { box, sheetScene, worldOf } from './helpers.ts'
 
 const unit = { x: 0, y: 0, width: 1, height: 1 }
 

@@ -6,10 +6,9 @@ import { filterComparisonScene } from '../src/viewers/web/comparison/control.ts'
 import { presentScene } from '../src/viewers/web/iso/view-motion/presentation.ts'
 import { NESTED_POSE } from '../src/viewers/web/iso/view-motion/orbit.ts'
 import { comparisonTree, nextChange } from '../src/viewers/web/comparison/tree.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { AnnotatedArchitectureModel } from '../src/types.ts'
 import { readView, writeView } from '../src/viewers/web/url.ts'
-import { box, uses, worldOf } from './helpers.ts'
+import { box, sheetScene, uses, worldOf } from './helpers.ts'
 
 async function fixture(): Promise<{ before: AnnotatedArchitectureModel; after: AnnotatedArchitectureModel; oldSources: SourceTexts; newSources: SourceTexts }> {
   return JSON.parse(await readFile(new URL('../test/fixtures/revision-comparison.json', import.meta.url), 'utf8'))

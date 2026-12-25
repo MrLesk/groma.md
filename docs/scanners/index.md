@@ -54,6 +54,9 @@ runtime groups nearby changes and runs only those scanners; scanners that share
 a path run together.
 Changes received during analysis are queued, and scanner runs never overlap.
 
+Every scan of a scanner runs in a thread of its own, which ends with the scan, so
+an open viewer keeps answering meanwhile.
+
 The session retains each scanner's latest successful observation in memory.
 Each batch emits successful evidence, including unchanged scanners' observations,
 and all scanner failures. A failure removes that scanner's cached observation
@@ -67,8 +70,8 @@ The groma.md adapter sends them to core for reconciliation.
 
 `groma scan --watch` publishes after source changes; its first batch establishes
 the session baseline and updates architecture. Starting a watch does not scan
-or require source analysis to succeed. `groma view` and `groma web` run one scan
-before opening, then start a source watch session.
+or require source analysis to succeed. `groma web` runs one scan before it opens
+the map, `groma view` right after. Both keep a source watch session open.
 Source and architecture watch subscriptions are ready before viewer startup
 completes, so the first edit can update the open map.
 
