@@ -6,6 +6,11 @@ export interface Size {
   height: number
 }
 
+/** Whether something of this size fits the room. */
+export function fits({ width, height }: Size, room: Size): boolean {
+  return width <= room.width && height <= room.height
+}
+
 /** The rectangle around all of these. */
 export function around(rects: readonly Bounds[]): Bounds {
   const x = Math.min(...rects.map(rect => rect.x))

@@ -26,7 +26,7 @@ export interface Density {
   about: number
   /**
    * What the reader loses against the first density: text, and a little for the room between the boxes. How far the
-   * places of the web map bend counts against a density as well, and the map takes the one that loses the least.
+   * boxes leave the places of the web map counts against a density as well, and the map takes the one that loses the least.
    */
   loss: number
 }
@@ -34,10 +34,15 @@ export interface Density {
 /** How a zoom sets its boxes out. */
 export interface ZoomLayout {
   /**
-   * The first three zooms bend the places of the web map a little to fit the room for the map, and their boxes grow to
-   * fill the surface they stand on. The close-up keeps the places and the sizes, and the reader moves over it.
+   * The first three zooms get as much text as fits the room for the map, and their boxes grow to fill the surface they
+   * stand on. The close-up always has the same text and sizes, and the reader moves over it.
    */
   fitsRoom: boolean
+  /**
+   * Whether rows may fold when the places of the web map do not fit the room. Cards keep their size when files come and
+   * go. Lists grow with every file, so there one file too many would move every box.
+   */
+  folds: boolean
   /** Inside the outline of a system or a container. */
   inset: Inset
   /** From roomy to tight. When none fits the room for the map, it takes the last one. */
@@ -54,6 +59,7 @@ const LISTS = { widths: [18], lines: { description: 0, names: 0 }, aside: 0, abo
 export const ZOOM_LAYOUTS: Readonly<Record<Zoom, ZoomLayout>> = {
   system: {
     fitsRoom: true,
+    folds: true,
     inset: { x: 4, top: 2, bottom: 2 },
     densities: [
       { gap: { x: 30, y: 4 }, widths: [46, 40], lines: { description: 9, names: 4 }, aside: 9, about: 0, loss: 0 },
@@ -64,6 +70,7 @@ export const ZOOM_LAYOUTS: Readonly<Record<Zoom, ZoomLayout>> = {
   },
   containers: {
     fitsRoom: true,
+    folds: true,
     inset: { x: 4, top: 2, bottom: 2 },
     densities: [
       { gap: { x: 12, y: 4 }, widths: [40, 34], lines: { description: 6, names: 5 }, aside: 4, about: 0, loss: 0 },
@@ -75,6 +82,7 @@ export const ZOOM_LAYOUTS: Readonly<Record<Zoom, ZoomLayout>> = {
   },
   components: {
     fitsRoom: true,
+    folds: false,
     inset: { x: 2, top: 1, bottom: 1 },
     densities: [
       { ...LISTS, gap: { x: 5, y: 2 }, about: 38, loss: 0 },
@@ -88,6 +96,7 @@ export const ZOOM_LAYOUTS: Readonly<Record<Zoom, ZoomLayout>> = {
   },
   'close-up': {
     fitsRoom: false,
+    folds: false,
     inset: { x: 4, top: 2, bottom: 2 },
     densities: [{ gap: { x: 6, y: 2 }, widths: [28], lines: { description: 3, names: 0 }, aside: 3, about: 0, loss: 0 }],
   },

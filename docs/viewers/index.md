@@ -17,8 +17,8 @@ ArchitectureWorld → sheetScene (blueprint sheet) → TUI plugin
 
 The sheet supplies architectural meaning, placement order, and source-file floors.
 The TUI sets it out again in terminal cells at four zooms, each at the places the
-sheet has. The first three open one C4 level each and fit the terminal; the last
-one draws the components as the web map does. A relationship whose end a zoom does
+sheet has. The first three open one C4 level each, with as much text as the terminal has
+room for; the last one draws the components as the web map does. A relationship whose end a zoom does
 not draw joins the box around that end. The TUI finds its own routes between these boxes.
 
 The web map paints the whole world at once as one isometric blueprint
@@ -47,8 +47,8 @@ If the CLI rejects a required option, Groma suggests running
 `npm install -g backlog.md` in the terminal. It does not install updates or read Backlog storage.
 Selection never changes world geometry. The web starts fitted to the whole map;
 the TUI starts at the closest zoom that shows all of it. Routes stay on the map. One authored
-relationship is one route; on the TUI, all relationships between the same two
-boxes of a zoom share one route. Parents
+relationship is one route; on the TUI, all relationships from one box of a zoom
+to another share one route. Parents
 are connected because a child is; viewers do not need a second row.
 A relationship's description is the tooltip of its route on the web. On the TUI
 it stands in the details.

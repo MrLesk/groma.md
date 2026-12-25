@@ -1,18 +1,21 @@
 import type { Obstacles } from './obstacles.ts'
 import type { Route } from './router.ts'
-import { related, type Wire } from './wires.ts'
+import type { End, Wire } from './wires.ts'
 
 /** A route on one of its cells. On a cell where it turns it runs both ways. */
 interface Pass {
   route: Route
   across: boolean
   down: boolean
-  /** Whether the cell is the one beside the source of the route, or the one beside its target. */
-  isFirst: boolean
-  isLast: boolean
+  /** How many cells of the route lie between this one and its source, and between this one and its target. */
+  toSource: number
+  toTarget: number
 }
 
 const NOBODY: readonly Pass[] = []
+
+/** At the left and the right of a row, routes of several bundles may come together on this many cells. */
+const COMING_TOGETHER = 2
 
 /** The routes found so far, by the cells they pass. */
 export class Traffic {
@@ -30,18 +33,24 @@ export class Traffic {
     return this.counts[cell] === 0 ? NOBODY : this.passing.get(cell) ?? NOBODY
   }
 
-  /** Whether a route that has nothing to do with this wire runs across, or down, over a cell. */
+  /** Whether a route that this wire may not share a line with runs across, or down, over a cell. */
   hasOther(cell: number, across: boolean, wire: Wire): boolean {
-    return this.on(cell).some(pass => (across ? pass.across : pass.down) && !related(pass.route, wire))
+    return this.on(cell).some(pass => {
+      const isInTheWay = across ? pass.across && !comeTogether(pass, wire) : pass.down
+      return isInTheWay && pass.route.bundle !== wire.bundle
+    })
   }
 
-  /**
-   * Whether this wire would hide where a route starts or arrives. Only a wire with the same source may run over its
-   * first cell, and only one with the same target over its last.
-   */
-  hidesEnd(cell: number, wire: Wire): boolean {
-    return this.on(cell).some(({ route, isFirst, isLast }) =>
-      (isFirst && route.source.key !== wire.source.key) || (isLast && route.target.key !== wire.target.key))
+  /** Whether another route arrives on a cell, and this wire does not arrive with it. */
+  hidesArrowhead(cell: number, across: boolean, wire: Wire): boolean {
+    return this.on(cell).some(pass => pass.toTarget === 0
+      && (pass.route.target.key !== wire.target.key || !(across ? pass.across : pass.down)))
+  }
+
+  /** Whether another route starts on a cell, and this wire does not start with it. */
+  hidesStart(cell: number, across: boolean, wire: Wire): boolean {
+    return this.on(cell).some(pass => pass.toSource === 0
+      && (pass.route.source.key !== wire.source.key || !(across ? pass.across : pass.down)))
   }
 
   add(route: Route): void {
@@ -49,7 +58,7 @@ export class Traffic {
       const ways = [route.cells[index - 1] ?? route.leaves, route.cells[index + 1] ?? route.arrives]
       const pass = {
         route, across: ways.some(way => way.y === point.y), down: ways.some(way => way.x === point.x),
-        isFirst: index === 0, isLast: index === route.cells.length - 1,
+        toSource: index, toTarget: route.cells.length - 1 - index,
       }
       const cell = this.obstacles.cellAt(point)
       this.set(cell, [...this.on(cell), pass])
@@ -67,4 +76,17 @@ export class Traffic {
     this.passing.set(cell, passes)
     this.counts[cell] = passes.length
   }
+}
+
+/**
+ * Whether a route and a wire leave the same row, or arrive at the same row, right beside this cell. A row has only two
+ * sides for all its routes, so there they need not be of one bundle.
+ */
+function comeTogether({ route, toSource, toTarget }: Pass, wire: Wire): boolean {
+  return (toSource < COMING_TOGETHER && isSameRow(route.source, wire.source))
+    || (toTarget < COMING_TOGETHER && isSameRow(route.target, wire.target))
+}
+
+function isSameRow(a: End, b: End): boolean {
+  return a.isRow && a.key === b.key
 }

@@ -6,9 +6,9 @@ import type { Gap, Inset } from './densities.ts'
 
 /**
  * Sets boxes out in terminal cells at the places they have on the web map. It cuts the boxes in two along the gaps of
- * the web map, over and over, until every box stands alone. To save room, boxes that stand side by side there may end up
- * above each other, and hardly ever swap sides. A box can offer several sizes, so every cut keeps all arrangements worth
- * having, and `layout.ts` picks one at the end.
+ * the web map, over and over, until every box stands alone, so what stands left of a gap there stands left of it here.
+ * Where boxes overlap a gap, the cleanest cuts are tried. A box can offer several sizes, so every cut keeps all
+ * arrangements worth having, and `layout.ts` picks one at the end.
  */
 
 /** A box to pack, with every size it can take. */
@@ -23,10 +23,8 @@ export interface Packing {
   gap: Gap
   /** Whether boxes grow to fill an area larger than they need. Otherwise they keep their size and stand together. */
   fills: boolean
-  /** Whether a row of the web map may become a column, or a column a row. */
+  /** Whether boxes that stand side by side on the web map may stand above each other, and the reverse. */
   folds: boolean
-  /** Wider arrangements are left out when there is a narrower one. */
-  widest: number
 }
 
 /** All arrangements worth having of these boxes together. */
@@ -41,12 +39,10 @@ export function pack(boxes: readonly PackedBox[], packing: Packing): Arrangement
     const name = [...members].sort((a, b) => a - b).join()
     const before = known.get(name)
     if (before !== undefined) return before
-    const all = cutter.cutsOf(members).flatMap(cut => {
+    const kept = worthKeeping(cutter.cutsOf(members).flatMap(cut => {
       const [firsts, seconds] = [sidesOf(cut.first), sidesOf(cut.second)]
       return firsts.flatMap(first => seconds.map(second => joined(cut, first, second, packing)))
-    })
-    const narrow = all.filter(({ width }) => width <= packing.widest)
-    const kept = worthKeeping(narrow.length > 0 ? narrow : all)
+    }))
     known.set(name, kept)
     return kept
   }

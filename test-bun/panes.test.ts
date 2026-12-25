@@ -3,6 +3,7 @@ import { test } from 'bun:test'
 
 import { detailsContentWidth, mapWindow, terminalLayout } from '../src/viewers/tui/layout.ts'
 import { initialState, reduceViewer, type ViewerAction, type ViewerState } from '../src/viewers/tui/navigation.ts'
+import { fits } from '../src/viewers/tui/map/bounds.ts'
 import { shownMap } from '../src/viewers/tui/navigation-map.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
 import { openWorkTask } from '../src/viewers/tui/work/navigation.ts'
@@ -19,14 +20,18 @@ function screenOf(state: ViewerState): string[] {
   return [...shown.map(([pane]) => pane), `keys: ${state.focus}`]
 }
 
-test.concurrent('a pane opens and folds with its key, and the map stays as it is behind it', () => {
+test.concurrent('a pane opens and folds with its key, and the map is set out in the room beside it', () => {
   const model = navigationWorld()
   const start = initialState(model, SCREEN)
   assert.deepEqual(screenOf(start), ['map', 'keys: architecture'])
   const both = after(model, start, 'toggle-hierarchy', 'toggle-details')
   assert.deepEqual(screenOf(both), ['hierarchy', 'map', 'details', 'keys: details'])
-  assert.ok(mapWindow(both).width < mapWindow(start).width)
-  assert.deepEqual(shownMap(model, both).layout, shownMap(model, start).layout)
+  for (const state of [start, both]) {
+    const [{ layout }, window] = [shownMap(model, state), mapWindow(state)]
+    assert.ok(fits(layout, window), `${layout.width}x${layout.height} in ${window.width}x${window.height}`)
+  }
+  const folded = after(model, both, 'toggle-details', 'toggle-hierarchy', 'toggle-hierarchy')
+  assert.deepEqual([screenOf(folded), shownMap(model, folded)], [screenOf(start), shownMap(model, start)])
   // Escape gives the keys back to the map. The pane's own key folds the pane only while it has the keys.
   const left = after(model, both, 'dismiss')
   assert.deepEqual(screenOf(left), ['hierarchy', 'map', 'details', 'keys: architecture'])

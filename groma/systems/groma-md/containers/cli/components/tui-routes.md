@@ -28,4 +28,4 @@ groma:
 description: Finds the routes between the boxes of the terminal map
 ---
 
-Gives every pair of boxes that a zoom draws one route for all relationships between them. Searches its way over terminal cells, around every box and text. Routes with the same start or the same end may share a line; any others only cross at a right angle.
+Gives each pair of boxes that a zoom draws one route for all relationships that go the same way. Searches its way over terminal cells, around every box and text. Routes share a line only when they all leave one box or all arrive at one box; any others only cross at a right angle. So whoever follows a line to an arrowhead reads a relationship that exists.

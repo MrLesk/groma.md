@@ -29,15 +29,16 @@ opens one more C4 level, and the last one shows what the web map shows.
 The map opens at the closest of Components, Containers and System that shows
 all of it, with nothing chosen.
 
-System, Containers and Components fit the terminal: a larger one gets more text
-and wider ground, a smaller one less. When even the tightest layout is too
-large, the window shows a part of the map. To save room, boxes that stand side
-by side on the web map may stand above each other. They hardly ever swap sides.
-Close-up keeps the rows and columns of the web map and gives every card room for
-three lines of description, so it is usually larger than the terminal and you
-move over it.
+Boxes keep the places they have on the web map, so you know where to look, and a
+new file moves hardly any of them. System, Containers and Components are set out
+for the room they have: a large one gets more text and wider ground, a small one
+less. When even the tightest layout is too large, you move over the map. Only System and
+Containers give up places before that, because they are for seeing everything at
+once: boxes that stand side by side on the web map may then stand above each other.
+Close-up gives every card room for three lines of description, whatever the
+terminal has, so it is usually the largest.
 
-Zooming takes the chosen element along. Where a zoom does not draw it, the box
+Zooming takes what is chosen along. Where a zoom does not draw it, the box
 around it is chosen in its place, and zooming closer returns to it.
 
 The components of a system whose container is not identified stand in one
@@ -45,26 +46,30 @@ The components of a system whose container is not identified stand in one
 
 ## Choosing and moving
 
-Choosing an element lights it, everything it uses, everything that uses it, and
-the routes between them. The rest of the map fades. The rows below the map
-describe the element and name both sides. Escape, or a click on open ground,
-chooses nothing and shows every route again.
+Choosing an element or a group lights it, everything it uses, everything that
+uses it, and the routes between them. The rest of the map fades. The rows below
+the map describe it and name both sides. For a group, as for a container, only
+what crosses its edge counts. Escape, or a click on open ground, chooses nothing.
 
 An arrow key chooses the nearest element that way. One straight ahead wins over
 a closer one off to the side. With nothing chosen, an arrow starts in the middle
-of the window. From an open system or container, which the mouse and the
-hierarchy can choose, it goes to the first element inside.
+of the window. From an open system, container or group it goes to the first
+element inside.
 
-The map moves only as far as it takes to keep the chosen element in view.
+Enter goes in: from an open system, container or group to the first element
+inside, and from anything else one zoom closer. At Close-up it opens the details
+of a component.
+
+The map moves only as far as it takes to keep in view what is chosen.
 Shift+arrow, the wheel and dragging move it without choosing anything. A map
 that fits the window stays in its middle, and a larger one always fills it.
 
-A click chooses an element, and a second click zooms closer. Ctrl+wheel zooms at
-the pointer: the element under it stays there. A click on the name of a zoom goes
-to that zoom.
+A click chooses the element or the group under it, and a second click goes in as
+Enter does. Ctrl+wheel zooms at the pointer: what is under it stays there. A click
+on the name of a zoom goes to that zoom.
 
-`/` searches the architecture. The map chooses the current match, and zooms
-closer when it does not draw it yet.
+`/` searches the elements and the stored groups. The map chooses the current
+match, and zooms closer when it does not draw it yet.
 
 ## Panes
 
@@ -74,14 +79,16 @@ opened this way stays open. Any other pane opens only while it is needed: while
 it has the keys, or while the details show a flow, the project profile or the
 keys box.
 
-Panes stand beside the map and never cover it. The map is set out for the whole
-terminal, so opening a pane shows less of the map but moves no box. When the map
-would keep fewer than forty columns, a pane without the keys folds.
+Panes stand beside the map and never cover it. The map is set out again for the
+room beside them, so it still shows everything. When it does not fit there, its
+boxes stay where they are and you move over it. When the map would keep fewer
+than forty columns, a pane without the keys folds.
 
 The hierarchy lists the authored flows above the architecture tree. The tree
 uses `●` actor, `■` system, `▱` container, and `▪` component glyphs, with `▾` and
 `▸` disclosure and `▌` for the current item. Enter chooses an element on the map
-as a search does.
+as a search does. The tree has no groups: while one is chosen, its container is
+the current item.
 
 Up/Down and k/j move the same selection or reading cursor. The view stays
 still while that row is visible and follows only at its top or bottom edge.
@@ -89,9 +96,10 @@ Returning from a source or diff keeps the parent reading position.
 
 ## Details and flows
 
-The details describe the chosen element or the open flow.
+The details describe the chosen element or group, or the open flow.
 While they show an element and have the keys, Tab cycles through What and How, plus
-Tasks for a component. Opening another element always starts on What. What describes responsibility, relationships and authored
+Tasks for a component. Actors and groups have What alone, and a group lists its
+members there. Opening another element always starts on What. What describes responsibility, relationships and authored
 Flows; How shows technology and source; Tasks groups related
 work by status. In the
 How tab the Code section lists each file with its line count and the declarations
@@ -133,7 +141,8 @@ or all of them when the row is short.
 A task marks every element it touches: `◇` for the default status, `◆` for work in
 progress, `✓` for the final status. The mark stands in front of the element's
 name, and a box with room also shows the task's id, with +N for the other shown
-tasks there. When a zoom does not draw an element, its tasks stand on the box
+tasks there. Where several tasks meet, one in progress gives the mark, then one with
+the default status. When a zoom does not draw an element, its tasks stand on the box
 around it. A task touches the elements of its modified files and of its
 References that contain an exact element ID or a repository-relative source file.
 
@@ -145,9 +154,9 @@ expanded and Done folded. Up and Down browse visible headers and tasks. Left and
 Right fold or open a status group; Enter on a header toggles expansion. Folding a
 selected task moves the cursor to its header.
 
-The task under the cursor lights every element it touches, and the window moves
-to show them all, or the first one when they do not fit. The row below the map
-names them.
+The task under the cursor lights every element it touches and gives the mark
+there, and the window moves to show them all, or the first one when they do not
+fit. The row below the map names them.
 
 Each status with a task on the map has one toggle: Space on its header shows or
 hides those tasks on the map. The default and intermediate statuses start shown,
@@ -173,14 +182,16 @@ web reader.
 ## Revision history
 
 `h` gives the hierarchy pane to the current branch commits that changed the
-architecture directory, newest first. Each row shows the subject, short hash, and date.
-Commits without the current groma.md project profile remain visible as Unsupported
-but cannot be opened. `h` or Escape closes the list.
+architecture directory, newest first. They are read each time the list opens.
+Each row shows the subject, short hash, and date. `h` or Escape closes the list.
 
-Enter opens a compatible commit as a read-only world. The top row names that
-revision, source inspection reads from the same commit, and Backlog work is
-absent. With nothing lit, Escape returns to the live architecture; its
-architecture and work watchers then resume updating the map.
+Enter opens a commit as a read-only world, and the list closes when the map shows
+it. The top row names that revision, source inspection reads from the same commit,
+and Backlog work is absent. Only opening a commit tells whether groma.md can read
+it. One without the current project profile, for example, is then marked
+Unsupported in the list, and the map stays as it is. With nothing lit, Escape
+returns to the live architecture; its architecture and work watchers then resume
+updating the map.
 
 ## Appearance
 
@@ -197,19 +208,27 @@ they follow its theme too.
 - A draft is hollow: its lines are dashed, it has no ground of its own, and in a
   list its mark is `▫` instead of `▪`.
 
-What is lit is green. In a list, `●` marks the chosen name, `▶` a name it uses and
-`◀` a name that uses it.
+What is lit is green. In a list, `●` marks the chosen name, `▶` a name it uses,
+`◀` a name that uses it, and `↔` a name that does both.
 
 Core supplies the relationships; the viewer finds their routes on the cells of
-each zoom. A route never crosses a box or its text. Routes with the same start or the
-same end may share a line. Any others only cross at a right angle, and there the
-upright one stays whole. A route passes the start or the arrowhead of another one
-only when there is hardly any other way, because it would seem to touch that box
-too. Everything between the same two boxes is one route, with an arrowhead at each
-end that something arrives at. A relationship whose ends are drawn as one box, or
-that finds no way between the boxes, has no route. Components draws routes between
-whole lists until something is lit; then it draws only the lit ones, from name to
-name.
+each zoom. Whoever follows a line from any start to any arrowhead reads a
+relationship that exists:
+
+- Everything from one box to another is one route. What goes back is another one.
+- Routes share a line only when they all leave one box or all arrive at one box.
+- Any others only cross at a right angle, and there the upright one stays whole.
+- A route never crosses a box, its text, or the arrowhead of another route. It passes
+  the start of another one only when there is hardly any other way, because it would
+  seem to start there too.
+
+A relationship whose ends are drawn as one box, or that finds no way between the
+boxes and the other routes, has no route.
+
+Components has no room for the routes between all its names, so it draws none until
+something is lit. A route ends there at the edge of the list, beside the row of the
+name. When several names share that row, the marks tell which of them are meant.
+Names that share a row have no route between them.
 
 A zoom grows the boxes out of where they were, and the window glides to what is
 chosen. After that only the dots of a lit flow move.
@@ -220,7 +239,8 @@ chosen. After that only the dots of a lit flow move.
 ones that matter now.
 
 - `+` and `-` zoom closer and out, `1` to `4` pick a zoom. Backspace also zooms out.
-- Enter zooms closer. At Close-up it opens the details. In a pane it opens the row
+- Enter goes in: to the first element of an open system, container or group, else one
+  zoom closer, and at Close-up to the details. In a pane it opens the row
   under the cursor: an element, task, flow, file or flow endpoint; on a task status it folds the group.
 - Arrow keys choose on the map or move the cursor of the focused pane. They never move the keys into a pane.
   Shift+arrow moves the map.
@@ -229,7 +249,7 @@ ones that matter now.
 - Escape goes back one step: out of the keys box, a source file or a diff, out of a
   task or a flow endpoint, and from a pane to the map. On the map it puts out
   everything lit, and with nothing lit it leaves a revision.
-- `/` searches architecture; Enter keeps a match and Escape restores the prior view.
+- `/` searches elements and groups; Enter keeps a match and Escape restores the prior view.
 - `h` lists groma.md revisions, `w` opens Backlog tasks, `p` shows the project profile read-only.
 - `t` and `d` open the hierarchy and the details, or fold the one that has the keys.
 - `s` steps a flow and `x` puts it out.
@@ -239,7 +259,7 @@ The pane with the keys has an accented border and a heading that identifies wher
 they go. The chosen element stays green when a pane has them.
 
 Refresh and live updates keep the zoom, the panes, the place of the window, an open
-search, and the chosen element, flow and task while they still exist. The map moves
+search, and what is chosen, the flow and the task while they still exist. The map moves
 into its new layout the way a zoom does.
 
 See the [interaction review examples](interaction-spec.md) for visual acceptance checks.

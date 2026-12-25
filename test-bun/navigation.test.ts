@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'bun:test'
 
-import { createArchitectureSearch } from '../src/search.ts'
 import { detailsCommands, initialState, reduceViewer, type ViewerState } from '../src/viewers/tui/navigation.ts'
 import { litOf } from '../src/viewers/tui/navigation-lit.ts'
-import { reduceSearch } from '../src/viewers/tui/navigation-search.ts'
+import { createMapSearch, reduceSearch } from '../src/viewers/tui/navigation-search.ts'
 import { selectedWorkId } from '../src/viewers/tui/work/model.ts'
 import { taskRecordView } from '../src/viewers/tui/panes/details.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
@@ -34,13 +33,13 @@ function actionWorld() {
 
 test.concurrent('search follows matches live, zooming closer only to draw them, and cancel restores the prior view', async () => {
   const model = await terminalModel(viewerFixtureRoot)
-  const search = createArchitectureSearch(model.elements)
+  const search = createMapSearch(model)
   const before: ViewerState = { ...initialState(model, SCREEN), zoom: 'system' }
   let state = reduceSearch(model, search, before, { type: 'open' })
   for (const char of 'view') state = reduceSearch(model, search, state, { type: 'char', char })
   const matches = state.search?.matches ?? []
   assert.deepEqual(
-    matches.map(element => element.representationId).sort(),
+    matches.map(match => match.representationId).sort(),
     ['order-page', 'order-viewer', 'stock-page', 'stock-viewer'],
   )
 
@@ -53,6 +52,24 @@ test.concurrent('search follows matches live, zooming closer only to draw them, 
   const cancelled = reduceSearch(model, search, state, { type: 'cancel' })
   assert.equal(cancelled.search, undefined)
   assert.deepEqual([cancelled.currentId, cancelled.zoom], [before.currentId, 'system'])
+})
+
+test.concurrent('search finds a group by its title, and the group lights the relationships that leave it', () => {
+  const cell = { x: 0, y: 0, width: 1, height: 1 }
+  const model = worldOf([
+    box('shop', 'system', cell, { children: ['observed:api'] }),
+    box('api', 'container', cell, { parent: 'observed:shop', children: ['observed:basket', 'observed:order', 'observed:log'] }),
+    box('basket', 'component', cell, { parent: 'observed:api', group: 'Checkout' }),
+    box('order', 'component', cell, { parent: 'observed:api', group: 'Checkout' }),
+    box('log', 'component', cell, { parent: 'observed:api' }),
+  ], [uses('basket-order', 'basket', 'order'), uses('order-log', 'order', 'log')])
+  const search = createMapSearch(model)
+  let state = reduceSearch(model, search, { ...initialState(model, SCREEN), zoom: 'system' }, { type: 'open' })
+  for (const char of 'checkout') state = reduceSearch(model, search, state, { type: 'char', char })
+  const [group] = model.sheet.zones
+  assert.deepEqual([state.currentId, state.zoom], [group!.key, 'components'])
+  const lit = litOf(model, state)!
+  assert.deepEqual([[...lit.relationshipIds], [...lit.uses], [...lit.usedBy]], [['order-log'], ['observed:log'], []])
 })
 
 /** The elements of the chosen task, which light on the map without any relationship. */
@@ -110,6 +127,13 @@ test.concurrent('Work focus keeps architecture and flow state while tasks own th
   assert.deepEqual(state.panes, before.panes)
   assert.equal(state.detailsScroll, before.detailsScroll)
   assert.equal(state.actionCursor, before.actionCursor)
+
+  // The list of commits takes the place of the tasks, and leaves the panes as they were before both.
+  let history = reduceViewer(model, before, 'toggle-work')
+  history = reduceViewer(model, history, 'toggle-history')
+  history = reduceViewer(model, history, 'toggle-history')
+  assert.deepEqual(history.panes, before.panes)
+
   // The row under the details cursor stands for both relationships between the buyer and the product.
   assert.deepEqual([...litOf(model, state)!.relationshipIds], ['buyer-api', 'buyer-web'])
 })

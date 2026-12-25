@@ -4,9 +4,10 @@ import type { ViewerTheme } from '../atoms/theme.ts'
 import { nextZoom } from '../map/zoom.ts'
 import type { TerminalViewModel } from '../model.ts'
 import type { ViewerState } from '../navigation.ts'
+import type { HistoryState } from '../navigation-history.ts'
 import { browsedFlow } from '../navigation-lit.ts'
 import type { SearchState } from '../navigation-search.ts'
-import { shownFlow } from '../navigation-selection.ts'
+import { detailsTabs, shownFlow } from '../navigation-selection.ts'
 import { noticeColor } from './bands.ts'
 import { bold, chunk, lineWidth, quietText, type Line } from './text.ts'
 
@@ -33,17 +34,18 @@ export function keysLine(theme: ViewerTheme, world: TerminalViewModel, state: Vi
 }
 
 function hintsFor(world: TerminalViewModel, state: ViewerState): readonly Hint[] {
-  if (state.history !== undefined) return historyHints(world, state.history.cursor)
+  if (state.history !== undefined) return historyHints(state.history)
   if (state.overlay !== undefined) return state.overlay.shows === 'keys' ? [['↑↓', 'scroll'], ['?/esc', 'close']] : [['↑↓', 'scroll'], ['p/esc', 'close'], KEYS]
   if (state.work !== undefined) return workHints(state)
   if (state.sourceView !== undefined || state.diffView !== undefined || state.taskRecord !== undefined) return READING
   return flowHints(world, state) ?? paneHints(world, state)
 }
 
-function historyHints(world: TerminalViewModel, cursor: number): readonly Hint[] {
+function historyHints({ revisions, cursor, unsupported }: HistoryState): readonly Hint[] {
   const close: Hint = ['h/esc', 'close']
-  if (!world.revisions?.length) return [close]
-  return world.revisions[cursor]?.compatible ? [['↑↓', 'revision'], ['enter', 'open'], close] : [['↑↓', 'revision'], close]
+  const revision = revisions?.[cursor]
+  if (revision === undefined) return [close]
+  return unsupported.has(revision.id) ? [['↑↓', 'revision'], close] : [['↑↓', 'revision'], ['enter', 'open'], close]
 }
 
 /** Zooming closer and out, as far as there is a zoom that way. */
@@ -80,15 +82,14 @@ function paneHints(world: TerminalViewModel, state: ViewerState): readonly Hint[
 
 /** What Escape does on the map. */
 function escapeHint(world: TerminalViewModel, { currentId }: ViewerState): readonly Hint[] {
-  if (currentId !== undefined) return [['esc', 'show all routes']]
+  if (currentId !== undefined) return [['esc', 'select nothing']]
   return world.revision === undefined ? [] : [['esc', 'leave revision']]
 }
 
 function detailsHints(world: TerminalViewModel, state: ViewerState): readonly Hint[] {
   if (state.detailsTab === 'tasks') return [['↑↓', 'select'], ['enter', 'open/fold'], ['tab', 'tabs'], HIERARCHY, TO_MAP, KEYS]
-  const isActor = world.elements.some(element => element.representationId === state.currentId && element.kind === 'actor')
-  if (isActor) return [['↑↓', 'browse'], ['space/enter', 'toggle flow'], HIERARCHY, TO_MAP, KEYS]
-  return [['↑↓', 'select/scroll'], ['enter', 'follow'], ['tab', 'tabs'], HIERARCHY, TO_MAP, KEYS]
+  const tabs: readonly Hint[] = detailsTabs(world, state.currentId).length < 2 ? [] : [['tab', 'tabs']]
+  return [['↑↓', 'select/scroll'], ['enter', 'follow'], ...tabs, HIERARCHY, TO_MAP, KEYS]
 }
 
 const GAP = '   '

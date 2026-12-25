@@ -12,13 +12,11 @@ import { draws, type Zoom } from '../zoom.ts'
 
 /** What everything on the map carries, whatever its look. */
 export interface MapItem {
-  /** Unique on the map: the id of the element, or the sheet key of a group or of an island without an element. */
+  /** Unique on the map: the id of what it draws, or the sheet key of the island of the actors or the external systems. */
   key: string
   kind: 'actor' | 'external' | 'system' | 'container' | 'group' | 'component'
   title: string
-  /** The element it draws. A group is none, nor are the lists of the actors and of the external systems. */
-  elementId?: string
-  /** The elements that a box without an element of its own holds: a group, the actors or the external systems. */
+  /** The elements in a group, or in the list of the actors or of the external systems. */
   members?: string[]
   color?: ColorName
   draft: boolean
@@ -33,7 +31,6 @@ export interface CardText {
 
 /** An element written as one line of a list. */
 export interface ListedName extends MapItem {
-  elementId: string
   description: string
 }
 
@@ -175,9 +172,9 @@ class SheetReader {
     }))
   }
 
-  private item(element: SheetItem, kind: MapItem['kind']): MapItem & { elementId: string } {
+  private item(element: SheetItem, kind: MapItem['kind']): MapItem {
     return {
-      key: element.representationId, elementId: element.representationId, kind, title: element.title, draft: element.origin === 'draft',
+      key: element.representationId, kind, title: element.title, draft: element.origin === 'draft',
       ...(element.color === undefined ? {} : { color: element.color }),
     }
   }

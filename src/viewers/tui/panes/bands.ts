@@ -1,7 +1,8 @@
 import { isEmptyWorld, hasComponents, noComponentsHint, noComponentsTitle } from '../../../empty-world.ts'
-import { ancestorIds, parentOfElements } from '../../relationship-text.ts'
+import { ancestorIds } from '../../relationship-text.ts'
 import { countOf, fitted, textWidth } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
+import { choicesById, parentsOnMap } from '../choices.ts'
 import type { Lit } from '../map/lit.ts'
 import type { MapLayout } from '../map/layout/layout.ts'
 import { ZOOMS, ZOOM_NAMES } from '../map/zoom.ts'
@@ -34,7 +35,7 @@ export function zoomNames(theme: ViewerTheme, { zoom: current, screen }: Pick<Vi
 
 const STEP = ' › '
 
-/** The system, the container and the group around the chosen element, then its name. A row that is too short leaves out the start. */
+/** The system, the container and the group around what is chosen, then its name. A row that is too short leaves out the start. */
 export function pathLine(theme: ViewerTheme, { world, lit }: Pick<BandFacts, 'world' | 'lit'>, width: number): Line {
   const names = pathOf(world, lit?.chosen)
   while (names.length > 1 && textWidth(names.join(STEP)) > width) names.shift()
@@ -45,11 +46,8 @@ export function pathLine(theme: ViewerTheme, { world, lit }: Pick<BandFacts, 'wo
 function pathOf(world: TerminalViewModel, chosen: string | undefined): string[] {
   if (world.revision !== undefined) return [`${world.revision.shortId} · ${world.revision.subject}`]
   if (chosen === undefined) return [mapTitle(world)]
-  const elements = elementsById(world)
-  const path = ancestorIds(chosen, parentOfElements(world.elements)).map(id => elements.get(id)!.title).reverse()
-  const group = world.sheet.zones.find(zone => zone.members.includes(chosen))
-  if (group !== undefined) path.splice(-1, 0, group.name)
-  return path
+  const choices = choicesById(world)
+  return ancestorIds(chosen, parentsOnMap(world)).map(id => choices.get(id)!.title).reverse()
 }
 
 /** The one system of the project, or the project when it has several. */
@@ -58,7 +56,7 @@ function mapTitle({ elements, project }: TerminalViewModel): string {
   return (systems.length === 1 ? systems[0]!.title : project?.title) ?? ''
 }
 
-/** The flow, the task or the chosen element that is lit; else how much the map shows. */
+/** The flow, the task or the choice that is lit; else how much the map shows. */
 export function aboutLine(theme: ViewerTheme, { world, state, lit }: BandFacts, width: number): Line {
   if (isEmptyWorld(world)) return []
   const [title, ...facts] = aboutLit(world, state, lit) ?? ['', sizeOf(world)]
@@ -72,8 +70,9 @@ function aboutLit(world: TerminalViewModel, state: ViewerState, lit: Lit | undef
   if (task !== undefined) return [task.id, task.title]
   const flow = lit?.isFlow ? shownFlow(world, state) : undefined
   if (flow !== undefined) return [flow.title, flow.description]
-  const element = lit?.chosen === undefined ? undefined : elementsById(world).get(lit.chosen)
-  return element === undefined ? undefined : [element.title, element.technology, element.description]
+  const choice = lit?.chosen === undefined ? undefined : choicesById(world).get(lit.chosen)
+  if (choice === undefined) return undefined
+  return [choice.title, choice.kind === 'group' ? undefined : choice.technology, choice.description]
 }
 
 function sizeOf(world: TerminalViewModel): string {
@@ -82,7 +81,7 @@ function sizeOf(world: TerminalViewModel): string {
   return containers === 0 ? components : `${components} in ${countOf(containers, 'container')}`
 }
 
-/** What the chosen element uses and what uses it, the step of a flow, or what a task touches; else what waits outside the map. */
+/** What the chosen element or group uses and what uses it, the step of a flow, or what a task touches; else what waits outside the map. */
 export function linksLine(theme: ViewerTheme, facts: BandFacts, width: number): Line {
   const { lit } = facts
   if (lit === undefined) return noticeLine(theme, facts.world, width)
@@ -99,11 +98,8 @@ export function linksLine(theme: ViewerTheme, facts: BandFacts, width: number): 
 
 /** The names the map draws for these elements, each once. */
 function drawnNames({ world, layout }: BandFacts, ids: ReadonlySet<string>): string[] {
-  const elements = elementsById(world)
-  return [...new Set([...ids].map(id => {
-    const { elementId, title } = layout.places.get(id)!
-    return elementId === undefined ? title : elements.get(elementId)!.title
-  }))]
+  const choices = choicesById(world)
+  return [...new Set([...ids].flatMap(id => choices.get(layout.places.get(id)?.key ?? '')?.title ?? []))]
 }
 
 /** As many names as fit, and how many are left out. */

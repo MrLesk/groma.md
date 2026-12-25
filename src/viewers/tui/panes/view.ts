@@ -1,12 +1,13 @@
 import { isEmptyWorld } from '../../../empty-world.ts'
 import type { MapColors } from '../atoms/colors.ts'
 import { bandTheme, viewerTheme, type ViewerTheme } from '../atoms/theme.ts'
+import { choicesById } from '../choices.ts'
 import { detailsContentWidth, terminalLayout } from '../layout.ts'
 import type { TerminalViewModel } from '../model.ts'
 import type { ViewerState } from '../navigation.ts'
 import { browsedFlow } from '../navigation-lit.ts'
-import { detailsTabs, pickedCommandId, shownFlow } from '../navigation-selection.ts'
-import { semanticTreeRows } from '../tree.ts'
+import { detailsTabs, pickedCommandId, shownFlow, treeRowId } from '../navigation-selection.ts'
+import { treeRows } from '../navigation-tree.ts'
 import { selectedWorkItem, shownStatuses, workRows } from '../work/model.ts'
 import { aboutLine, linksLine, pathLine, zoomNames, type BandFacts } from './bands.ts'
 import { diffLines, sourceLines } from './code.ts'
@@ -50,7 +51,7 @@ function taskView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerSta
   return { title: item?.id ?? 'Task', titleColor: item === undefined ? theme.foreground : theme.selected, lines: { lines }, scroll: state.detailsScroll }
 }
 
-/** The flow under the cursor of the hierarchy, or the lit one until an element is chosen. */
+/** The flow under the cursor of the hierarchy, or the lit one until something is chosen. */
 function flowView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView | undefined {
   const isRead = state.flowReading || state.currentId === undefined
   const flow = browsedFlow(world, state) ?? (isRead ? shownFlow(world, state) : undefined)
@@ -59,17 +60,20 @@ function flowView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerSta
   return { title: 'Flow', titleColor: theme.selected, lines: flowLines(theme, world, flow, step, detailsContentWidth(state)), scroll: 0 }
 }
 
-function elementView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView {
-  const selected = world.elements.find(element => element.representationId === state.currentId)
+/** The chosen element or group. */
+function choiceView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView {
+  const selected = choicesById(world).get(state.currentId ?? '')
   if (selected === undefined) {
     return { title: 'Details', titleColor: theme.foreground, lines: { lines: [[quietText(theme, 'Nothing chosen')]] }, scroll: 0 }
   }
   const structure = state.codeStructure?.elementId === selected.representationId ? state.codeStructure.files : undefined
+  const tabs = detailsTabs(world, selected.representationId)
+  const color = selected.kind === 'group' ? theme.foreground : theme[selected.origin]
   return {
     title: selected.title,
-    titleColor: state.focus === 'details' ? theme.selected : theme[selected.origin],
-    tab: selected.kind === 'actor' ? undefined : DETAILS_TABS.indexOf(state.detailsTab),
-    tabCount: detailsTabs(world, selected.representationId).length,
+    titleColor: state.focus === 'details' ? theme.selected : color,
+    tab: tabs.length < 2 ? undefined : DETAILS_TABS.indexOf(state.detailsTab),
+    tabCount: tabs.length,
     lines: detailsLines(theme, selected, world, detailsContentWidth(state), state.detailsTab, pickedCommandId(world, state), state.actionCursor, structure, state.workList),
     scroll: state.detailsScroll,
   }
@@ -82,7 +86,7 @@ function detailsView(theme: ViewerTheme, world: TerminalViewModel, state: Viewer
     ?? readingView(theme, world, state)
     ?? taskView(theme, world, state)
     ?? flowView(theme, world, state)
-    ?? elementView(theme, world, state)
+    ?? choiceView(theme, world, state)
 }
 
 /** The flows and tree, or the task list in Work focus; absent while the pane is folded. */
@@ -96,23 +100,22 @@ function hierarchyView(
     return revisionLines(
       theme,
       HIERARCHY_CONTENT_WIDTH,
-      world.revisions ?? [],
-      state.history.cursor,
-      world.revision?.id,
+      state.history,
+      { shownId: world.revision?.id, wantedId: state.revisionId },
       state.focus === 'hierarchy',
     )
   }
   if (state.work !== undefined) {
     return workListLines(theme, HIERARCHY_CONTENT_WIDTH, workRows(world, state.work), state.work.selection, shownStatuses(world, state.work), state.focus === 'hierarchy')
   }
-  const { currentId } = state
+  const rowId = treeRowId(world, state.currentId)
   return hierarchyLines(
     theme,
     HIERARCHY_CONTENT_WIDTH,
     world.flows.map(flow => ({ id: flow.id, title: flow.title })),
-    semanticTreeRows(world, currentId === undefined ? [] : [currentId], state.tree),
-    currentId,
-    state.tree.cursor ?? currentId,
+    treeRows(world, state),
+    rowId,
+    state.tree.cursor ?? rowId,
     state.activeActionId,
     state.focus === 'hierarchy',
   )

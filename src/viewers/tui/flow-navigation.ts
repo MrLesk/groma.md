@@ -1,7 +1,7 @@
 import type { ArchitectureFlow } from '../../types.ts'
 import type { TerminalViewModel } from './model.ts'
 import type { ViewerAction, ViewerState } from './navigation.ts'
-import { elementsById, goToElement, shownFlow } from './navigation-selection.ts'
+import { elementsById, goToChoice, shownFlow } from './navigation-selection.ts'
 import { closeWork } from './work/model.ts'
 
 /** Puts out the lit flow or relationship. With no element chosen the details have nothing else to show, so the map gets the keys. */
@@ -61,5 +61,5 @@ function moveStep(state: ViewerState, count: number, direction: number): ViewerS
 function inspectEndpoint(world: TerminalViewModel, state: ViewerState, flow: ArchitectureFlow, endpointSide: 'source' | 'target'): ViewerState {
   const actionStep = state.actionStep ?? 0
   const endpoint = elementsById(world).get(flow.steps[actionStep]![endpointSide])!
-  return goToElement(world, state, endpoint, { actionStep, actionCursor: undefined })
+  return goToChoice(world, state, endpoint, { actionStep, actionCursor: undefined })
 }

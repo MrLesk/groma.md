@@ -1,11 +1,11 @@
 import type { Bounds } from '../../../../types.ts'
-import type { Size } from '../bounds.ts'
+import { fits, type Size } from '../bounds.ts'
 
 /** One way to set out some boxes: the cells it needs, and how to place the boxes in an area of at least that size. */
 export interface Arrangement extends Size {
   /**
    * How far it leaves the web map: the share of box pairs that stand above each other although the web has them side by
-   * side, or the reverse, added up over its surfaces. A pair that swaps sides counts at least twice. 0 keeps every place.
+   * side, or the reverse, added up over its surfaces. A pair that swaps sides counts at least twice. 0 keeps every side.
    */
   bend: number
   /** Adds the bounds of every box to `placed`. */
@@ -54,11 +54,15 @@ export function worthKeeping(arrangements: readonly Arrangement[]): Arrangement[
   ]))]
 }
 
-/** The straightest arrangement that fits the room, else one that fits its width, so that the map scrolls one way only. */
-export function fitting(arrangements: readonly Arrangement[], room: Size): Arrangement {
+/**
+ * The arrangement closest to the web map that fits the room. When none does, the closest of all, and the reader moves
+ * over it: boxes that keep their places help more than a smaller map with others.
+ */
+export function closest(arrangements: readonly Arrangement[], room: Size): Arrangement {
   const over = ({ width, height }: Size): number =>
-    4 * Math.max(0, width - room.width) / room.width + Math.max(0, height - room.height) / room.height
-  return lowest(arrangements, (a, b) => over(a) - over(b) || a.bend - b.bend || cellCount(a) - cellCount(b))
+    Math.max(0, width - room.width) / room.width + Math.max(0, height - room.height) / room.height
+  const fitting = arrangements.filter(one => fits(one, room))
+  return lowest(fitting.length > 0 ? fitting : arrangements, (a, b) => a.bend - b.bend || over(a) - over(b) || cellCount(a) - cellCount(b))
 }
 
 /** Places count far more than ground in the close-up, because the reader moves over it anyway. */

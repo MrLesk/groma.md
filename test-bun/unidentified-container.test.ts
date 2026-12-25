@@ -48,15 +48,15 @@ test.concurrent('the group is selectable and explains missing placement with lin
   expect(inspected.movable).toBe(false)
 })
 
-test.concurrent('the terminal map keeps the unplaced components together, and further out their system stands for them', async () => {
+test.concurrent('the terminal map keeps the unplaced components together, and further out their group stands for them', async () => {
   const world = await loadAnnotatedArchitecture(fixture)
   const model: TerminalViewModel = { ...world, sheet: sheetScene(world) }
   const start: ViewerState = { ...initialState(model, SCREEN), zoom: 'components', currentId: 'reader' }
   const { places } = shownMap(model, start).layout
-  const system = world.elements.find(element => element.id === 'reader')!.parent!
+  const group = model.sheet.zones.find(zone => zone.unidentifiedContainer)!
   expect(places.get('reader')!.parent).toBe(places.get('formatter')!.parent)
   expect(places.get('reader')!.parent).not.toBe(places.get('view')!.parent)
   const out = reduceViewer(model, start, 'out')
-  expect([out.zoom, out.currentId]).toEqual(['containers', system])
+  expect([out.zoom, out.currentId]).toEqual(['containers', group.key])
   expect(reduceViewer(model, out, 'closer').currentId).toBe('reader')
 })

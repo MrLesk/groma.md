@@ -1,13 +1,14 @@
 import type { TextChunk } from '@opentui/core'
 
+import type { GitRevision } from '../../../history/revisions.ts'
 import { kindGlyph, kindLabel } from '../../atoms/kind.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
+import type { HistoryState } from '../navigation-history.ts'
 import type { TreeRow } from '../tree.ts'
 import type { WorkRow, WorkSelection } from '../work/model.ts'
 import { accent, bold, dim, kindMark, plain, styleRow, type Line, type PaneLines } from './text.ts'
 import type { WorkItem } from '../../../types.ts'
 import { taskRows } from '../work/rows.ts'
-import type { GromaRevision } from '../../../history/revisions.ts'
 
 const legendKinds = [['actor', 'system'], ['container', 'component']] as const
 
@@ -70,25 +71,29 @@ export function legendLines(theme: ViewerTheme, width: number): Line[] {
   ]
 }
 
-/** Current-branch Groma commits, newest first, with unsupported revisions left visible. */
+/** The commits that changed the architecture, newest first. The shown one is marked, and the one asked for says what became of it. */
 export function revisionLines(
   theme: ViewerTheme,
   width: number,
-  revisions: readonly GromaRevision[],
-  cursor: number,
-  selectedId: string | undefined,
+  { revisions, cursor, unsupported }: HistoryState,
+  { shownId, wantedId }: { shownId: string | undefined; wantedId: string | undefined },
   focused: boolean,
 ): PaneLines {
   const lines: Line[] = [[accent(theme, ' History')], []]
-  if (revisions.length === 0) return { lines: [...lines, [dim(theme, ' No Groma revisions')]] }
+  if (!revisions?.length) return { lines: [...lines, [dim(theme, revisions ? ' No Groma revisions' : ' Reading revisions')]] }
+  /** The date, or what became of the commit when the reader asked for it. The pane has no room for both. */
+  const noteOf = ({ id, date }: GitRevision): string => {
+    if (unsupported.has(id)) return 'Unsupported'
+    return id === wantedId && id !== shownId ? 'Opening' : date.slice(0, 10)
+  }
   const ids: (string | undefined)[] = [undefined, undefined]
   let cursorRow: number | undefined
   for (const [index, revision] of revisions.entries()) {
     const atCursor = index === cursor
     if (atCursor) cursorRow = lines.length
-    const selected = revision.id === selectedId
+    const selected = revision.id === shownId
     lines.push(styleRow(theme, [marker(theme, selected), plain(theme, ` ${revision.subject}`)], width, selected, atCursor && focused))
-    lines.push(styleRow(theme, [plain(theme, ' '), dim(theme, `  ${revision.shortId} · ${revision.date.slice(0, 10)}${revision.compatible ? '' : ' · Unsupported'}`)], width, false, atCursor && focused))
+    lines.push(styleRow(theme, [plain(theme, ' '), dim(theme, `  ${revision.shortId} · ${noteOf(revision)}`)], width, false, atCursor && focused))
     ids.push(revision.id, revision.id)
   }
   return { lines, ids, cursor: cursorRow }

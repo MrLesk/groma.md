@@ -4,8 +4,10 @@ import { isLit, type Role } from '../lit.ts'
 import { TASK_GLYPHS, taskInk, type TaskMark } from './marks.ts'
 import type { Pen } from './pen.ts'
 
-/** The mark in front of a name says what the name has to do with the chosen element or with a flow. */
-const MARKS: Partial<Record<Role, string>> = { chosen: '●', uses: '▶', 'used by': '◀', 'step source': '●', 'step target': '▶' }
+/** The mark in front of a name says what the name has to do with what is chosen or with a flow. */
+const MARKS: Partial<Record<Role, string>> = {
+  chosen: '●', uses: '▶', 'used by': '◀', 'both ways': '↔', 'step source': '●', 'step target': '▶',
+}
 const MARK = 0.85
 /** How much ink is left of a name that has nothing to do with what is lit, and of the line about a name. */
 const QUIET_NAME = 0.72

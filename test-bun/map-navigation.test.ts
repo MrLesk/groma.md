@@ -2,20 +2,21 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { test } from 'bun:test'
 
-import { createArchitectureSearch } from '../src/search.ts'
 import type { Point } from '../src/types.ts'
-import { elementInTheMiddle, nextCamera, type MapView } from '../src/viewers/tui/map/camera.ts'
+import { stopInTheMiddle, nextCamera, type MapView } from '../src/viewers/tui/map/camera.ts'
 import { nearestInDirection } from '../src/viewers/tui/map/stops.ts'
 import { ZOOMS } from '../src/viewers/tui/map/zoom.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
 import { initialState, reduceViewer, type ViewerState } from '../src/viewers/tui/navigation.ts'
 import { litOf } from '../src/viewers/tui/navigation-lit.ts'
 import { clickMap, mapViewOf, shownMap, zoomTo } from '../src/viewers/tui/navigation-map.ts'
-import { reduceSearch } from '../src/viewers/tui/navigation-search.ts'
+import { createMapSearch, reduceSearch } from '../src/viewers/tui/navigation-search.ts'
 import { SCREEN, box, largeWorldFixtureRoot, navigationWorld, repositoryRoot, terminalModel, worldOf } from './helpers.ts'
 
 // The tests only read it, so it is composed once.
 const largeWorld = terminalModel(largeWorldFixtureRoot)
+
+const CELL = { x: 0, y: 0, width: 1, height: 1 }
 
 const zoomAndChoice = ({ zoom, currentId }: ViewerState) => [zoom, currentId?.replace('observed:', '')]
 
@@ -37,6 +38,34 @@ test.concurrent('further out the box around the chosen element stands for it, an
   // Another choice on the way ends that.
   const neighbour = reduceViewer(model, containers, 'right')
   assert.deepEqual(zoomAndChoice(reduceViewer(model, neighbour, 'closer')), ['components', 'cright'])
+})
+
+/** One container with a group of two components and one component outside it. */
+function groupWorld(): TerminalViewModel {
+  return worldOf([
+    box('system', 'system', CELL, { children: ['observed:container'] }),
+    box('container', 'container', CELL, { parent: 'observed:system', children: ['observed:alone', 'observed:first', 'observed:second'] }),
+    box('alone', 'component', CELL, { parent: 'observed:container' }),
+    ...['first', 'second'].map(id => box(id, 'component', CELL, { parent: 'observed:container', group: 'pair' })),
+  ])
+}
+
+test.concurrent('Enter goes into a system, a container and a group to the first thing inside, and opens the details at the end', () => {
+  const model = navigationWorld()
+  let state: ViewerState = { ...initialState(model, SCREEN), zoom: 'system', currentId: 'observed:alpha' }
+  const passed = Array.from({ length: 4 }, () => {
+    state = reduceViewer(model, state, 'enter')
+    return [...zoomAndChoice(state), state.focus]
+  })
+  assert.deepEqual(passed, [
+    ['containers', 'cleft', 'architecture'], ['components', 'pleft', 'architecture'],
+    ['close-up', 'pleft', 'architecture'], ['close-up', 'pleft', 'details'],
+  ])
+  const grouped = groupWorld()
+  const group = grouped.sheet.zones[0]!.key
+  for (const zoom of ['components', 'close-up'] as const) {
+    assert.deepEqual(zoomAndChoice(reduceViewer(grouped, { ...initialState(grouped, SCREEN), zoom, currentId: group }, 'enter')), [zoom, 'first'])
+  }
 })
 
 /** Every element that the arrow keys alone can choose from here. */
@@ -61,7 +90,7 @@ test.concurrent('at every zoom the arrow keys reach every name and every closed 
   for (const zoom of ZOOMS) {
     const start: ViewerState = { ...initialState(model, SCREEN), zoom }
     const { boxes, names } = shownMap(model, start).layout
-    const drawn = [...boxes.filter(({ look }) => look === 'card'), ...names].flatMap(({ elementId }) => elementId ?? [])
+    const drawn = [...boxes.filter(({ look }) => look === 'card'), ...names].map(({ key }) => key)
     const reached = chosenByArrows(model, start)
     assert.deepEqual(drawn.filter(id => !reached.has(id)), [], zoom)
   }
@@ -69,12 +98,11 @@ test.concurrent('at every zoom the arrow keys reach every name and every closed 
 
 /** Four components in two rows of two on the web map. */
 function rowsWorld(): TerminalViewModel {
-  const cell = { x: 0, y: 0, width: 1, height: 1 }
   const ids = ['a', 'b', 'c', 'd']
   const model = worldOf([
-    box('system', 'system', cell, { children: ['observed:container'] }),
-    box('container', 'container', cell, { parent: 'observed:system', children: ids.map(id => `observed:${id}`) }),
-    ...ids.map(id => box(id, 'component', cell, { parent: 'observed:container' })),
+    box('system', 'system', CELL, { children: ['observed:container'] }),
+    box('container', 'container', CELL, { parent: 'observed:system', children: ids.map(id => `observed:${id}`) }),
+    ...ids.map(id => box(id, 'component', CELL, { parent: 'observed:container' })),
   ])
   const buildings = model.sheet.buildings.map(building => {
     const index = ids.indexOf(building.id)
@@ -111,17 +139,18 @@ test.concurrent('a box beside the chosen one wins over a straighter one much fur
   assert.equal(nearestInDirection(places, b, 'left'), 'a')
 })
 
-test.concurrent('a click chooses the innermost element under it, and nothing on open ground', () => {
-  const model = navigationWorld()
-  const start: ViewerState = { ...initialState(model, SCREEN), zoom: 'close-up' }
-  const { places } = shownMap(model, start).layout
-  const clicked = (id: string) => {
-    const { x, y } = places.get(id)!.bounds
-    return clickMap(model, start, { x: x + 1, y }).currentId
+test.concurrent('a click chooses the innermost element or group under it, and nothing on open ground', () => {
+  const model = groupWorld()
+  const group = model.sheet.zones[0]!.key
+  for (const zoom of ['components', 'close-up'] as const) {
+    const start: ViewerState = { ...initialState(model, SCREEN), zoom }
+    const { places } = shownMap(model, start).layout
+    for (const id of ['observed:first', group, 'observed:container', 'observed:system']) {
+      const { x, y } = places.get(id)!.bounds
+      assert.equal(clickMap(model, start, { x: x + 1, y }).currentId, id, zoom)
+    }
+    assert.equal(clickMap(model, { ...start, currentId: group }, { x: 0, y: 0 }).currentId, undefined)
   }
-  assert.deepEqual(['observed:pmid', 'observed:cleft', 'observed:alpha'].map(clicked), ['observed:pmid', 'observed:cleft', 'observed:alpha'])
-  const chosen = { ...start, currentId: 'observed:pmid' }
-  assert.equal(clickMap(model, chosen, { x: 0, y: 0 }).currentId, undefined)
 })
 
 /** The view after a state, as the viewer shows it, and the state with the camera that it chose. */
@@ -176,14 +205,14 @@ test.concurrent('the window shows both ends of a step of a flow, and only the se
 test.concurrent('the element under the mouse stays under it while the wheel zooms', async () => {
   const model = await largeWorld
   const before = show(model, { ...initialState(model, SCREEN), zoom: 'components' })
-  const pointed = elementInTheMiddle(before.view)!
+  const pointed = stopInTheMiddle(before.view)!
   const after = show(model, zoomTo(model, before.state, 'close-up'), before.view, pointed)
   assert.deepEqual(cellOnTerminal(after.view, pointed), cellOnTerminal(before.view, pointed))
 })
 
 test.concurrent('Escape in a search brings back the zoom and the place of the map from before it', async () => {
   const model = await largeWorld
-  const search = createArchitectureSearch(model.elements)
+  const search = createMapSearch(model)
   for (const zoom of ['containers', 'close-up'] as const) {
     let { state, view } = show(model, { ...initialState(model, { width: 100, height: 24 }), zoom });
     ({ state, view } = show(model, reduceViewer(model, state, 'pan-down'), view))

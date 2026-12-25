@@ -1,5 +1,6 @@
 import type { AnnotatedElement, ArchitectureFlow } from '../../types.ts'
-import { parentOfElements, relationshipPairs, type RelationshipPair } from '../relationship-text.ts'
+import { relationshipPairs, type RelationshipPair } from '../relationship-text.ts'
+import { choicesById, parentsFor, type Choice } from './choices.ts'
 import { zoomFor } from './map/zoom.ts'
 import type { TerminalViewModel } from './model.ts'
 import type { DetailsTab, ViewerState } from './navigation.ts'
@@ -9,16 +10,16 @@ export function elementsById(world: TerminalViewModel): Map<string, AnnotatedEle
   return new Map(world.elements.map(element => [element.representationId, element]))
 }
 
-/** Actor flows have no build tab; component tasks remain beside meaning and evidence. */
+/** Nobody builds an actor or a group, so they have no How; component tasks remain beside meaning and evidence. */
 export function detailsTabs(world: TerminalViewModel, currentId: string | undefined): DetailsTab[] {
   const element = world.elements.find(item => item.representationId === currentId)
-  if (element?.kind === 'actor') return ['what']
-  return element?.kind === 'component' ? ['what', 'how', 'tasks'] : ['what', 'how']
+  if (element === undefined || element.kind === 'actor') return ['what']
+  return element.kind === 'component' ? ['what', 'how', 'tasks'] : ['what', 'how']
 }
 
 /** The selection's relationship pairs in the details pane's order: outgoing pairs, then incoming ones. */
-export function selectionPairs(world: TerminalViewModel, elementId: string): RelationshipPair[] {
-  const pairs = relationshipPairs(world.relationships, elementId, parentOfElements(world.elements))
+export function selectionPairs(world: TerminalViewModel, chosen: string): RelationshipPair[] {
+  const pairs = relationshipPairs(world.relationships, chosen, parentsFor(world, chosen))
   return [...pairs.filter(pair => pair.outgoing), ...pairs.filter(pair => !pair.outgoing)]
 }
 
@@ -42,8 +43,8 @@ export function pickedCommandId(world: TerminalViewModel, state: Pick<ViewerStat
 
 /**
  * Selection changes keep the panes in step: the tree cursor follows, its path unhides, and the details scroll
- * returns to the top. A newly opened element starts on What, as the web details do; the same one keeps its tab and
- * the source that is open. A lit flow stays lit, and a lit relationship goes out, because it was picked at the element
+ * returns to the top. What is newly chosen starts on What, as the web details do; the same element keeps its tab and
+ * the source that is open. A lit flow stays lit, and a lit relationship goes out, because it was picked at the choice
  * before.
  */
 export function withChosen(world: TerminalViewModel, previous: ViewerState, changes: Partial<ViewerState>): ViewerState {
@@ -51,21 +52,27 @@ export function withChosen(world: TerminalViewModel, previous: ViewerState, chan
     ...previous, returnId: undefined, flowReading: false, activeActionId: shownFlow(world, previous)?.id,
     ...changes,
   }
-  const path = ancestorsOf(state.currentId, elementsById(world))
+  const path = ancestorsOf(state.currentId, choicesById(world))
   const collapsed = new Set(
     [...state.tree.collapsed].filter(id => !path.has(id)),
   )
   const kept = state.currentId === previous.currentId && detailsTabs(world, state.currentId).includes(state.detailsTab)
   return {
     ...state,
-    tree: { ...state.tree, cursor: state.currentId, collapsed },
+    tree: { ...state.tree, cursor: treeRowId(world, state.currentId), collapsed },
     detailsScroll: 0,
     detailsTab: kept ? state.detailsTab : 'what',
     sourceView: kept ? state.sourceView : undefined,
   }
 }
 
-/** Chooses an element from a pane. The map zooms closer when it does not draw the element yet, and never out. */
-export function goToElement(world: TerminalViewModel, state: ViewerState, element: AnnotatedElement, changes: Partial<ViewerState> = {}): ViewerState {
-  return withChosen(world, state, { ...changes, zoom: zoomFor(element.kind, state.zoom), currentId: element.representationId })
+/** The row of the hierarchy for what is chosen. The hierarchy has no groups, so the row of its container stands for one. */
+export function treeRowId(world: TerminalViewModel, chosen: string | undefined): string | undefined {
+  const choice = choicesById(world).get(chosen ?? '')
+  return choice?.kind === 'group' ? choice.parent : chosen
+}
+
+/** Chooses an element or a group from a pane. The map zooms closer when it does not draw it yet, and never out. */
+export function goToChoice(world: TerminalViewModel, state: ViewerState, { kind, representationId }: Choice, changes: Partial<ViewerState> = {}): ViewerState {
+  return withChosen(world, state, { ...changes, zoom: zoomFor(kind, state.zoom), currentId: representationId })
 }

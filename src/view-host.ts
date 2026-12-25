@@ -9,7 +9,7 @@ import { watchArchitecture } from './architecture-watch.ts'
 import { loadAnnotatedArchitecture } from './core.ts'
 import { loadEffectiveProjectProfile } from './project-profile.ts'
 import { superprojectTreeIfConfigured } from './supergraph.ts'
-import { listGromaRevisions, withGitRevision, type GromaRevision } from './history/revisions.ts'
+import { listGromaRevisions, readGitRevision, withGitRevision } from './history/revisions.ts'
 import { readTaskDiff } from './viewers/source/diff.ts'
 import { readSource } from './viewers/source/read.ts'
 import { readCodeStructure } from './viewers/source/structure.ts'
@@ -33,6 +33,13 @@ export async function loadTerminalModel(repositoryRoot: string): Promise<Termina
   return { ...model, sheet: sheetScene(model), project: await loadEffectiveProjectProfile(repositoryRoot) }
 }
 
+/** The architecture of one commit. It fails when the commit has none, or one that Groma no longer reads. */
+async function loadRevision(repositoryRoot: string, revisionId: string): Promise<TerminalViewModel> {
+  const model = await withGitRevision(repositoryRoot, revisionId, loadTerminalModel)
+  if (model.project === undefined) throw new Error('No Groma architecture in this commit')
+  return { ...model, revision: await readGitRevision(repositoryRoot, revisionId) }
+}
+
 export async function startTerminalViewer(
   repositoryRoot: string,
   options: StartViewerOptions = {},
@@ -41,14 +48,14 @@ export async function startTerminalViewer(
   let work = EMPTY_WORK_SNAPSHOT
   let viewer: TerminalViewer
   let map: TerminalViewModel
-  let revisions: GromaRevision[] = []
+  /** The commit on the map, or the one that is being read for it. */
   let wantedRevision: string | null = null
   let closed = false
   let publishChain = Promise.resolve()
   const publish = () => {
     const run = publishChain.then(async () => {
       if (closed || wantedRevision !== null || map.revision !== undefined) return
-      const next = { ...await loadTerminalModel(repositoryRoot), revisions, pluginSettings: map.pluginSettings }
+      const next = { ...await loadTerminalModel(repositoryRoot), pluginSettings: map.pluginSettings }
       if (closed || wantedRevision !== null || map.revision !== undefined) return
       map = next
       viewer.update({ ...map, work })
@@ -67,20 +74,16 @@ export async function startTerminalViewer(
   const readRevision = async (revisionId?: string): Promise<TerminalViewModel | undefined> => {
     const wanted = revisionId ?? null
     wantedRevision = wanted
-    const revision = revisionId === undefined
-      ? undefined
-      : revisions.find(candidate => candidate.id === revisionId && candidate.compatible)
-    if (revisionId !== undefined && revision === undefined) return undefined
-    const next = revision === undefined
-      ? { ...await loadTerminalModel(repositoryRoot), revisions }
-      : {
-          ...await withGitRevision(repositoryRoot, revision.id, loadTerminalModel),
-          revisions,
-          revision,
-        }
-    if (closed || wantedRevision !== wanted) return undefined
-    map = { ...next, pluginSettings: map.pluginSettings }
-    return { ...map, work: revision === undefined ? work : EMPTY_WORK_SNAPSHOT }
+    try {
+      const next = await (revisionId === undefined ? loadTerminalModel(repositoryRoot) : loadRevision(repositoryRoot, revisionId))
+      if (closed || wantedRevision !== wanted) return undefined
+      map = { ...next, pluginSettings: map.pluginSettings }
+      return { ...map, work: revisionId === undefined ? work : EMPTY_WORK_SNAPSHOT }
+    } catch (error) {
+      // The map stays at what it shows, so its live updates go on.
+      if (wantedRevision === wanted) wantedRevision = map.revision?.id ?? null
+      throw error
+    }
   }
   const renderer = options.renderer ?? await createCliRenderer({
     clearOnShutdown: true,
@@ -94,8 +97,7 @@ export async function startTerminalViewer(
   void renderer.getPalette().catch(() => {})
 
   try {
-    revisions = await listGromaRevisions(repositoryRoot)
-    map = { ...await loadTerminalModel(repositoryRoot), revisions }
+    map = await loadTerminalModel(repositoryRoot)
     const superTree = await superprojectTreeIfConfigured(repositoryRoot)
     viewer = mountTerminalViewer(renderer, { ...map, work }, {
       onRefresh: publish,
@@ -109,6 +111,7 @@ export async function startTerminalViewer(
         // A checkout without the task's commit still has a readable task record.
         return readTaskDiff(repositoryRoot, item, work, superTree).catch(() => undefined)
       },
+      listRevisions: () => listGromaRevisions(repositoryRoot),
       readRevision,
     })
     void pullWork()

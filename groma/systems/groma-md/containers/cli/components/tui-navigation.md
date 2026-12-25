@@ -36,12 +36,14 @@ groma:
       file: src/viewers/tui/map/stops.ts
     - scanner: typescript
       file: src/viewers/tui/map/pointer.ts
+    - scanner: typescript
+      file: src/viewers/tui/choices.ts
   color: yellow
   icon: pointer
 description: Handles keyboard and pointer selection in the terminal map
 ---
 
-Handles the keys and the mouse. Keeps the zoom, the chosen element, what the map lights, and the tree, search, details, and revision state. Finds the element an arrow key goes to and where the window of the map stands.
+Handles the keys and the mouse. Keeps the zoom, the chosen element or group, what the map lights, and the tree, search, details, and revision state. Finds the element an arrow key goes to and where the window of the map stands.
 
 ## Derived relationships
 

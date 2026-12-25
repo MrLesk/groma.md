@@ -65,15 +65,16 @@ export function terminalLayout(state: ViewerState): PaneVisibility & { map: bool
   }
 }
 
-/** The room for the map while no pane is open. The map is always set out for it, so opening a pane moves no box. */
+/** The room for the map while no pane is open. */
 export function mapRoom({ width, height }: Size): Size {
   return { width, height: Math.max(1, height - ROWS_ABOVE - ROWS_BELOW) }
 }
 
-/** The cells of the terminal that show the map. */
+/** The cells of the terminal that show the map: all beside the open panes. Behind a pane that takes the whole terminal the map keeps all its room. */
 export function mapWindow(state: ViewerState): Bounds {
-  const { hierarchy, details, detailsWidth } = terminalLayout(state)
+  const { hierarchy, map, details, detailsWidth } = terminalLayout(state)
   const { width, height } = mapRoom(state.screen)
+  if (!map) return { x: 0, y: ROWS_ABOVE, width, height }
   const left = hierarchy ? HIERARCHY_PANE_WIDTH : 0
   return { x: left, y: ROWS_ABOVE, width: Math.max(1, width - left - (details ? detailsWidth : 0)), height }
 }

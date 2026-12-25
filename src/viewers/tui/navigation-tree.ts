@@ -1,8 +1,14 @@
 import type { TerminalViewModel } from './model.ts'
 import type { ViewerAction, ViewerState } from './navigation.ts'
-import { goToElement } from './navigation-selection.ts'
+import { goToChoice, treeRowId } from './navigation-selection.ts'
 import { toggleFlow } from './flow-navigation.ts'
 import { semanticTreeRows, type TreeRow, type TreeState } from './tree.ts'
+
+/** The rows of the hierarchy, open down to the one for what is chosen. */
+export function treeRows(world: TerminalViewModel, { currentId, tree }: Pick<ViewerState, 'currentId' | 'tree'>): TreeRow[] {
+  const chosen = treeRowId(world, currentId)
+  return semanticTreeRows(world, chosen === undefined ? [] : [chosen], tree)
+}
 
 function expandRow(tree: TreeState, id: string): TreeState {
   const expanded = new Set(tree.expanded).add(id)
@@ -25,7 +31,7 @@ function foldRow(world: TerminalViewModel, current: ViewerState, row: TreeRow): 
 function openRow(world: TerminalViewModel, current: ViewerState, row: TreeRow): ViewerState {
   const element = world.elements.find(item => item.representationId === row.id)
   if (element === undefined) return current
-  return goToElement(world, current, element, {
+  return goToChoice(world, current, element, {
     tree: row.hasChildren && !row.expanded ? expandRow(current.tree, row.id) : current.tree,
   })
 }
@@ -33,7 +39,7 @@ function openRow(world: TerminalViewModel, current: ViewerState, row: TreeRow): 
 /** Browsing a flow changes only the cursor; an explicit toggle opens its flow reader. */
 export function reduceTree(world: TerminalViewModel, current: ViewerState, action: ViewerAction): ViewerState {
   const flows = world.flows
-  const rows = semanticTreeRows(world, current.currentId === undefined ? [] : [current.currentId], current.tree)
+  const rows = treeRows(world, current)
   const ids = [...flows.map(flow => flow.id), ...rows.map(row => row.id)]
   if (ids.length === 0) return current
   // Without a cursor the first arrow lands on the first row.

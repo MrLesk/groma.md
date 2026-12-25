@@ -1,19 +1,19 @@
-import type { ArchitectureSearch } from '../../search.ts'
 import type { TaskDiffPayload } from '../source/diff.ts'
 import { flowsThrough } from '../flows.ts'
+import { choicesById } from './choices.ts'
 import { clearFlow, keepLit, reduceFlowReading, toggleFlow } from './flow-navigation.ts'
 import type { PaneVisibility } from './layout.ts'
 import type { Size } from './map/bounds.ts'
 import type { MapDirection } from './map/stops.ts'
-import { nextZoom, type Zoom } from './map/zoom.ts'
-import { moveChosen, openingZoom, reduceZoomAndPan, zoomTo } from './navigation-map.ts'
+import type { Zoom } from './map/zoom.ts'
+import { goIn, moveChosen, openingZoom, reduceZoomAndPan } from './navigation-map.ts'
 import { compareSemanticElements } from '../../element-order.ts'
-import { detailsTabs, elementsById, goToElement, pickedCommandId, selectionPairs, shownFlow, withChosen } from './navigation-selection.ts'
+import { detailsTabs, elementsById, goToChoice, pickedCommandId, selectionPairs, shownFlow, withChosen } from './navigation-selection.ts'
 import { initialTree } from './tree.ts'
 import type { TreeState } from './tree.ts'
 import type { TerminalViewModel } from './model.ts'
-import { searchAgain, type SearchState } from './navigation-search.ts'
-import { leaveRevision, reduceHistoryNavigation, type HistoryState } from './navigation-history.ts'
+import { searchAgain, type MapSearch, type SearchState } from './navigation-search.ts'
+import { leaveRevision, onOtherRevision, reduceHistoryNavigation, type HistoryState } from './navigation-history.ts'
 import {
   reduceDetailsNavigation,
   reduceOverlay,
@@ -52,9 +52,9 @@ export type ViewerAction =
 
 export interface ViewerState {
   zoom: Zoom
-  /** The chosen element: the map lights it and the details describe it. */
+  /** The chosen element or group: the map lights it and the details describe it. */
   currentId?: string
-  /** The element chosen at a closer zoom, while the box around it stands for it. */
+  /** What was chosen at a closer zoom, while the box around it stands for it. */
   returnId?: string
   /** The size of the whole terminal. */
   screen: Size
@@ -138,7 +138,7 @@ function reduceMapNavigation(world: TerminalViewModel, current: ViewerState, act
 /** The keys that mean something else in a pane. */
 function reduceMapKeys(world: TerminalViewModel, current: ViewerState, action: ViewerAction): ViewerState {
   if (action === 'dismiss') return dismissOnMap(world, current)
-  if (action === 'enter') return current.zoom === 'close-up' ? enterDetails(world, current) : zoomTo(world, current, nextZoom(current.zoom, 1))
+  if (action === 'enter') return goIn(world, current) ?? enterDetails(world, current)
   return isMapDirection(action) ? moveChosen(world, current, action) : current
 }
 
@@ -209,21 +209,21 @@ function reducePaneKeys(
   return { ...state, panes: { ...state.panes, [pane]: true }, tree: { ...state.tree, cursor } }
 }
 
-/** Details that open describe the chosen element, the lit flow or the task. With none of them that is the system itself. */
+/** Details that open describe what is chosen, the lit flow or the task. With none of them that is the system itself. */
 function withSubject(world: TerminalViewModel, current: ViewerState): ViewerState {
   if (current.currentId !== undefined || current.work !== undefined) return current
   if (shownFlow(world, current) !== undefined) return { ...current, flowReading: true }
   const system = [...world.elements].sort(compareSemanticElements).find(element => element.kind === 'system' && !element.external)
-  return system === undefined ? current : goToElement(world, current, system)
+  return system === undefined ? current : goToChoice(world, current, system)
 }
 
 /**
  * The peer a relationship row names becomes the selection, and the relationship stays lit. A details command exists only
- * while an element is selected, and a relationship command is its pair's first relationship.
+ * while something is chosen, and a relationship command is its pair's first relationship.
  */
 function followRelationship(world: TerminalViewModel, current: ViewerState, relationship: AnnotatedRelationship): ViewerState {
   const pair = selectionPairs(world, current.currentId!).find(candidate => candidate.relationships[0]!.id === relationship.id)!
-  return goToElement(world, current, elementsById(world).get(pair.peerId)!, { actionCursor: undefined, activeActionId: current.activeActionId })
+  return goToChoice(world, current, elementsById(world).get(pair.peerId)!, { actionCursor: undefined, activeActionId: current.activeActionId })
 }
 
 /** A click on a hierarchy row: the cursor lands there and Enter follows. */
@@ -238,29 +238,30 @@ function enterDetails(world: TerminalViewModel, current: ViewerState): ViewerSta
 }
 
 /**
- * The state on a newly read architecture. What is no longer there is no longer chosen, lit or found, and what was read
- * from another revision goes. Anything new in the state that names a part of the architecture needs a line here.
+ * The state on a newly read architecture. What is no longer there is no longer chosen, lit or found. Anything new in the
+ * state that names a part of the architecture needs a line here.
  */
 export function withNewWorld(
   before: TerminalViewModel,
   next: TerminalViewModel,
   state: ViewerState,
-  architectureSearch: ArchitectureSearch,
+  mapSearch: MapSearch,
 ): ViewerState {
-  const elements = elementsById(next)
-  const isGone = (id: string | undefined): boolean => id !== undefined && !elements.has(id)
+  const choices = choicesById(next)
+  const isGone = (id: string | undefined): boolean => id !== undefined && !choices.has(id)
   const { search, currentId, returnId, flowReading } = state
-  const sameRevision = before.revision?.id === next.revision?.id
+  const isSameRevision = before.revision?.id === next.revision?.id
+  const kept = isSameRevision ? state : onOtherRevision(state)
   const read: ViewerState = {
-    ...state,
+    ...kept,
     // The first elements of an empty project open the map anew.
     zoom: before.elements.length === 0 ? openingZoom(next, state.screen) : state.zoom,
     returnId: isGone(returnId) ? undefined : returnId,
-    search: search && { ...search, before: withNewWorld(before, next, search.before, architectureSearch) },
-    work: next.revision === undefined ? reconcileWorkFocus(next.work, state.work) : undefined,
-    revisionId: next.revision?.id,
-    ...(sameRevision ? {} : { taskRecord: undefined, sourceView: undefined, diffView: undefined, codeStructure: undefined }),
+    search: search && { ...search, before: withNewWorld(before, next, search.before, mapSearch) },
+    work: reconcileWorkFocus(next.work, kept.work),
+    // Live news may come while a commit is still being read.
+    revisionId: isSameRevision ? state.revisionId : next.revision?.id,
   }
   const chosen = isGone(currentId) ? withChosen(next, read, { currentId: undefined, flowReading }) : read
-  return searchAgain(next, architectureSearch, keepLit(next, chosen))
+  return searchAgain(next, mapSearch, keepLit(next, chosen))
 }

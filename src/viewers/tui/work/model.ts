@@ -1,6 +1,6 @@
 import type { PaneVisibility } from '../layout.ts'
 import type { WorkItem, WorkSnapshot } from '../../../types.ts'
-import { stageOf, touchedElements } from '../../../work/pins.ts'
+import { stageOf, touchedElements, type WorkStage } from '../../../work/pins.ts'
 import { toggleWorkStatus, workStatusFilters } from '../../../work/status-filter.ts'
 import type { TaskMark } from '../map/drawing/marks.ts'
 import type { MapLayout } from '../map/layout/layout.ts'
@@ -185,9 +185,12 @@ export function reconcileWorkFocus(
   return initialWorkFocus(work, focus.before)
 }
 
+/** Of several tasks at one place, the one whose stage comes first here gives the mark. */
+const STAGES: readonly WorkStage[] = ['progress', 'todo', 'done']
+
 /**
  * The task mark on every box and name of the map that a task touches, counting only the shown statuses. Work on an
- * element that a zoom does not draw stands on the box around it.
+ * element that a zoom does not draw stands on the box around it. The selected task gives the mark of its places.
  */
 export function taskMarks(
   model: TerminalViewModel,
@@ -206,7 +209,8 @@ export function taskMarks(
     }
   }
   return [...byPlace].map(([key, items]) => {
-    const item = items.find(({ id }) => id === selected) ?? items[0]!
+    const byStage = items.toSorted((a, b) => STAGES.indexOf(stageOf(work, a)) - STAGES.indexOf(stageOf(work, b)))
+    const item = items.find(({ id }) => id === selected) ?? byStage[0]!
     return { key, taskId: item.id, others: items.length - 1, stage: stageOf(work, item), selected: item.id === selected }
   })
 }

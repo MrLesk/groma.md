@@ -1,5 +1,5 @@
 import type { Bounds, Point } from '../../../types.ts'
-import { around } from './bounds.ts'
+import { around, fits } from './bounds.ts'
 import type { MapLayout } from './layout/layout.ts'
 import { nearestStop } from './stops.ts'
 
@@ -10,7 +10,7 @@ export interface MapView {
   window: Bounds
   /** The cell of the map in the top left corner of the window. */
   camera: Point
-  /** The elements to keep in view, the most important one first: the chosen one, both ends of a flow's step, or all that a task touches. */
+  /** What to keep in view, the most important first: what is chosen, both ends of a flow's step, or all that a task touches. */
   focus: readonly string[]
 }
 
@@ -20,19 +20,19 @@ const MARGIN_BEFORE = 2
 
 /**
  * The camera for the next view. `next.camera` is where the camera is now. When that is not where it was, the reader has
- * moved the map or left a search, and it stays there. `pointed` is the element under the mouse of the reader who
- * chooses it or zooms at it: it stays under the mouse.
+ * moved the map or left a search, and it stays there. `pointed` is what is under the mouse of the reader who chooses it
+ * or zooms at it: it stays under the mouse.
  */
 export function nextCamera(before: MapView | undefined, next: MapView, pointed?: string): Point {
   if (before === undefined || before.camera.x !== next.camera.x || before.camera.y !== next.camera.y) return inside(next, next.camera)
   if (before.layout.zoom !== next.layout.zoom) {
     const underMouse = placeOf(next, pointed)
     if (underMouse !== undefined) return inside(next, followed(underMouse, carried(before, next, pointed), next.window))
-    const centre = boundsInFocus(next) ?? placeOf(next, elementInTheMiddle(before))
+    const centre = boundsInFocus(next) ?? placeOf(next, stopInTheMiddle(before))
     return centre === undefined ? inside(next, next.camera) : inside(next, centredOn(centre, next.window))
   }
   // A pane that opens and a map that changes leave the middle of the window where it is.
-  const camera = carried(before, next, elementInTheMiddle(before))
+  const camera = carried(before, next, pointed ?? stopInTheMiddle(before))
   const isNew = pointed === undefined && before.focus.join() !== next.focus.join()
   const hasMoved = before.layout !== next.layout || !sameBounds(before.window, next.window)
   // Something new comes into view, and what was in view stays there. Otherwise the reader's own choice of place counts.
@@ -40,7 +40,7 @@ export function nextCamera(before: MapView | undefined, next: MapView, pointed?:
   return inside(next, focus === undefined ? camera : followed(focus, camera, next.window))
 }
 
-/** Keeps the start of an element where it is on the terminal. */
+/** Keeps the start of a box or a name where it is on the terminal. */
 function carried(before: MapView, next: MapView, id: string | undefined): Point {
   const [from, to] = [placeOf(before, id), placeOf(next, id)]
   const { x, y } = next.camera
@@ -48,7 +48,7 @@ function carried(before: MapView, next: MapView, id: string | undefined): Point 
   return { x: x + shift.x + next.window.x - before.window.x, y: y + shift.y + next.window.y - before.window.y }
 }
 
-export function elementInTheMiddle({ layout, window, camera }: MapView): string | undefined {
+export function stopInTheMiddle({ layout, window, camera }: MapView): string | undefined {
   return nearestStop(layout, { x: camera.x + window.width / 2, y: camera.y + window.height / 2 })
 }
 
@@ -61,7 +61,7 @@ function boundsInFocus(view: MapView): Bounds | undefined {
   const places = view.focus.flatMap(id => placeOf(view, id) ?? [])
   if (places.length === 0) return undefined
   const all = around(places)
-  return all.width <= view.window.width && all.height <= view.window.height ? all : places[0]
+  return fits(all, view.window) ? all : places[0]
 }
 
 function isInView(view: MapView): boolean {

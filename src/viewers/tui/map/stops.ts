@@ -4,23 +4,26 @@ import type { MapLayout } from './layout/layout.ts'
 
 export type MapDirection = 'up' | 'down' | 'left' | 'right'
 
-/** Where the arrow keys stop: at every name, and at every card that draws an element. */
+/** Where the arrow keys stop: at every name and every card. An open system, container or group is no stop itself. */
 function stopsOf({ boxes, names }: MapLayout): Map<string, Bounds> {
   const cards = boxes.filter(box => box.look === 'card')
-  const stops = new Map<string, Bounds>()
-  for (const { elementId, bounds } of [...cards, ...names]) {
-    if (elementId !== undefined) stops.set(elementId, bounds)
-  }
-  return stops
+  return new Map([...cards, ...names].map(({ key, bounds }) => [key, bounds]))
 }
 
-/** The next element from the chosen one. An open system or container is no stop itself: from there any arrow goes to the first element inside. */
+/** The first stop inside an open system, container or group. A name and a card have none inside. */
+export function firstInside(layout: MapLayout, chosen: string): string | undefined {
+  const stops = stopsOf(layout)
+  if (stops.has(chosen)) return undefined
+  const { bounds: around } = layout.places.get(chosen)!
+  const inside = [...stops].filter(([, bounds]) => holds(around, bounds))
+  return inside.sort(([, a], [, b]) => a.y - b.y || a.x - b.x)[0]?.[0]
+}
+
+/** The next stop from the chosen one. From an open system, container or group any arrow goes to the first one inside. */
 export function nextStop(layout: MapLayout, chosen: string, direction: MapDirection): string | undefined {
   const stops = stopsOf(layout)
-  const from = layout.places.get(chosen)!.bounds
-  if (stops.has(chosen)) return nearestInDirection(stops, from, direction)
-  const inside = [...stops].filter(([, bounds]) => holds(from, bounds))
-  return inside.sort(([, a], [, b]) => a.y - b.y || a.x - b.x)[0]?.[0]
+  const from = stops.get(chosen)
+  return from === undefined ? firstInside(layout, chosen) : nearestInDirection(stops, from, direction)
 }
 
 /** The nearest rectangle that lies wholly on that side. One straight ahead wins over a closer one off to the side. */
@@ -42,15 +45,15 @@ export function nearestInDirection(places: ReadonlyMap<string, Bounds>, from: Bo
   return best?.id
 }
 
-/** The element whose middle is nearest to a cell of the map. */
+/** The stop whose middle is nearest to a cell of the map. */
 export function nearestStop(layout: MapLayout, { x, y }: Point): string | undefined {
   const off = ({ x: left, y: top, width, height }: Bounds): number => Math.abs(left + width / 2 - x) + 2 * Math.abs(top + height / 2 - y)
   return [...stopsOf(layout)].sort(([, a], [, b]) => off(a) - off(b))[0]?.[0]
 }
 
-/** The element drawn at a cell of the map: a name, else the nearest box around the cell that draws one. */
-export function elementAt({ boxes, names }: MapLayout, at: Point): string | undefined {
+/** What a click on a cell of the map chooses: a name, else the nearest box around the cell that draws an element or a group. */
+export function choiceAt({ boxes, names, places }: MapLayout, at: Point): string | undefined {
   const name = names.find(({ bounds }) => holds(bounds, at))
   // What stands on a box comes after it, so the last box around the cell is the nearest.
-  return name?.elementId ?? boxes.findLast(({ elementId, bounds }) => elementId !== undefined && holds(bounds, at))?.elementId
+  return (name ?? boxes.findLast(({ key, bounds }) => places.has(key) && holds(bounds, at)))?.key
 }

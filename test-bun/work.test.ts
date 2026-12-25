@@ -112,6 +112,12 @@ test.concurrent('default-status work is mapped by default while its task group s
   ])
 })
 
+test.concurrent('work in progress is the mark of a place that has other tasks too', () => {
+  const work = snapshot([item('TASK-TODO', { status: 'To Do', references: ['cleft'] }), item('TASK-ACTIVE', { references: ['cleft'] })])
+  const marks = marksAt({ ...navigationWorld(), work }, 'containers')
+  assert.deepEqual(marks.map(({ taskId, stage, others }) => [taskId, stage, others]), [['TASK-ACTIVE', 'progress', 1]])
+})
+
 test.concurrent('a task marks and lights the containers of its modified files and of its references', () => {
   const base = navigationWorld()
   const model = {

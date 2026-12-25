@@ -13,8 +13,8 @@ export interface Cut {
   second: number[]
   axis: Axis
   /**
-   * How far the cut leaves the web map, for each pair of boxes across it: 0 is a clean cut, 1 sets boxes above each
-   * other that stand side by side there, and 2 or more makes them swap sides.
+   * How far the cut leaves the web map, for each pair of boxes across it: 0 is a clean cut, 1 sets boxes side by side
+   * that stand above each other there, or the reverse, and 2 or more makes them swap sides.
    */
   mixed: number
   /** The same for each pair of boxes on the whole surface: what the cut adds to the bend. */
@@ -24,7 +24,7 @@ export interface Cut {
 /** A cut is clean when `mixed` is at most this. */
 const CLEAN = 0.2
 
-/** The most cuts tried for one set of boxes, and one more when a row may become a column. */
+/** The most cuts tried for one set of boxes, and one more when they may fold. */
 const MOST_CUTS = 8
 
 /** Trying many cuts of more boxes than this takes too long, so they are first cut in two at their clearest gap. */
@@ -33,11 +33,11 @@ const TRY_ALL = 13
 /** Finds the gaps of the web map along which a set of boxes can be cut in two. */
 export class Cutter {
   private readonly web: readonly Bounds[]
-  /** Whether boxes side by side on the web may be set above each other, and the reverse. */
   private readonly folds: boolean
   private readonly pairs: number
   private readonly reach: Record<Axis, number[][]>
 
+  /** With `folds`, boxes side by side on the web map may be set above each other, and the reverse. */
   constructor(web: readonly Bounds[], folds: boolean) {
     this.web = web
     this.folds = folds

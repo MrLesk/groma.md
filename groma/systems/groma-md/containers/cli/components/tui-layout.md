@@ -36,4 +36,4 @@ groma:
 description: Sets the shared sheet out in terminal cells at four zooms
 ---
 
-Receives the shared sheet, a zoom and the size of the terminal. Decides what the zoom draws: systems, containers, components as names in lists, or components as cards. Cuts the boxes in two along the gaps of the sheet, over and over, and picks the sizes that fit the terminal, show the most text and keep the places of the sheet best. Boxes that stand side by side there may end up above each other, and hardly ever swap sides. Each zoom is set out once per sheet and terminal size.
+Receives the shared sheet, a zoom and the room for the map. Decides what the zoom draws: systems, containers, components as names in lists, or components as cards. Cuts the boxes in two along the gaps of the sheet, over and over, and picks the sizes that fit the room and show the most text. The boxes keep the places of the sheet. Only where all systems or containers do not fit otherwise, boxes that stand side by side there may stand above each other. Each zoom is set out once per sheet and room.

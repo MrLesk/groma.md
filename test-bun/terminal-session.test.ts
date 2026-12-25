@@ -197,9 +197,10 @@ async function openHow(session: Session): Promise<void> {
   assert.ok(await session.shows('savePart'))
 }
 
+const revision = { id: 'a1b2c3', shortId: 'a1b2', date: '2026-01-01', subject: 'Earlier', body: '' }
+
 test.concurrent('the How tab reads its declarations again from a revision that opens slowly', async () => {
-  const revision = { id: 'a1b2c3', shortId: 'a1b2', date: '2026-01-01', subject: 'Earlier', body: '', compatible: true }
-  const model = { ...worldWithSource(), revisions: [revision] }
+  const model = worldWithSource()
   const readRevision = async () => {
     await Bun.sleep(50)
     return { ...model, revision }
@@ -207,11 +208,77 @@ test.concurrent('the How tab reads its declarations again from a revision that o
   await Session.run(model, async session => {
     await openHow(session)
     session.keys.pressKey('h')
-    session.keys.pressEnter()
-    session.keys.pressKey('d')
     assert.ok(await session.shows('Earlier'))
+    session.keys.pressEnter()
+    assert.ok((await session.rows())[0]!.includes('Earlier'), 'the map shows the revision')
+    session.keys.pressKey('d')
     assert.ok(await session.shows('savePart'))
-  }, { ...sourceHost, readRevision })
+  }, { ...sourceHost, listRevisions: async () => [revision], readRevision })
+})
+
+test.concurrent('the commits are listed only when the reader asks for them, and one that cannot be read leaves the map as it is', async () => {
+  const unreadable = { ...revision, id: 'd4e5f6', shortId: 'd4e5', subject: 'Before Groma' }
+  let lists = 0
+  const host: Host = {
+    listRevisions: async () => {
+      lists += 1
+      return [revision, unreadable]
+    },
+    readRevision: async () => { throw new Error('No architecture in this commit') },
+  }
+  await Session.run(navigationWorld(), async session => {
+    const { keys } = session
+    keys.pressKey('3')
+    const place = await session.placeOf('pmid')
+    assert.equal(lists, 0)
+    keys.pressKey('h')
+    await session.rows()
+    keys.pressArrow('down')
+    keys.pressEnter()
+    const rows = await session.rows()
+    const marked = rows.findIndex(row => row.includes('Unsupported'))
+    assert.ok(rows[marked - 1]?.includes('Before Groma'), 'the list marks that commit')
+    keys.pressKey('h')
+    assert.deepEqual(await session.placeOf('pmid'), place)
+  }, host)
+})
+
+test.concurrent('a commit given up while it opens leaves the shown one as it is, and opens when it is asked for again', async () => {
+  const slow = { ...revision, id: 'd4e5f6', shortId: 'd4e5', subject: 'Slow' }
+  const reading = Promise.withResolvers<void>()
+  const model = worldWithSource()
+  // The host reads code from the commit it was asked for last.
+  let asked: string | undefined
+  const host: Host = {
+    listRevisions: async () => [revision, slow],
+    readRevision: async id => {
+      asked = id
+      if (id === slow.id) await reading.promise
+      return { ...model, revision: id === slow.id ? slow : revision }
+    },
+    readStructure: async (...of) => asked === slow.id ? [] : sourceHost.readStructure!(...of),
+  }
+  await Session.run(model, async session => {
+    const { keys } = session
+    keys.pressKey('h')
+    await session.rows()
+    keys.pressEnter()
+    await session.rows()
+    keys.pressKey('h')
+    await session.rows()
+    keys.pressArrow('down')
+    keys.pressEnter()
+    keys.pressArrow('up')
+    keys.pressEnter()
+    reading.resolve()
+    assert.ok((await session.rows())[0]!.includes('Earlier'), 'the map stays at the shown commit')
+    await openHow(session)
+    keys.pressKey('h')
+    await session.rows()
+    keys.pressArrow('down')
+    keys.pressEnter()
+    assert.ok((await session.rows())[0]!.includes('Slow'), 'the other commit opens')
+  }, host)
 })
 
 test.concurrent('a source that took the place of the map stands beside it once the terminal is wide enough', () => Session.run(worldWithSource(), async session => {

@@ -2,11 +2,15 @@ import assert from 'node:assert/strict'
 import { test } from 'bun:test'
 
 import type { Point } from '../src/types.ts'
-import { layoutOf, type MapLayout } from '../src/viewers/tui/map/layout/layout.ts'
-import { mapOf } from '../src/viewers/tui/map/map.ts'
-import { routeWires, type Route } from '../src/viewers/tui/map/routes/router.ts'
-import { related, wiresOf } from '../src/viewers/tui/map/routes/wires.ts'
+import { mapColors } from '../src/viewers/tui/atoms/colors.ts'
 import { holds, type Size } from '../src/viewers/tui/map/bounds.ts'
+import { CellGrid } from '../src/viewers/tui/map/drawing/cells.ts'
+import { Pen } from '../src/viewers/tui/map/drawing/pen.ts'
+import { drawRoutes } from '../src/viewers/tui/map/drawing/routes.ts'
+import type { MapLayout } from '../src/viewers/tui/map/layout/layout.ts'
+import { mapOf } from '../src/viewers/tui/map/map.ts'
+import { DIRECTIONS, directionTo, opposite, stepFrom } from '../src/viewers/tui/map/routes/directions.ts'
+import type { Route } from '../src/viewers/tui/map/routes/router.ts'
 import { ZOOMS, type Zoom } from '../src/viewers/tui/map/zoom.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
 import { initialState } from '../src/viewers/tui/navigation.ts'
@@ -30,24 +34,26 @@ function twoSystems() {
   ], [uses('a-uses-b', 'a', 'b'), uses('d-uses-b', 'd', 'b'), uses('a-uses-c', 'a', 'c'), uses('c-uses-d', 'c', 'd'), uses('a-uses-d', 'a', 'd')])
 }
 
-const ends = (routes: readonly Route[]): string[] =>
-  routes.map(({ source, target }) => `${source.key} ${target.key}`.replaceAll('observed:', '')).sort()
+/** What each route stands for. */
+const carried = (routes: readonly Route[]): string[] => routes.map(({ relationshipIds }) => relationshipIds.join(' ')).sort()
 
-test.concurrent('one route between two boxes carries every relationship between what stands on them', () => {
-  const routes = mapOf(twoSystems(), 'containers', SCREEN).routesFor(undefined)
-  assert.deepEqual(ends(routes), ['left other', 'left right'])
-  const [toOther, toRight] = ['other', 'right'].map(id => routes.find(({ target }) => target.key === `observed:${id}`)!)
-  assert.deepEqual([toOther!.relationshipIds, toOther!.returnIds], [['a-uses-c'], ['c-uses-d']])
-  assert.deepEqual([toRight!.relationshipIds, toRight!.returnIds], [['a-uses-b', 'd-uses-b'], []])
+/** The routes that Components draws while an element is chosen. */
+function routesOfChosen(model: TerminalViewModel, room: Size, chosen: string): readonly Route[] {
+  const lit = litOf(model, { ...initialState(model, SCREEN), zoom: 'components', currentId: chosen })
+  return mapOf(model, 'components', room).routesFor(lit)
+}
+
+test.concurrent('two boxes have one route for each direction, with every relationship between what stands on them', () => {
+  assert.deepEqual(carried(mapOf(twoSystems(), 'containers', SCREEN).routesFor(undefined)), ['a-uses-b d-uses-b', 'a-uses-c', 'c-uses-d'])
 })
 
-test.concurrent('at Components the routes join whole lists until an element is chosen, then its own names', () => {
+test.concurrent('Components draws no route until something is chosen, then those between it and other names', () => {
   const model = twoSystems()
-  const map = mapOf(model, 'components', SCREEN)
-  assert.deepEqual(ends(map.routesFor(undefined)), ['left other', 'left right'])
-  const lit = litOf(model, { ...initialState(model, SCREEN), zoom: 'components', currentId: 'observed:a' })
-  // The two names of one list have a route too, which goes around the list.
-  assert.deepEqual(ends(map.routesFor(lit)), ['a b', 'a c', 'a d'])
+  assert.deepEqual(mapOf(model, 'components', SCREEN).routesFor(undefined), [])
+  const chosen = (id: string) => carried(routesOfChosen(model, SCREEN, `observed:${id}`))
+  assert.deepEqual(chosen('a'), ['a-uses-b', 'a-uses-c', 'a-uses-d'])
+  // The routes of a container start and end at its own edge, not at each name in it.
+  assert.deepEqual(chosen('left'), ['a-uses-b d-uses-b', 'a-uses-c', 'c-uses-d'])
 })
 
 /** From cell to cell over free ground of the map, from one of its ends to the other. */
@@ -64,58 +70,82 @@ function assertRunsFreely(route: Route, layout: MapLayout, where: string): void 
   }
 }
 
-/** The cells on which a route runs straight on from left to right or back, and those on which it runs up or down. A turn is on both. */
-function courseOf({ cells, leaves, arrives }: Route): { across: Set<string>; down: Set<string> } {
-  const across = new Set<string>()
-  const down = new Set<string>()
-  for (const [index, { x, y }] of cells.entries()) {
-    for (const beside of [cells[index - 1] ?? leaves, cells[index + 1] ?? arrives]) (beside.y === y ? across : down).add(`${x},${y}`)
-  }
-  return { across, down }
-}
+/** The characters that draw a line. The place of each is the sum of its ways out: 1 up, 2 right, 4 down, 8 left. */
+const LINES = ' ╵╶╰╷│╭├╴╯─┴╮┤┬┼'
+/** They point up, right, down and left. */
+const ARROWHEADS = '▲▶▼◀'
 
-/** Two routes with no end in common may cross at a right angle, but never share a stretch or a turn. */
-function assertApart(routes: readonly Route[], where: string): void {
-  const courses = routes.map(route => ({ route, ...courseOf(route) }))
-  for (const [index, a] of courses.entries()) {
-    for (const b of courses.slice(index + 1).filter(({ route }) => !related(route, a.route))) {
-      const shared = [...a.across].some(cell => b.across.has(cell)) || [...a.down].some(cell => b.down.has(cell))
-      assert.ok(!shared, `shares a line with ${b.route.source.key} -> ${b.route.target.key} ${where} ${a.route.source.key} -> ${a.route.target.key}`)
+const nameOf = ({ x, y }: Point): string => `${x},${y}`
+
+/** What the drawn lines say to a person who follows them from a place, along every branch, to each arrowhead. */
+function readLines(routes: readonly Route[], layout: MapLayout): Set<string> {
+  const grid = new CellGrid(layout, mapColors())
+  drawRoutes(routes, new Set(), new Pen(grid, { x: 0, y: 0 }))
+  const touched = new Map(routes.map(({ arrives, target }) => [nameOf(arrives), target.key]))
+  const said = new Set<string>()
+  const follow = (source: string, first: Point, heading: number): void => {
+    const passed = new Set<string>()
+    const waiting = [{ at: first, heading }]
+    while (waiting.length > 0) {
+      const step = waiting.pop()!
+      const name = `${nameOf(step.at)} ${step.heading}`
+      const character = grid.at(step.at)?.character ?? ' '
+      if (character === ' ' || passed.has(name)) continue
+      passed.add(name)
+      const points = ARROWHEADS.indexOf(character)
+      if (points >= 0) said.add(`${source} > ${touched.get(nameOf(stepFrom(step.at, points)))}`)
+      else waiting.push(...waysOn(character, step.heading).map(way => ({ at: stepFrom(step.at, way), heading: way })))
     }
   }
+  for (const { source, cells, leaves } of routes) follow(source.key, cells[0]!, opposite(directionTo(cells[0]!, leaves)))
+  return said
 }
 
-/** Another route over the cell where one starts or arrives would seem to start or arrive there too. */
-function assertEndsFree(routes: readonly Route[], where: string): void {
-  const passing = (cell: Point) => routes.filter(({ cells }) => cells.some(({ x, y }) => x === cell.x && y === cell.y))
-  for (const { source, target, cells } of routes) {
-    const route = `${source.key} -> ${target.key} ${where}`
-    assert.deepEqual(passing(cells[0]!).filter(other => other.source.key !== source.key), [], `the start is hidden ${route}`)
-    assert.deepEqual(passing(cells.at(-1)!).filter(other => other.target.key !== target.key), [], `the arrowhead is hidden ${route}`)
-  }
+/** Where a line goes on from a cell. A line that is not open to where it comes from passes under another one, so it goes straight on. */
+function waysOn(character: string, heading: number): number[] {
+  const isOpen = (way: number): boolean => (LINES.indexOf(character) & 1 << way) !== 0
+  const back = opposite(heading)
+  return isOpen(back) ? DIRECTIONS.filter(way => way !== back && isOpen(way)) : [heading]
 }
 
-function assertRoutes(model: TerminalViewModel, zoom: Zoom, window: Size): void {
-  const layout = layoutOf(model, zoom, window)
-  const where = `at ${zoom} in ${window.width}x${window.height}:`
-  const wires = wiresOf(model.relationships, layout, false)
-  const routes = routeWires(wires, layout)
-  assert.equal(routes.length, wires.length, `${where} some have no route`)
-  for (const route of routes) assertRunsFreely(route, layout, `${where} ${route.source.key} -> ${route.target.key}`)
-  assertApart(routes, where)
-  // Only this zoom always has room for it.
-  if (zoom === 'close-up') assertEndsFree(routes, where)
+function assertRoutes(routes: readonly Route[], relationshipIds: Iterable<string>, layout: MapLayout, where: string): void {
+  const drawn = new Set(routes.flatMap(route => route.relationshipIds))
+  assert.deepEqual([...relationshipIds].filter(id => !drawn.has(id)), [], `some have no route ${where}`)
+  for (const route of routes) assertRunsFreely(route, layout, `${where} ${route.source.key} > ${route.target.key}`)
+  assert.deepEqual([...readLines(routes, layout)].sort(), routes.map(({ source, target }) => `${source.key} > ${target.key}`).sort(), where)
 }
 
-test.concurrent('at every zoom of real worlds, routes run over free ground from end to end and only meet to cross', async () => {
-  const wide = { width: 200, height: 52 }
+/** The relationships that a zoom can draw: not those between two things in one box. */
+function drawable(model: TerminalViewModel, { places }: MapLayout): string[] {
+  const boxOf = (id: string): string | undefined => places.get(id)?.key
+  return model.relationships.filter(({ source, target }) => boxOf(source) !== boxOf(target)).map(({ id }) => id)
+}
+
+const WIDE = { width: 200, height: 52 }
+
+test.concurrent('at every zoom, whoever follows the lines reads the relationships that exist and no others', async () => {
   // The small windows are filled to their edges.
-  const worlds = [
-    { root: openclawFixtureRoot, windows: [wide, SCREEN, { width: 80, height: 20 }] },
-    { root: largeWorldFixtureRoot, windows: [wide] },
+  const drawings: { root: string; windows: Size[]; zooms: Zoom[] }[] = [
+    { root: openclawFixtureRoot, windows: [WIDE, SCREEN, { width: 80, height: 20 }], zooms: ZOOMS.filter(zoom => zoom !== 'components') },
+    { root: largeWorldFixtureRoot, windows: [WIDE], zooms: ['containers', 'close-up'] },
   ]
-  for (const { root, windows } of worlds) {
+  for (const { root, windows, zooms } of drawings) {
     const model = await terminalModel(root)
-    for (const zoom of ZOOMS) for (const window of windows) assertRoutes(model, zoom, window)
+    for (const zoom of zooms) for (const window of windows) {
+      const map = mapOf(model, zoom, window)
+      assertRoutes(map.routesFor(undefined), drawable(model, map.layout), map.layout, `at ${zoom} in ${window.width}x${window.height}:`)
+    }
+  }
+})
+
+test.concurrent('at Components, whoever follows the lines of a chosen element reads its relationships and no others', async () => {
+  const model = await terminalModel(openclawFixtureRoot)
+  for (const window of [WIDE, { width: 80, height: 20 }]) {
+    const { layout } = mapOf(model, 'components', window)
+    for (const { representationId, title } of model.elements) {
+      const lit = litOf(model, { ...initialState(model, SCREEN), zoom: 'components', currentId: representationId })!
+      const routes = routesOfChosen(model, window, representationId)
+      assertRoutes(routes, lit.relationshipIds, layout, `for ${title} in ${window.width}x${window.height}:`)
+    }
   }
 })

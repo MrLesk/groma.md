@@ -58,7 +58,8 @@ its `refresh` and `update` pass through to the plugin.
 The TUI plugin is `mountTerminalViewer(renderer, viewModel, options)` in
 `src/viewers/tui/terminal-viewer.ts`. Through `options` the host supplies what
 the viewer cannot read itself: `onRefresh`, `openPluginSettings`, and the readers
-of a task, a revision, a source file, its structure and a task's diffs. It returns a handle:
+of a task, the revision list, a revision, a source file, its structure and a task's
+diffs. It returns a handle:
 
 - `closed`: a promise that settles when the viewer leaves;
 - `destroy()`: leaves, see below;

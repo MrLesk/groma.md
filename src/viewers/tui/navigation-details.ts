@@ -3,7 +3,7 @@ import type { CodeFile } from '../source/structure.ts'
 import { openFlow } from './flow-navigation.ts'
 import type { TerminalViewModel } from './model.ts'
 import type { ViewerAction, ViewerFocus, ViewerState } from './navigation.ts'
-import { goToElement } from './navigation-selection.ts'
+import { goToChoice } from './navigation-selection.ts'
 import { viewerTheme } from './atoms/theme.ts'
 import { detailsContentWidth } from './layout.ts'
 import { closeWork } from './work/model.ts'
@@ -123,7 +123,7 @@ function openTaskRow(world: TerminalViewModel, current: ViewerState): ViewerStat
   if (task === undefined) return current
   const element = resolveTaskReference(task, link.reference, world)
   if (element !== undefined) {
-    return goToElement(world, closeWork(current), element, { actionCursor: undefined, focus: 'architecture' })
+    return goToChoice(world, closeWork(current), element, { actionCursor: undefined, focus: 'architecture' })
   }
   const flow = resolveTaskFlow(task, link.reference, world)
   return flow === undefined ? current : openFlow(current, flow.id)

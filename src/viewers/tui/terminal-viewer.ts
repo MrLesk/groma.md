@@ -1,7 +1,7 @@
 import type { CliRenderer, KeyEvent } from '@opentui/core'
 
 import { isEmptyWorld } from '../../empty-world.ts'
-import { createArchitectureSearch } from '../../search.ts'
+import type { GitRevision } from '../../history/revisions.ts'
 import type { WorkItemDetails } from '../../types.ts'
 import type { TaskDiffPayload } from '../source/diff.ts'
 import type { CodeFile } from '../source/structure.ts'
@@ -13,10 +13,10 @@ import type { Lit } from './map/lit.ts'
 import { MovingMap } from './map/moving-map.ts'
 import { nextZoom } from './map/zoom.ts'
 import type { TerminalViewModel } from './model.ts'
-import { clickHistoryRevision } from './navigation-history.ts'
+import { clickHistoryRevision, refuseRevision, withRevisions } from './navigation-history.ts'
 import { litOf } from './navigation-lit.ts'
-import { clickMap, elementUnder, mapViewOf, panBy, shownMap, zoomTo } from './navigation-map.ts'
-import { reduceSearch } from './navigation-search.ts'
+import { choiceUnder, clickMap, goIn, mapViewOf, panBy, shownMap, zoomTo } from './navigation-map.ts'
+import { createMapSearch, reduceSearch } from './navigation-search.ts'
 import type { SearchInput } from './navigation-search.ts'
 import { clickTreeRow, initialState, reduceViewer, withNewWorld } from './navigation.ts'
 import type { ViewerAction, ViewerState } from './navigation.ts'
@@ -35,7 +35,12 @@ interface ViewerOptions {
   readSource?: (elementId: string, file: string) => Promise<{ source: string } | undefined>
   /** One task's file facts and diffs, shared by its record and file reader. */
   readTaskDiff?: (taskId: string) => Promise<TaskDiffPayload | undefined>
-  /** The live working tree or one compatible historical model, read when revision state changes. */
+  /** The commits that changed the architecture, newest first, read when their list opens. */
+  listRevisions?: () => Promise<GitRevision[]>
+  /**
+   * The architecture of one commit, or of the live working tree. It fails for a commit that Groma cannot read. From then
+   * on the structure and the source of files come from what this was asked for last.
+   */
   readRevision?: (revisionId?: string) => Promise<TerminalViewModel | undefined>
 }
 
@@ -56,14 +61,15 @@ export function mountTerminalViewer(
   options: ViewerOptions = {},
 ): TerminalViewer {
   let viewModel = response
-  let architectureSearch = createArchitectureSearch(response.elements)
+  let mapSearch = createMapSearch(response)
   let state = initialState(response, renderer)
   let colors = mapColors()
   let closed = false
   let pluginSettingsOpen = false
   /** The map as it was last shown. The camera goes on from there. */
   let shown: MapView | undefined
-  let loadingRevision: string | null | false = false
+  /** The commit that `readRevision` was asked for last. Without one it is the live working tree. */
+  let askedRevision = response.revision?.id
   const screen = mountScreen(renderer, {
     onResize: () => repaint({ moves: false }),
     onHierarchyRow(id) {
@@ -72,13 +78,13 @@ export function mountTerminalViewer(
         : clickHistoryRevision(viewModel, state, id))
     },
     onZoomName: zoom => transition(zoomTo(viewModel, state, zoom)),
-    onClick: at => transition(clickMap(viewModel, state, at), elementUnder(viewModel, state, at)),
-    onDoubleClick: at => transition(reduceViewer(viewModel, state, 'closer'), elementUnder(viewModel, state, at)),
+    onClick: at => transition(clickMap(viewModel, state, at), choiceUnder(viewModel, state, at)),
+    onDoubleClick: at => transition(goIn(viewModel, state) ?? state, choiceUnder(viewModel, state, at)),
     onPan(by) {
       state = panBy(state, by)
       repaint({ moves: false })
     },
-    onZoom: (step, at) => transition(zoomTo(viewModel, state, nextZoom(state.zoom, step)), elementUnder(viewModel, state, at)),
+    onZoom: (step, at) => transition(zoomTo(viewModel, state, nextZoom(state.zoom, step)), choiceUnder(viewModel, state, at)),
   })
   const map = new MovingMap(screen.map)
 
@@ -137,34 +143,47 @@ export function mountTerminalViewer(
 
   function update(next: TerminalViewModel): void {
     if (closed) return
-    architectureSearch = createArchitectureSearch(next.elements)
-    const kept = withNewWorld(viewModel, next, state, architectureSearch)
+    mapSearch = createMapSearch(next)
+    const kept = withNewWorld(viewModel, next, state, mapSearch)
     viewModel = next
     transition(kept)
   }
 
-  /** The state changes, what it lacks is read, and the screen follows. `pointed` is the element under the mouse. */
+  /** The state changes, what it lacks is read, and the screen follows. `pointed` is what is under the mouse. */
   function transition(next: ViewerState, pointed?: string): void {
     state = next
     loadPending()
     repaint({ pointed })
   }
 
-  function loadPendingRevision(): void {
-    const wantedRevision = state.revisionId ?? null
-    const shownRevision = viewModel.revision?.id ?? null
-    const readRevision = options.readRevision
-    if (readRevision === undefined || wantedRevision === shownRevision || loadingRevision === wantedRevision) return
-    loadingRevision = wantedRevision
-    void readRevision(state.revisionId).then(next => {
-      if (closed || (state.revisionId ?? null) !== wantedRevision) return
-      loadingRevision = false
-      if (next !== undefined) update(next)
+  /** The list is read each time it opens, so it has the newest commits. */
+  function loadPendingHistory(): void {
+    if (state.history === undefined || state.history.revisions !== undefined) return
+    state = { ...state, history: { ...state.history, revisions: null } }
+    void options.listRevisions?.().then(revisions => {
+      if (!closed && state.history?.revisions === null) take(withRevisions(state, revisions))
     })
   }
 
-  /** Whatever the details pane opened and still lacks: a revision, record, structure, source file, or diff. */
+  /** Asks for every commit the reader wants, also for the shown one again: the host then drops the other one it still reads. */
+  function loadPendingRevision(): void {
+    const { revisionId } = state
+    if (options.readRevision === undefined || revisionId === askedRevision) return
+    askedRevision = revisionId
+    const isWanted = () => !closed && askedRevision === revisionId
+    void options.readRevision(revisionId).then(
+      next => { if (isWanted() && next !== undefined) update(next) },
+      () => {
+        if (!isWanted()) return
+        take(refuseRevision(viewModel, state))
+        askedRevision = state.revisionId
+      },
+    )
+  }
+
+  /** Whatever the reader opened and the viewer still lacks: the revision list, a revision, record, structure, source file, or diff. */
   function loadPending(): void {
+    loadPendingHistory()
     loadPendingRevision()
     const { taskRecord, sourceView, currentId } = state
     if (taskRecord !== undefined && taskRecord.diff === undefined) {
@@ -243,12 +262,12 @@ export function mountTerminalViewer(
     if (globalKey(key)) return
     if (state.search !== undefined) {
       const input = searchInputFor(key)
-      if (input !== undefined) transition(reduceSearch(viewModel, architectureSearch, state, input))
+      if (input !== undefined) transition(reduceSearch(viewModel, mapSearch, state, input))
       return
     }
     if (handleSessionKey(key)) return
     if (key.name === '/' && state.work === undefined) {
-      transition(reduceSearch(viewModel, architectureSearch, state, { type: 'open' }))
+      transition(reduceSearch(viewModel, mapSearch, state, { type: 'open' }))
       return
     }
     const action = actionFor(key)

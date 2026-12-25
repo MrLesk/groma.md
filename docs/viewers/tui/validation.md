@@ -6,10 +6,12 @@ These rules hold at every zoom and terminal size:
 
 - Boxes stand apart on what holds them, and every box and line has room for its text.
 - Neighbours on the web map keep their sides. In a crowded map a pair may still swap now and then.
-- Choosing something and opening a pane move no box. Only a zoom, a new size of the
-  terminal and a change of the architecture set the map out anew.
+  Only System and Containers set them above each other instead of side by side, or the
+  reverse, and only when the map does not fit otherwise.
+- Choosing something moves no box. A zoom, a change of the architecture and a new room for the map set
+  it out anew. A map that does not fit beside an open pane keeps its boxes where they are.
 - A route starts and ends beside its boxes and crosses neither a box nor a text.
-  Routes with a different start and a different end only cross at a right angle.
+  Following the lines from any start to any arrowhead reads a relationship that exists.
 - What is chosen, the end of a flow's step, and what a task touches are in view.
 - The map never shows ground beyond its edges while it is larger than the window.
 - The map rests once a zoom or a glide ends, except while a flow is lit.

@@ -4,6 +4,7 @@ import { test } from 'bun:test'
 import type { CellRect } from '../src/sheet/types.ts'
 import type { Bounds } from '../src/types.ts'
 import { textWidth } from '../src/viewers/tui/atoms/text.ts'
+import { fits, type Size } from '../src/viewers/tui/map/bounds.ts'
 import { layoutOf, type MapBox, type MapLayout } from '../src/viewers/tui/map/layout/layout.ts'
 import { ZOOMS, type Zoom } from '../src/viewers/tui/map/zoom.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
@@ -42,6 +43,7 @@ function longNamesWorld() {
 
 interface SetOut {
   layout: MapLayout
+  window: Size
   /** Where the boxes stand on the web map, by their keys. */
   webRects: ReadonlyMap<string, CellRect>
   where: string
@@ -55,7 +57,7 @@ function setOut(model: TerminalViewModel): SetOut[] {
     ...[...slabs, ...buildings].map(({ representationId, rect }) => [representationId, rect] as const),
   ])
   return ZOOMS.flatMap(zoom => WINDOWS.map(window => ({
-    layout: layoutOf(model, zoom, window), webRects, where: `at ${zoom} in ${window.width}x${window.height}`,
+    layout: layoutOf(model, zoom, window), window, webRects, where: `at ${zoom} in ${window.width}x${window.height}`,
   })))
 }
 
@@ -104,23 +106,32 @@ function isAboveOnWeb(a: CellRect, b: CellRect): boolean {
   return a.gy + a.d <= b.gy && a.gx < b.gx + b.w && b.gx < a.gx + a.w
 }
 
-/** Two boxes in one row of the web map may come to stand above each other, but the right one never on the left. The same goes for a column. */
-function assertKeepSides({ layout, webRects, where }: SetOut): void {
-  for (const a of layout.boxes) {
-    const webA = webRects.get(a.key)!
-    for (const b of layout.boxes) {
-      if (b === a || b.parent !== a.parent) continue
-      const webB = webRects.get(b.key)!
-      const swapsAcross = isLeftOnWeb(webA, webB) && b.bounds.x + b.bounds.width <= a.bounds.x
-      const swapsDown = isAboveOnWeb(webA, webB) && b.bounds.y + b.bounds.height <= a.bounds.y
-      if (swapsAcross || swapsDown) assert.fail(`${a.title} and ${b.title} swap sides ${where}`)
-    }
-  }
+/** Two boxes of one surface that stand in one row of the web map, the left one first, or in one column, the upper one first. */
+interface Neighbours {
+  first: MapBox
+  second: MapBox
+  axis: 'x' | 'y'
+}
+
+function neighboursOnWeb({ layout: { boxes }, webRects }: SetOut): Neighbours[] {
+  return boxes.flatMap(first => boxes.filter(({ parent }) => parent === first.parent).flatMap((second): Neighbours[] => {
+    const [a, b] = [webRects.get(first.key)!, webRects.get(second.key)!]
+    if (isLeftOnWeb(a, b)) return [{ first, second, axis: 'x' }]
+    return isAboveOnWeb(a, b) ? [{ first, second, axis: 'y' }] : []
+  }))
+}
+
+/** Whether a box ends before another one starts, from left to right or from top to bottom. */
+function endsBefore({ bounds: a }: MapBox, { bounds: b }: MapBox, axis: 'x' | 'y'): boolean {
+  return a[axis] + (axis === 'x' ? a.width : a.height) <= b[axis]
 }
 
 test.concurrent('every zoom draws one more C4 level, and the close-up draws the components as boxes', () => {
   const model = groupedWorld()
-  const drawn = (places: MapLayout['boxes'] | MapLayout['names']): string[] => places.flatMap(({ elementId }) => elementId?.replace('observed:', '') ?? []).sort()
+  // A group is no C4 level.
+  const elements = new Set(model.elements.map(({ representationId }) => representationId))
+  const drawn = (places: MapLayout['boxes'] | MapLayout['names']): string[] =>
+    places.flatMap(({ key }) => elements.has(key) ? key.replace('observed:', '') : []).sort()
   const at = (zoom: Zoom) => {
     const { boxes, names } = layoutOf(model, zoom, WINDOWS[0]!)
     return { boxes: drawn(boxes), names: drawn(names) }
@@ -150,7 +161,28 @@ test.concurrent('at every zoom, boxes and names stand apart on what holds them a
 })
 
 test.concurrent('no zoom lets neighbours of the web map swap sides', async () => {
-  for (const map of [...setOut(navigationWorld()), ...await realMaps]) assertKeepSides(map)
+  for (const map of [...setOut(navigationWorld()), ...await realMaps]) {
+    for (const { first, second, axis } of neighboursOnWeb(map)) {
+      if (endsBefore(second, first, axis)) assert.fail(`${first.title} and ${second.title} swap sides ${map.where}`)
+    }
+  }
+})
+
+test.concurrent('Components keeps the places of the web map in a window too small for them, so one more file moves no box', async () => {
+  const tooLarge = (await realMaps).filter(({ layout, window }) => layout.zoom === 'components' && !fits(layout, window))
+  assert.equal(tooLarge.length, WINDOWS.length, 'the large world is larger than every window')
+  for (const map of tooLarge) {
+    for (const { first, second, axis } of neighboursOnWeb(map)) {
+      if (!endsBefore(first, second, axis)) assert.fail(`${first.title} no longer stands before ${second.title} ${map.where}`)
+    }
+  }
+})
+
+test.concurrent('System and Containers fold the rows of a wide web map to fit the window', async () => {
+  const model = await terminalModel(largeWorldFixtureRoot)
+  for (const [zoom, window] of [['system', { width: 80, height: 20 }], ['containers', { width: 120, height: 32 }]] as const) {
+    assert.ok(fits(layoutOf(model, zoom, window), window), zoom)
+  }
 })
 
 test.concurrent('setting the map out leaves the shared sheet as it is', () => {
