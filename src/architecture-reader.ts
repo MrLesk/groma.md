@@ -168,17 +168,22 @@ async function readArchitecture(
   onFilesystemAccess?: FilesystemAccessHandler,
 ): Promise<ArchitectureRecords> {
   await requireGromaPackage(filesystem, onFilesystemAccess)
+  const filenames = await listMarkdownFiles(filesystem, '', onFilesystemAccess)
+  return readRecords(filenames, filename => parseDocument(filesystem, filename, onFilesystemAccess))
+}
+
+/** Working trees and Git revisions classify the same bundle-relative Markdown paths. */
+export async function readRecords(
+  filenames: readonly string[],
+  read: (filename: string) => Promise<ArchitectureDocument>,
+): Promise<ArchitectureRecords> {
   const documents: ArchitectureDocument[] = []
   const drafts: ArchitectureDocument[] = []
   const flows: ArchitectureDocument[] = []
   const groups: ArchitectureDocument[] = []
 
-  const filenames = (await listMarkdownFiles(filesystem, '', onFilesystemAccess))
-    .filter(filename => !rootDocuments.has(filename) && !isReservedDocument(filename))
-  const parsed = await Promise.all(filenames.map(async filename => [
-    filename,
-    await parseDocument(filesystem, filename, onFilesystemAccess),
-  ] as const))
+  const records = filenames.filter(filename => !rootDocuments.has(filename) && !isReservedDocument(filename))
+  const parsed = await Promise.all(records.map(async filename => [filename, await read(filename)] as const))
   for (const [filename, document] of parsed) {
     if (!isConcept(document.frontmatter)) continue
     if (filename.startsWith('drafts/')) {

@@ -16,6 +16,7 @@ add descriptions, actors, flows, groups, or relationship rows.
 | `groma scan` | none | Scans the repository and updates the stored architecture. Prints `ok` and a summary, not the architecture. While no element has a description or an overview, a single scan ends with `First scan. Ask your coding agent to curate this architecture.` |
 | `groma find <words...> --plain` | words about a feature | Finds elements and flows containing every word as a case-insensitive literal substring. Matches on ID or title rank first, then description or group name, then overview or flow actions. The last field needed determines rank. Ties sort by ID. Rows give the ID, kind, title, parent and first owned file, plus matching text when needed. Use `--max-count`, `--skip` or `--count`. No matches exits 1. A partial map can miss real code. |
 | `groma view --plain` | none | Shows the project and complete levels of its parts with connections, actors, external systems, flows and drafts. On an uncurated first scan it reports containers and directs you to source files. Does not scan. |
+| `groma view --changed [revision]` | a Git commit, defaulting to `HEAD` | Compares the commit with the working tree, including staged, unstaged and untracked files that Git does not ignore. Prints plain text without scanning or writing files. |
 | `groma view <id> --plain` | an element or group ID | Shows its parts, files and connections. Open an ID with a part count to see what is inside. Does not scan. |
 | | a flow ID | Prints the flow's title, description, and overview, then its steps numbered in order. Does not scan. |
 | `groma view <target>` | an element ID: actor, external system, system, container, or component | Without `--plain`, prints that complete Markdown record, including its Code references. Does not scan. |
@@ -51,6 +52,19 @@ mistyped name from a coverage gap:
 
 On a terminal, `groma view` without a target and `groma web` scan and open
 interactive maps for a human.
+
+## Review a change
+
+Run `groma view --changed` before committing, or `groma view --changed main`
+to include changes already committed on your branch. Each added, modified or
+removed component appears once with its ID, title, saved description and the
+status of each changed source file. Editing the component itself also counts,
+even when its source files are unchanged. Use the browser map to compare
+relationships.
+
+Unowned files follow the components with their Git status and the same
+reason as `groma view <file>`. Each component with its files counts as one
+item for paging and `--count`. Each unowned file counts as one more.
 
 ## Paging
 

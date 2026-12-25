@@ -34,9 +34,10 @@ once, the symlink and surrounding instructions remain unchanged, and repeated
 runs keep one block. The Web setup form and terminal wizard use this same
 initialization operation before opening a map.
 
-When a command starts in a Groma project, it checks that project's installed
-blocks, including the project selected with `--in`. It refreshes older or
-unversioned Groma blocks in place and leaves current or newer blocks alone.
+At startup, commands check the project's installed blocks, including those
+in a project selected with `--in`. The read-only `groma view --changed`
+command skips this step to leave the diff intact. Other commands refresh older or
+unversioned Groma blocks in place and leave current or newer blocks alone.
 The instruction version changes independently of CLI releases. Removing a
 block opts that file out until the next setup.
 
@@ -55,6 +56,10 @@ block opts that file out until the next setup.
    incoming and outgoing. `groma view <flow-id> --plain` prints the flow's
    title, description, and overview, then its steps numbered in order, each
    naming the source and target element IDs and the action.
+   `groma view --changed [revision]` compares a Git commit (by default `HEAD`)
+   with the working tree. It groups changed files under the components that
+   own them, includes changes to component records and explains unowned
+   files. See [Review a change](agent-instructions/inspect.md#review-a-change).
    Every command whose plain output lists items prints one page of 50 items and
    ends with the printed range, the total, and the command for the following
    items; `--max-count <n>` and `--skip <n>` choose the window as in `git log`,
