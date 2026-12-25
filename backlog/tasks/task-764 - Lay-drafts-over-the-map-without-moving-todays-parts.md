@@ -5,11 +5,11 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-24T22:49:04Z'
-updated_date: '2026-12-25T10:44:49Z'
+updated_date: '2026-12-25T17:04:08Z'
 field_updated_at:
   status: '2026-12-25T10:21:42.563Z'
   assignee: '2026-12-25T00:40:12.848Z'
-  content: '2026-12-25T10:44:49.483Z'
+  content: '2026-12-25T17:04:08.642Z'
 labels: []
 milestone: m-7
 dependencies:
@@ -104,6 +104,15 @@ Limits
 Reviews: the cold simplicity review and the full-context review covered this task together with TASK-763 and TASK-765. Their findings are applied.
 
 Checks: typecheck, lint and the complete fast and Node suites at this commit. TASK-763 names the tests that ran into a time limit.
+
+Found while showing it on large maps, after Done
+- Laying four parts on a container with 381 components took 59 seconds, now under one. Only a place that is not already farther from the wish than the best one costs is priced. 241 random drafts on five maps got the same arrangement before and after.
+- In 2D the foundation of an approved building was not painted, because a rule for surfaces also hid it.
+- An approved system, container or group had a light wash and looked fuller than one that exists. Only its corners are solid now.
+- The cross ran through the name of a building that goes away. A piece of roof now lies under the name, so the cross stops there.
+- Four parts for a draft panel on the map of Groma itself move 67 of 124 buildings by 6 or 7 cells. Arranged together all 124 moved, in 22 directions.
+
+- An approved person or external system had a whole solid rim and looked fuller than a real one. Every building has the same thin foundation now.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

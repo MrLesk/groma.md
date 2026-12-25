@@ -559,9 +559,8 @@ projects that fixed scene into SVG for **Iso**, **2D**, or **Layers**:
   owns the look:
   - A drafted part is dashed and hollow, as large as an ordinary part.
   - An approved part is the same on a solid foundation: the lowest part of the
-    walls of a component, the corners of a system or container, and the whole rim
-    of a person or an external system. In **2D** the foundation lies along the
-    lower edge.
+    walls of a component, a person or an external system, and the corners of a
+    system, container or group. In **2D** the foundation lies along the lower edge.
   - A part that a draft changes keeps its full body, with a dashed line around it.
   - A part that a draft takes away looks the same and is crossed out, together
     with everything on it.

@@ -57,7 +57,7 @@ export function buildingsSvg(scene: ProjectedScene, still?: Still): SvgNode[] {
     const attributes = { 'aria-label': building.title, 'data-id': building.representationId, ...colorAttribute(building), ...draftAttribute(building) }
     return node('g', attributes, classOf(projected), [
       ...isPlanned(building.draftMark) ? [] : floors.flatMap((faces, index) => floorSvg(projected, faces, building.floors[index])),
-      ...draftLines(projected),
+      ...draftLines(projected, scene.view),
       ...roofName(text, buildingFont(building), scene.view, iconAbove(building.shape), building.icon, still),
     ])
   })

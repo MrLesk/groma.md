@@ -88,21 +88,24 @@ function groundAt(box: Box, { gx, gy }: RoutePoint): CellRect {
 function cheapestSpot(holder: Box, box: Box, wish: RoutePoint): Spot {
   const room = ROOM[holder.kind]
   const cell = wholeCells(holder, box)
+  const distance = ({ gx, gy }: RoutePoint): number => Math.hypot(gx - wish.gx, gy - wish.gy)
   const priced = (at: RoutePoint): Spot => {
     const ground = groundAt(box, at)
     const [east, south] = [seamFor(ground, holder.contents, room, 'gx'), seamFor(ground, holder.contents, room, 'gy')]
     const seam = south.by < east.by ? south : east
-    return { at, seam, cost: Math.hypot(at.gx - wish.gx, at.gy - wish.gy) + seam.by + growthFor(holder, ground, seam) }
+    return { at, seam, cost: distance(at) + seam.by + growthFor(holder, ground, seam) }
   }
-  let best = priced(wish)
-  // Besides the wish, only places right beside a neighbor can be the cheapest, and none that is farther away than the best costs.
-  const worthPricing = (axis: Axis): number[] => [wish[axis], ...holder.contents.map(groundOf).flatMap(other => [
+  // Besides the wish, only places right beside a neighbor can be the cheapest. Many neighbors stand in one row or column.
+  const positions = (axis: Axis): Set<number> => new Set([wish[axis], ...holder.contents.map(groundOf).flatMap(other => [
     cell(axis, end(other, axis) + room + shadeBehind(box) - EPSILON, Math.ceil),
     cell(axis, other[axis] - room - box.item.rect[axis === 'gx' ? 'w' : 'd'] + EPSILON, Math.floor),
-  ])].filter(position => Math.abs(position - wish[axis]) < best.cost)
-  const rows = worthPricing('gy')
-  for (const gx of worthPricing('gx')) {
+  ])])
+  const rows = positions('gy')
+  let best = priced(wish)
+  for (const gx of positions('gx')) {
     for (const gy of rows) {
+      // A place costs at least its distance. Pricing looks at every neighbor, so it is kept for places that can still win.
+      if (distance({ gx, gy }) >= best.cost) continue
       const spot = priced({ gx, gy })
       if (spot.cost < best.cost) best = spot
     }

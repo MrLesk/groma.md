@@ -1,8 +1,9 @@
 import { isPlanned } from '../../../../drafts/marks.ts'
+import { buildingFont, iconAbove, roofBlock, textPadding } from '../../../../sheet/measure.ts'
 import type { Drafted } from '../../../../sheet/types.ts'
 import type { Palette } from '../../../../themes/definition.ts'
 import type { Point } from '../../../../types.ts'
-import type { Face, ProjectedBuilding } from '../projection/project.ts'
+import { planeMatrix, type Face, type ProjectedBuilding, type ProjectionView } from '../projection/project.ts'
 import { paintTint } from './scale.ts'
 import { node, pointsAttribute, round, type SvgNode } from './svg.ts'
 
@@ -11,14 +12,17 @@ import { node, pointsAttribute, round, type SvgNode } from './svg.ts'
  * yet, and only what a scan discovered is full:
  *
  *   drafted   dashed lines with nothing inside
- *   approved  the same on a solid foundation: the lowest part of the walls, the corners of a surface, the whole rim of
- *             a person or an external system, because their walls are as low as a foundation
+ *   approved  the same on a solid foundation: the lowest part of the walls of a building, the corners of a surface
  *   changes   a full body with a dashed line around it
  *   goes      the same, crossed out
+ *
+ * On a building no line runs through the name, which is small there and has to stay readable.
  */
 
-/** Share of the height of a component that its foundation has. Above it the walls and the roof with the name stay dashed. */
-const FOUNDATION = 0.12
+/** Height units of a foundation. Above it the walls and the roof with the name stay dashed. */
+const FOUNDATION_HEIGHT = 0.36
+/** From above the foundation is this share of the roof, along its lower edge. */
+const FOUNDATION_FROM_ABOVE = 0.12
 
 /** The class of a part that is not there yet. */
 export function plannedClass({ draftMark }: Drafted): string {
@@ -95,9 +99,9 @@ function lowestPart(roof: readonly Point[], share: number): Point[] {
 
 function foundation({ building, ...projected }: ProjectedBuilding, walls: readonly Face[]): SvgNode[] {
   if (walls.length === 0) {
-    return [node('path', { d: lines([lowestPart(roofOf({ building, ...projected }), FOUNDATION)]) }, 'face foundation top')]
+    return [node('path', { d: lines([lowestPart(roofOf({ building, ...projected }), FOUNDATION_FROM_ABOVE)]) }, 'face foundation top')]
   }
-  const share = building.kind === 'component' ? FOUNDATION : 1
+  const share = Math.min(1, FOUNDATION_HEIGHT / building.heightUnits)
   return walls.map(({ side, points }) => {
     const top = footOf(points).map((point, index) => between(point, points.at(-1 - index)!, share))
     return node('polygon', { points: pointsAttribute([...footOf(points), ...top.reverse()]) }, `face foundation ${side}`)
@@ -110,14 +114,28 @@ function crossOver(roof: readonly Point[]): Point[][] {
   return [[at(1 / 8), at(5 / 8)], [at(3 / 8), at(7 / 8)]]
 }
 
+/** A piece of roof that covers the cross under the name and its icon. As a roof it has the right color in every state. */
+function namePlate({ building, text }: ProjectedBuilding, view: ProjectionView): SvgNode {
+  const size = buildingFont(building)
+  const padding = textPadding(size)
+  const block = roofBlock(text.lines, size, building.icon !== undefined, iconAbove(building.shape))
+  return node('rect', {
+    transform: planeMatrix('ground', text.origin, view),
+    x: padding / 2, y: padding / 2, width: block.w - padding, height: block.d - padding,
+    style: 'stroke:none',
+  }, 'face top')
+}
+
 /** What a draft draws of a building besides its name: a hollow body, or the lines around a full one. */
-export function draftLines(projected: ProjectedBuilding): SvgNode[] {
+export function draftLines(projected: ProjectedBuilding, view: ProjectionView): SvgNode[] {
   const { building, floors } = projected
   if (building.draftMark === undefined) return []
   // Outline and foundation are faces like those of a full body, so that selection, hover and comparisons treat them alike.
   const outline = node('path', { d: `${lines([outlineOf(projected)])}Z` }, 'face outline')
   if (building.draftMark === 'changes') return [outline]
-  if (building.draftMark === 'goes') return [outline, node('path', { d: lines(crossOver(roofOf(projected))) }, 'cross')]
+  if (building.draftMark === 'goes') {
+    return [outline, node('path', { d: lines(crossOver(roofOf(projected))) }, 'cross'), namePlate(projected, view)]
+  }
   const walls = wallsOf(projected)
   return [
     ...floors.flat().map(face => node('polygon', { points: pointsAttribute(face.points) }, 'hollow')),
@@ -172,16 +190,13 @@ export function draftCss(palette?: Palette, zoom = 1): string {
   #map .building[data-draft] .foundation.top { ${wash(0.24)} }
   #map .cross { ${width(1.4)} }${lit}
   #map .stakes { ${width(1.7)} }
-  #map [data-draft="goes"] > .label .text, #map [data-draft="goes"] > .surface-label .text { text-decoration: line-through; }
+  #map [data-draft="goes"] > .surface-label .text { text-decoration: line-through; }
   #map .island[data-draft] > .ground { ${inked} ${width(1)} ${dashes(9, 6.6)} }
   #map .slab[data-draft] > .face.top, #map .zone[data-draft] > .ground { ${inked} ${width(1.2)} ${dashes(6, 4.4)} }
-  #map .planned[data-draft] > .ground, #map .planned[data-draft] > .face.top { fill: transparent; }
+  #map .planned[data-draft] > .ground, #map .slab.planned[data-draft] > .face.top { fill: transparent; }
   #map .planned > .pattern { display: none; }
   #map .slab.planned > .face.left, #map .slab.planned > .face.right { fill: transparent; stroke: none; }
-  #map .island.planned[data-draft="approved"] > .ground { ${wash(0.04)} }
-  #map .slab.planned[data-draft="approved"] > .face.top { ${wash(0.07)} }
   #map .slab.planned[data-draft="approved"] > .face.left, #map .slab.planned[data-draft="approved"] > .face.right { ${wash(0.4)} }
-  #map .zone.planned[data-draft="approved"] > .ground { ${wash(0.05)} }
   #map .route-base.planned, #map .route.planned .line { ${dashes(4.4, 3.8)} }
   `
 }
