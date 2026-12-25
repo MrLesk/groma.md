@@ -20,13 +20,13 @@ import {
 } from '../src/sheet/measure.ts'
 import { sheetScene } from '../src/sheet/scene.ts'
 import type { CellRect, SheetScene } from '../src/sheet/types.ts'
-import type { ArchitectureWorld, WorldElement } from '../src/types.ts'
+import type { AnnotatedArchitectureModel, WorldElement } from '../src/types.ts'
 import { box, uses, viewerFixtureRoot, worldOf } from './helpers.ts'
 
 const unit = { x: 0, y: 0, width: 1, height: 1 }
 
 /** One actor, one system with three containers (0, 2 and 5 components), one external system. */
-function shopWorld(): ArchitectureWorld {
+function shopWorld(): AnnotatedArchitectureModel {
   const components = (container: string, names: string[]): WorldElement[] => names.map(name =>
     box(name, 'component', unit, { parent: `observed:${container}` }))
   return worldOf([
@@ -244,6 +244,7 @@ test.concurrent('the same world gives the same sheet and the world is untouched'
   const before = structuredClone(fixture)
   const first = sheetScene(fixture)
   const second = sheetScene({
+    drafts: fixture.drafts,
     flows: fixture.flows,
     groups: fixture.groups,
     elements: [...fixture.elements].reverse().map((element, index) => ({
@@ -273,16 +274,14 @@ test.concurrent('adding a sibling that sorts last keeps the earlier buildings in
   for (const [id, offset] of before) assert.deepEqual(after.get(id), offset)
 })
 
-test.concurrent('file measurements control building height and area while draft and actor heights stay fixed', () => {
+test.concurrent('file measurements control building height and area while actor heights stay fixed', () => {
   const range = { min: 0, max: 2000 }
-  assert.equal(heightUnitsOf('observed', 0, range), 1)
-  assert.equal(heightUnitsOf('observed', 450, range), 1.5)
-  assert.equal(heightUnitsOf('observed', 2000, range), 4)
-  assert.equal(heightUnitsOf('observed', 700, { min: 700, max: 700 }), 1)
-  assert.equal(heightUnitsOf('draft', 2000, range), 1)
-  assert.equal(areaUnitsOf('observed', 0, { min: 0, max: 9 }), 0)
-  assert.equal(areaUnitsOf('observed', 9, { min: 0, max: 9 }), 3)
-  assert.equal(areaUnitsOf('draft', 9, { min: 0, max: 9 }), 0)
+  assert.equal(heightUnitsOf(0, range), 1)
+  assert.equal(heightUnitsOf(450, range), 1.5)
+  assert.equal(heightUnitsOf(2000, range), 4)
+  assert.equal(heightUnitsOf(700, { min: 700, max: 700 }), 1)
+  assert.equal(areaUnitsOf(0, { min: 0, max: 9 }), 0)
+  assert.equal(areaUnitsOf(9, { min: 0, max: 9 }), 3)
 
   const scene = sheetScene(worldOf([
     box('ann', 'actor', unit, { title: 'Ann the architect' }),

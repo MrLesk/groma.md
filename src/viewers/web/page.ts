@@ -346,7 +346,7 @@ function themeControl(themes: readonly ThemeDefinition[]): string {
 function helpControl(backlogSearch: boolean): string {
   const guide = '<div><section><h2>Reading the map</h2>'
     + '<p>Islands are systems, slabs are containers, and buildings are components. Round buildings are actors; pills are external systems. Hatched zones group components.</p>'
-    + '<p>Solid means existing; dashed means draft. Arrows show relationships from source to target.</p></section>'
+    + '<p>Solid means existing; dashed means draft. An approved draft stands on a solid foundation. Arrows show relationships from source to target.</p></section>'
     + '<section><h2>Building sizes</h2>'
     + '<p><strong>Floors:</strong> source files, grouped into 1–5 floors.<br><strong>Height:</strong> lines of code.<br><strong>Width:</strong> files that depend on it.<br><strong>Depth:</strong> files it depends on.<br><strong>Patterns:</strong> file extensions.</p>'
     + '<p>Sizes are relative to the project. Shared floors use the largest measurements; lower floors widen to support those above.</p></section>'

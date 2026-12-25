@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { ColorName } from '../src/colors.ts'
 import { sheetScene } from '../src/sheet/scene.ts'
-import type { AnnotatedElement, ArchitectureGraph, C4Kind } from '../src/types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedElement, C4Kind } from '../src/types.ts'
 import { slabsSvg } from '../src/viewers/web/iso/painting/ground.ts'
 import { projectScene } from '../src/viewers/web/iso/projection/project.ts'
 
@@ -13,8 +13,9 @@ function element(id: string, kind: C4Kind, parent: string | null, children: stri
 }
 
 /** One system with one container that holds one component; only the container may be colored. */
-function world(color?: ColorName): ArchitectureGraph {
+function world(color?: ColorName): AnnotatedArchitectureModel {
   return {
+    drafts: [],
     flows: [],
     groups: [],
     relationships: [],

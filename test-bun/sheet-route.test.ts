@@ -14,7 +14,7 @@ import { artifactRouteIds, orthogonal, sharedPathMeasure, crossingRouteIdsFor } 
 import { routeAll } from '../src/sheet/route/route.ts'
 import { sheetScene } from '../src/sheet/scene.ts'
 import type { SheetScene } from '../src/sheet/types.ts'
-import type { ArchitectureGraph } from '../src/types.ts'
+import type { AnnotatedArchitectureModel } from '../src/types.ts'
 import { openclawFixtureRoot, viewerFixtureRoot } from './helpers.ts'
 
 
@@ -108,7 +108,7 @@ function routesCross(a: FlatRoute, b: FlatRoute): boolean {
   return false
 }
 
-async function fixture(root: string): Promise<{ scene: SheetScene; world: ArchitectureGraph }> {
+async function fixture(root: string): Promise<{ scene: SheetScene; world: AnnotatedArchitectureModel }> {
   const world = await loadAnnotatedArchitecture(root)
   return { scene: sheetScene(world), world }
 }

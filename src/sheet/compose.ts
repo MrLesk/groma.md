@@ -1,7 +1,7 @@
 import type { AnnotatedRelationship } from '../types.ts'
 import type { Placement } from './place.ts'
 import { MARGIN, translate, unionRects } from './grid.ts'
-import { ISLAND_FONT, ISLAND_SPACING, labelBand, nameCells } from './measure.ts'
+import { nameBand, nameCells } from './measure.ts'
 import type { CellRect } from './types.ts'
 import { connectionCounts, portSideCells, routeReach } from './route/space.ts'
 
@@ -254,7 +254,7 @@ function composeSystem(
   const mediators = flow.mediators.map(id => units.get(id)!)
   const core = units.get(flow.core)!
   const innerTop = island.rect.gy + inset
-  const innerBottom = island.rect.gy + island.rect.d - inset - labelBand(ISLAND_FONT)
+  const innerBottom = island.rect.gy + island.rect.d - inset - nameBand('island')
   const entryRight = Math.max(...entries.map(unit => unit.rect.gx + unit.rect.w))
   const mediatorWidth = Math.max(...mediators.map(unit => unit.rect.w))
   const occupiedWidth = entryRight + mediatorWidth + core.rect.w
@@ -300,8 +300,8 @@ function composeSystem(
   const dx = island.rect.gx + inset - occupied.gx
   const dy = island.rect.gy + inset - occupied.gy
   for (const [id, rect] of positions) positions.set(id, translate(rect, dx, dy))
-  island.rect.w = Math.max(occupied.w + 2 * inset, nameCells(island.name.toUpperCase(), ISLAND_FONT, ISLAND_SPACING, island.element?.icon !== undefined), portSide)
-  island.rect.d = Math.max(occupied.d + 2 * inset + labelBand(ISLAND_FONT), portSide)
+  island.rect.w = Math.max(occupied.w + 2 * inset, nameCells('island', island.name, island.element?.icon !== undefined), portSide)
+  island.rect.d = Math.max(occupied.d + 2 * inset + nameBand('island'), portSide)
   applyPositions(placement, units, positions)
   return island.rect.w - originalWidth
 }

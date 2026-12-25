@@ -1,6 +1,8 @@
+import { isPlanned } from '../../../../drafts/marks.ts'
 import { buildingFont, iconAbove } from '../../../../sheet/measure.ts'
 import type { BuildingFloor } from '../../../../sheet/types.ts'
 import type { Plane, ProjectedBuilding, ProjectedScene } from '../projection/project.ts'
+import { draftAttribute, draftLines, plannedClass } from './drafts.ts'
 import type { Still } from './icon-camera.ts'
 import { roofName } from './names.ts'
 import { facadePattern, facadePatternId } from './style.ts'
@@ -9,8 +11,7 @@ import { colorAttribute, node, pointsAttribute, type SvgNode } from './svg.ts'
 function classOf(projected: ProjectedBuilding): string {
   const { building } = projected
   const kind = building.kind === 'actor' ? 'actor' : building.external ? 'external' : 'component'
-  const ghost = building.origin === 'draft' ? ' ghost draft' : ''
-  return `building ${kind}${ghost}`
+  return `building ${kind}${plannedClass(building)}`
 }
 
 /** Each file type contributes its two facade tiles once, before any building references them. */
@@ -53,8 +54,10 @@ function floorSvg(
 export function buildingsSvg(scene: ProjectedScene, still?: Still): SvgNode[] {
   return scene.buildings.map(projected => {
     const { building, floors, text } = projected
-    return node('g', { 'aria-label': building.title, 'data-id': building.representationId, ...colorAttribute(building) }, classOf(projected), [
-      ...floors.flatMap((faces, index) => floorSvg(projected, faces, building.floors[index])),
+    const attributes = { 'aria-label': building.title, 'data-id': building.representationId, ...colorAttribute(building), ...draftAttribute(building) }
+    return node('g', attributes, classOf(projected), [
+      ...isPlanned(building.draftMark) ? [] : floors.flatMap((faces, index) => floorSvg(projected, faces, building.floors[index])),
+      ...draftLines(projected, scene.view),
       ...roofName(text, buildingFont(building), scene.view, iconAbove(building.shape), building.icon, still),
     ])
   })

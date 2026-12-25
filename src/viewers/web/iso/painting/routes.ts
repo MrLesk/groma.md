@@ -11,8 +11,8 @@ export function routesSvg(scene: LayeredScene): SvgNode[] {
       `M${pointsAttribute([from])}L${pointsAttribute([to])}`).join('')
     originPaths.push(`M${pointsAttribute(points)}`, liftPath)
     basePathsByOrigin.set(route.origin, originPaths)
-    const ghost = route.origin === 'draft' ? ' ghost draft' : ''
-    return node('g', { 'data-id': route.id }, `route${ghost}`, [
+    const planned = route.origin === 'draft' ? ' planned' : ''
+    return node('g', { 'data-id': route.id }, `route${planned}`, [
       node('polyline', { points: pointsAttribute(points) }, 'line'),
       node('path', { d: liftPath }, 'line lift'),
       node('g', { transform: `${planeMatrix('ground', arrow.at, scene.view)} rotate(${arrow.turn})` }, 'arrow', [
@@ -23,8 +23,8 @@ export function routesSvg(scene: LayeredScene): SvgNode[] {
     ])
   })
   const base = [...basePathsByOrigin].map(([origin, lines]) => {
-    const ghost = origin === 'draft' ? ' ghost draft' : ''
-    return node('path', { d: lines.join('') }, `route route-base${ghost}`)
+    const planned = origin === 'draft' ? ' planned' : ''
+    return node('path', { d: lines.join('') }, `route route-base${planned}`)
   })
   return [...base, ...interactiveRoutes]
 }
