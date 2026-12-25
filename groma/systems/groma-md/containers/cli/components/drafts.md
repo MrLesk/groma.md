@@ -15,6 +15,8 @@ groma:
       file: src/drafts/graph.ts
       symbol: withPlannedParts
     - scanner: typescript
+      file: src/drafts/marks.ts
+    - scanner: typescript
       file: src/drafts/names.ts
     - scanner: typescript
       file: src/drafts/new-parts.ts

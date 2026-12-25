@@ -1,6 +1,6 @@
-import type { ArchitectureGraph } from '../types.ts'
+import type { AnnotatedArchitectureModel } from '../types.ts'
+import { placeMap } from './drafts/lay.ts'
 import { mapRelationships } from './route/relationships.ts'
-import { placeWorld } from './place.ts'
 import { routeAll, type Endpoint } from './route/route.ts'
 import type { SheetScene } from './types.ts'
 
@@ -18,12 +18,12 @@ export interface MeasuredSheetScene {
  * Composes the merged world into one shared sheet: flat islands for
  * actors, external systems and each internal system, container slabs level
  * with the system islands, buildings on the slabs and islands, group zones,
- * and orthogonal ground routes for the visible connections. Pure: the same world gives the same
- * sheet and the world is never touched.
+ * and orthogonal ground routes for the visible connections. Drafts are laid over what stands today. Pure: the same
+ * world gives the same sheet and the world is never touched.
  */
-export function measuredSheetScene(world: ArchitectureGraph): MeasuredSheetScene {
+export function measuredSheetScene(world: AnnotatedArchitectureModel): MeasuredSheetScene {
   const started = performance.now()
-  const placement = placeWorld(world)
+  const placement = placeMap(world)
   const placed = performance.now()
   const endpoints = new Map<string, Endpoint>()
   for (const island of placement.islands) {
@@ -57,6 +57,6 @@ export function measuredSheetScene(world: ArchitectureGraph): MeasuredSheetScene
   }
 }
 
-export function sheetScene(world: ArchitectureGraph): SheetScene {
+export function sheetScene(world: AnnotatedArchitectureModel): SheetScene {
   return measuredSheetScene(world).scene
 }

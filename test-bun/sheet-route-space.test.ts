@@ -9,13 +9,14 @@ import { routeGraph, EAST } from '../src/sheet/route/graph.ts'
 import { portChoices } from '../src/sheet/route/ports.ts'
 import { sheetScene } from '../src/sheet/scene.ts'
 import type { SheetScene } from '../src/sheet/types.ts'
-import type { ArchitectureGraph } from '../src/types.ts'
+import type { AnnotatedArchitectureModel } from '../src/types.ts'
 import { box, uses } from './helpers.ts'
 
 const unit = { x: 0, y: 0, width: 1, height: 1 }
 
-function chain(connections: number): ArchitectureGraph {
+function chain(connections: number): AnnotatedArchitectureModel {
   return {
+    drafts: [],
     flows: [],
     groups: [{ id: 'Work', title: 'Work', overview: '' }],
     elements: [
@@ -42,7 +43,7 @@ function endpointsOf(scene: SheetScene): Map<string, Endpoint> {
   }]))
 }
 
-function checkRoutes(scene: SheetScene, world: ArchitectureGraph): void {
+function checkRoutes(scene: SheetScene, world: AnnotatedArchitectureModel): void {
   const routes: FlatRoute[] = scene.routes.map(route => ({
     ...route, points: route.points.map(point => ({ x: point.gx * ROUTE_UNIT, y: point.gy * ROUTE_UNIT })),
   }))
@@ -104,7 +105,8 @@ test.concurrent('the wide middle of a straight bundle respects staggered walls a
 
 test.concurrent('dense sibling connections route every relationship without losing or overlapping any', () => {
   const count = 12
-  const world: ArchitectureGraph = {
+  const world: AnnotatedArchitectureModel = {
+    drafts: [],
     flows: [],
     groups: [],
     elements: [
@@ -126,7 +128,8 @@ test.concurrent('dense sibling connections route every relationship without losi
 
 test.concurrent('direct system and container endpoints grow enough wall space for their own ports', () => {
   for (const target of ['system', 'container'] as const) {
-    const world: ArchitectureGraph = {
+    const world: AnnotatedArchitectureModel = {
+      drafts: [],
       flows: [],
       groups: [],
       elements: [

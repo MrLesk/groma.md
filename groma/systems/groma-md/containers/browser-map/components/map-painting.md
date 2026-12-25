@@ -85,6 +85,8 @@ groma:
     - scanner: typescript
       file: src/viewers/web/icons/objects/tooling.ts
       symbol: toolingIcons
+    - scanner: typescript
+      file: src/viewers/web/iso/painting/drafts.ts
   color: orange
   icon: map
 description: Draws SVG map surfaces, buildings, 3D relief icons, colors, and routes

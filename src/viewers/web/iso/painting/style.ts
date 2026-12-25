@@ -2,12 +2,13 @@ import { COLOR_NAMES } from '../../../../colors.ts'
 import type { Palette } from '../../../../themes/definition.ts'
 import { mixColour } from '../../../../themes/mix.ts'
 import { webFontFamily } from '../../atoms/theme.ts'
+import { draftCss } from './drafts.ts'
 import { layerCss } from './layer-planes.ts'
 import { glowCss } from './glow.ts'
 import { DEFAULT_PROJECTION, planeMatrix } from '../projection/project.ts'
 import type { Plane, ProjectionView } from '../projection/project.ts'
 import { ICON_STROKE_CSS } from './icon-camera.ts'
-import { COLOR_EDGE, COLOR_STRENGTH, FACADE_MARK, ICON_ACCENT_TONE, ICON_INK, ICON_TONE, SIDE, SURFACE_TILE, depthOf, emphasis, facadeDetailsVisible, strokeAt, surfacePatternsVisible, tintAt } from './scale.ts'
+import { COLOR_EDGE, COLOR_STRENGTH, FACADE_MARK, ICON_ACCENT_TONE, ICON_INK, ICON_TONE, SIDE, SURFACE_TILE, depthOf, emphasis, facadeDetailsVisible, paintTint, strokeAt, surfacePatternsVisible, tintAt } from './scale.ts'
 import type { Level } from './scale.ts'
 import { mark, node, type SvgNode } from './svg.ts'
 
@@ -69,13 +70,6 @@ export function mapDefs(view: ProjectionView = DEFAULT_PROJECTION): SvgNode[] {
     ...tile('grain', 'ground', 12, [mark('circle', { cx: 6, cy: 6, r: 0.6, fill: 'var(--map-hatch)' })], view),
     ...tile('hatch-ground', 'ground', SURFACE_TILE, [mark('path', { d: `M0 ${SURFACE_TILE}L${SURFACE_TILE} 0`, ...ink })], view),
   ]
-}
-
-/** The same colour and level rules serve browser CSS and explicit static SVG values. */
-function paintTint(share: number, palette?: Palette): string {
-  return palette === undefined
-    ? `color-mix(in srgb, var(--ink) ${(share * 100).toFixed(1)}%, var(--paper))`
-    : mixColour(palette.paper, palette.ink, share)
 }
 
 function stroke(level: Level, palette: Palette | undefined, zoom: number): string {
@@ -142,8 +136,7 @@ function authoredColours(palette?: Palette): string {
     ${face}.right { fill: ${mixColour(palette.paper, color, share(SIDE.right))}; }
     ${face}.left { fill: ${mixColour(palette.paper, color, share(SIDE.left))}; }
     ${face}.${top}, ${face}.face { stroke: ${mixColour(palette.line, color, COLOR_EDGE)}; }
-    ${accentRules(`${element} > .icon`, color, amount => mixColour(palette.paper, color, amount))}
-    ${element}.ghost${own}.${top}, ${element}.ghost${own}.face { fill: none; }`
+    ${accentRules(`${element} > .icon`, color, amount => mixColour(palette.paper, color, amount))}`
   })).join('\n  ')
 }
 
@@ -285,11 +278,7 @@ export function mapDrawingCss(palette?: Palette, zoom = 1): string {
     stroke: ${line}; ${width}
     vector-effect: non-scaling-stroke; pointer-events: none;
   }
-  #map .ghost { opacity: 0.8; }
-  #map .ghost .face { fill: none; pointer-events: all; }
-  #map .ghost .pattern { display: none; }
-  #map .ghost.draft .face, #map .ghost.draft .ground,
-  #map .route-base.ghost.draft, #map .route.ghost.draft:not(.touched):not(.lit) .line { stroke-dasharray: ${4 / zoom} ${3 / zoom}; }
+  ${draftCss(palette, zoom)}
   #map .text { fill: ${ink}; pointer-events: none; }
   #map .island > .label .text, #map .slab > .label .text, #map .zone > .label .text { font-weight: 600; }
   #map .route-base, #map .route .line { fill: none; stroke-linecap: round; opacity: 0.9; }

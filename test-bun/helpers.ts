@@ -118,8 +118,9 @@ export function navigationWorld(): ArchitectureWorld & TerminalViewModel {
     parent: 'observed:zeta',
     children: ['observed:pfar'],
   })
-  const world: ArchitectureWorld = {
+  const world = {
     flows: [],
+    drafts: [],
     bounds: { x: 0, y: 0, width: 180, height: 70 },
     relationships: [],
     groups: [],
@@ -150,7 +151,7 @@ export function navigationWorld(): ArchitectureWorld & TerminalViewModel {
       }),
     ],
   }
-  return { ...world, drafts: [], sheet: sheetScene(world) }
+  return { ...world, sheet: sheetScene(world) }
 }
 
 /** One group for every group id the boxes name, titled by that id. */
@@ -164,14 +165,15 @@ export function worldOf(
   relationships: WorldRelationship[] = [],
   flows: ArchitectureFlow[] = [],
 ): ArchitectureWorld & TerminalViewModel {
-  const world: ArchitectureWorld = {
+  const world = {
     bounds: { x: 0, y: 0, width: 1, height: 1 },
+    drafts: [],
     elements,
     groups: groupsNamedBy(elements),
     relationships,
     flows,
   }
-  return { ...world, drafts: [], sheet: sheetScene(world) }
+  return { ...world, sheet: sheetScene(world) }
 }
 
 /** An observed relationship between two boxes, by id. */

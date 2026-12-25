@@ -349,6 +349,20 @@ direct fan-out retains its local placement. These are shared presentation rules,
 independent of scanner identity, language and project names. They add no stored
 metadata or architecture boundaries.
 
+Drafts never make groma.md arrange today's parts again. Core arranges what
+stands today as if no draft existed and lays each draft over it
+([`src/sheet/drafts/`](../src/sheet/drafts)):
+
+- A drafted part takes free room on its surface near the parts it connects to.
+- Where there is no room, everything beyond one line moves aside in one piece,
+  and surfaces grow to fit.
+- A part that a person placed stands where the page says, unless something else
+  stands there by now. Then it takes the nearest free room.
+- A surface that is empty so far, such as the map of a new project, gets the
+  ordinary arrangement.
+- While a draft is built, the rest of its parts keep their places. A part whose
+  code is larger than its drafted box moves its neighbors by a few cells.
+
 The package requires `groma/index.md` with the OKF bundle metadata and a
 generated listing of immediate Markdown files and directories, and
 `groma/project.md` with the explicit groma.md architecture marker.
@@ -395,6 +409,9 @@ element. Observed elements and virtual components draw solid (virtual
 components as low flat plates on the web map); drafts draw dashed. A connection
 can be drafted between parts that exist, so its origin does not follow its ends.
 On the web map, a planned connection has fixed dashes.
+[How drafts look](viewers/web/index.md#map-geometry-and-visual-encoding) on the
+web map also tells an approved plan from one that waits, and shows which parts
+that exist a draft changes or takes away.
 Task highlighting uses solid lines and flow highlighting uses moving dashes
 with fixed destination arrowheads, regardless of origin. Clearing the highlight
 restores the relationship origin style. Reduced motion keeps flow dashes static.

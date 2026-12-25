@@ -553,6 +553,18 @@ projects that fixed scene into SVG for **Iso**, **2D**, or **Layers**:
   and search results say **Component · virtual**.
 - **Origin and state:** Observed elements and current relationships use solid
   lines, as do virtual components. Drafted parts and connections use dashed lines.
+- **Drafts:** Drafts speak in lines and never in colors, because blue, amber and
+  red mean a comparison and green means the selection. Only a part that exists
+  has a full body. [`iso/painting/drafts.ts`](../../../src/viewers/web/iso/painting/drafts.ts)
+  owns the look:
+  - A drafted part is dashed and hollow, as large as an ordinary part.
+  - An approved part is the same on a solid foundation: the lowest part of the
+    walls of a component, the corners of a system or container, and the whole rim
+    of a person or an external system. In **2D** the foundation lies along the
+    lower edge.
+  - A part that a draft changes keeps its full body, with a dashed line around it.
+  - A part that a draft takes away looks the same and is crossed out, together
+    with everything on it.
 
 The browser keeps the viewport-sized background grid outside the moving camera
 group so pan, zoom, trackpad inertia, and smooth transitions between **Iso**,

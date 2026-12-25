@@ -8,13 +8,13 @@ import { ISLAND_FONT, labelBand } from '../src/sheet/measure.ts'
 import { placeWorld } from '../src/sheet/place.ts'
 import { sheetScene } from '../src/sheet/scene.ts'
 import { ROUTE_SPACING, ROUTE_UNIT, routeReach } from '../src/sheet/route/space.ts'
-import type { ArchitectureWorld } from '../src/types.ts'
+import type { AnnotatedArchitectureModel } from '../src/types.ts'
 import { box, uses } from './helpers.ts'
 
 const unit = { x: 0, y: 0, width: 1, height: 1 }
 const containerIds = ['entry-a', 'entry-b', 'mid-a', 'mid-b', 'core']
 
-function flowWorld(): ArchitectureWorld {
+function flowWorld(): AnnotatedArchitectureModel {
   const relationships = [
     uses('relationship:0', 'architect', 'entry-a-leaf'),
     uses('relationship:1', 'architect', 'entry-b-leaf'),
@@ -28,8 +28,8 @@ function flowWorld(): ArchitectureWorld {
     uses('relationship:9', 'core-leaf', 'git'),
   ]
   return {
+    drafts: [],
     flows: [],
-    bounds: unit,
     groups: [{ id: 'Work', title: 'Work', overview: '' }],
     relationships,
     elements: [
