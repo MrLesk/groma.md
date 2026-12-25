@@ -88,10 +88,11 @@ not plan frameworks or file layouts unless a requirement forces them.
 
 ## Approval
 
-After storing a page, tell the user what it plans and how to look at it with
-`groma web`. The user approves the whole page: run
-`groma draft --approve <draft-id>` when the user says so. A later change to the
-plan needs a new approval, so send changes before building goes on.
+After storing a page, tell the user what it plans and how to look at it:
+`groma web`, then **Drafts** above the map. The user approves the whole page
+there with **Approve**, or tells you to run `groma draft --approve <draft-id>`.
+A later change to the plan needs a new approval, so send changes before building
+goes on.
 
 ## Building an approved draft
 

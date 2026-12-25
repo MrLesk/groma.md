@@ -84,12 +84,19 @@ export async function storeDraft(repositoryRoot: string, markdown: string): Prom
   }
 }
 
+export interface ApproveDraftInput {
+  id: string
+  /** The `plan` of the draft the person read. Without it the approval is for the page as it is stored. */
+  plan?: string
+}
+
 /** A person's yes to the whole page. */
-export async function approveDraft(repositoryRoot: string, { id }: { id: string }): Promise<StructuralResult> {
+export async function approveDraft(repositoryRoot: string, { id, plan }: ApproveDraftInput): Promise<StructuralResult> {
   const stored = await openDrafts(repositoryRoot)
   const draft = draftsIn(stored).find(candidate => candidate.id === id)
   if (draft === undefined) throw new Error(`unknown draft "${id}"`)
   if (draft.problem !== undefined) throw new Error(`the page of ${id} does not fit the architecture; correct it first\n${draft.problem}`)
+  if (plan !== undefined && plan !== draft.plan) throw new Error('This draft changed after you opened it. Cancel, read it again, then approve it.')
   await writeDraft(repositoryRoot, { ...draft, approved: true }, stored.current)
   return { id, created: [], changed: [draft.sourceFilename], removed: [], affectedIds: [], replacements: [] }
 }

@@ -1,3 +1,4 @@
+import { draftsAbout, isPlanned, type DraftAboutPart } from '../../../drafts/marks.ts'
 import type {
   AnnotatedArchitectureModel,
   AnnotatedElement,
@@ -24,9 +25,9 @@ import type { CodeFile } from '../../source/structure.ts'
 import { paintElementWork } from '../work/component-tasks.ts'
 import { codeList } from './code-lists.ts'
 import type { IconName } from '../../../icons.ts'
-import { factRow } from '../atoms/fact-row.ts'
 import { heading, paintPaneTitle, paragraph, showIdOnHover } from '../atoms/text.ts'
 import { addComponentEntry, colorAndIconFields, editEntry, removeEntry, type EditField } from './commands.ts'
+import { draftRows, groupRow, linkedProjectRow, repositoryRow } from './record-rows.ts'
 import { isWriteViewOpen, paintWriteEntries, type WriteEntry } from './write-view.ts'
 import { tagRow } from '../tags/tag-row.ts'
 import type { PaneWrites, ParentOption } from './writes.ts'
@@ -39,14 +40,22 @@ export interface InspectedChild {
   title: string
   kind: C4Kind
   external: boolean
+  /** Whether only a draft has the element. The list dims it, as the hierarchy does. */
+  planned: boolean
   /** The group the element is in, named after its title where a list shows it, as the selection of several does. */
   group?: { id: string; title: string }
+}
+
+/** An element as the lists of a pane show it. */
+export function inspectedChild({ representationId, title, kind, external, origin }: AnnotatedElement): InspectedChild {
+  return { id: representationId, title, kind, external, planned: origin === 'draft' }
 }
 
 export interface Inspected {
   id: string
   title: string
   description: string
+  kind: C4Kind
   kindLabel: string
   external: boolean
   origin: Origin
@@ -58,6 +67,8 @@ export interface Inspected {
   domainTitle?: string
   /** The group a component is in. */
   group?: { id: string; title: string }
+  /** The drafts that plan the element, had it built, change it or take it away. */
+  drafts: DraftAboutPart[]
   tags: string[]
   /** The authored color name, or '' when the element has none. */
   color: string
@@ -148,22 +159,23 @@ export function inspectDetails(
       source: pair.outgoing ? element : peer,
       target: pair.outgoing ? peer : element,
       relationships: pair.relationships.map(relationship => ({
-        id: relationship.id,
-        description: relationship.description,
+        ...relationship,
         source: byId.get(relationship.source)!,
         target: byId.get(relationship.target)!,
       })),
     }
   })
   const group = world.groups.find(candidate => candidate.id === element.group)
-  const children: InspectedChild[] = element.children.map(childId => {
+  const children = element.children.map((childId): InspectedChild => {
     const child = byId.get(childId)
-    return { id: childId, title: child?.title ?? childId, kind: child?.kind ?? 'component', external: child?.external ?? false }
+    if (child === undefined) return { id: childId, title: childId, kind: 'component', external: false, planned: false }
+    return inspectedChild(child)
   })
   return {
     id: element.id,
     title: element.title,
     description: element.description ?? '',
+    kind: element.kind,
     kindLabel: kindLabel(element.kind, element.external),
     external: element.external,
     origin: element.origin,
@@ -171,6 +183,7 @@ export function inspectDetails(
     project: element.project ?? '',
     ...supergraphFacts(element),
     ...(group === undefined ? {} : { group: { id: group.id, title: group.title } }),
+    drafts: draftsAbout(element.id, world.drafts),
     tags: element.tags ?? [],
     color: element.color ?? '',
     icon: element.icon ?? '',
@@ -201,13 +214,11 @@ export function inspectSelection(id: string | undefined, world: AnnotatedArchite
 export function inspectUnidentifiedContainer(zone: Zone, world: ArchitectureGraph): Inspected {
   const members = new Set(zone.members)
   return {
-    id: zone.key, title: zone.name, description: '', kindLabel: 'Placement group', external: false, origin: 'observed',
+    id: zone.key, title: zone.name, description: '', kind: 'container', kindLabel: 'Placement group', external: false, origin: 'observed',
     overview: unidentifiedContainerOverview,
     project: '',
-    children: world.elements.filter(element => members.has(element.representationId)).map(element => ({
-      id: element.representationId, title: element.title, kind: element.kind, external: element.external,
-    })),
-    tags: [], color: '', icon: '', relationships: [], flows: [], technology: '', files: [], findings: [],
+    children: world.elements.filter(element => members.has(element.representationId)).map(inspectedChild),
+    drafts: [], tags: [], color: '', icon: '', relationships: [], flows: [], technology: '', files: [], findings: [],
     removable: false, movable: false, takesComponents: false, parent: zone.parent,
   }
 }
@@ -237,6 +248,7 @@ export function elementLinks(elements: readonly InspectedChild[], onSelect: (id:
     const link = document.createElement('button')
     link.type = 'button'
     link.className = 'link'
+    link.classList.toggle('ghost', element.planned)
     link.append(mark, ' ', element.title)
     showIdOnHover(link, element.id)
     if (element.group !== undefined) {
@@ -322,6 +334,11 @@ function paintComparedRelationships(list: HTMLElement, pair: RelationshipPairDat
   }
 }
 
+/** Where an element comes from, as the line above its title says it. A planned one says how far its draft is. */
+function provenance({ origin, drafts }: Inspected): string {
+  return drafts.find(draft => isPlanned(draft.mark))?.mark ?? origin
+}
+
 /**
  * Paints the pane of one element. Its sections only read and navigate, from `options`. The one control that
  * leads to writing, the Edit entry, is painted last, from `writes`.
@@ -334,7 +351,7 @@ export function paintDetails(host: HTMLElement, inspected: Inspected, options: D
   const tabsHost = host.querySelector<HTMLElement>('.tabs')!
   const body = host.querySelector('.body')!
   paintPaneTitle(title, inspected.title, inspected.icon)
-  meta.textContent = `${inspected.kindLabel} · ${inspected.origin}`
+  meta.textContent = `${inspected.kindLabel} · ${provenance(inspected)}`
 
   const change = options.comparison?.components[inspected.id]
   if (change !== undefined) {
@@ -356,6 +373,7 @@ export function paintDetails(host: HTMLElement, inspected: Inspected, options: D
       }
       if (inspected.description !== '') body.append(paragraph('description', inspected.description))
       if (inspected.overview !== '') body.append(markdownBlock(inspected.overview))
+      body.append(...draftRows(inspected, inspected.drafts, onSelect))
       if (inspected.group !== undefined) body.append(groupRow(inspected.group, onSelect))
       if (inspected.tags.length > 0) body.append(tagRow(inspected.tags, options.focusTags, options.onToggleTag))
     },
@@ -418,35 +436,6 @@ function otherWrites(inspected: Inspected, writes: PaneWrites): WriteEntry[] {
     ...(inspected.takesComponents && onAddComponent !== undefined ? [addComponentEntry(onAddComponent)] : []),
     ...(inspected.removable && onRemove !== undefined ? [removeEntry(inspected.title, onRemove)] : []),
   ]
-}
-
-function linkedProjectRow(linked: LinkedGromaProject): HTMLElement {
-  const link = document.createElement('a')
-  link.className = 'chrome-button'
-  link.href = `${linked.href}${location.search ? `?theme=${new URLSearchParams(location.search).get('theme') ?? 'auto'}` : ''}`
-  link.style.textDecoration = 'none'
-  link.style.color = 'var(--ink)'
-  link.textContent = `Switch to ${linked.title} (${linked.path})`
-  return factRow('Groma project', [link])
-}
-
-function repositoryRow(projectKey: string, projectTitle: string, domainTitle?: string): HTMLElement {
-  const link = document.createElement('a')
-  link.className = 'link'
-  link.href = `projects/${encodeURIComponent(projectKey)}/`
-  link.textContent = domainTitle === undefined ? projectTitle : `${domainTitle} / ${projectTitle}`
-  return factRow('Repository', [link])
-}
-
-/** The group a component is in, as a link that selects the group. */
-function groupRow(group: { id: string; title: string }, onSelect: (id: string, additive: boolean) => void): HTMLElement {
-  const link = document.createElement('button')
-  link.type = 'button'
-  link.className = 'link'
-  link.textContent = group.title
-  showIdOnHover(link, group.id)
-  link.addEventListener('click', () => onSelect(group.id, false))
-  return factRow('Group', [link])
 }
 
 /** Empties the pane while nothing is selected. */

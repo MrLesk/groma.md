@@ -8,6 +8,7 @@ import {
   noSelection,
   ownsDetails,
   primarySelection,
+  retainLiveSelection,
   retainSelection,
   selectArchitecture,
   selectMapArchitecture,
@@ -15,7 +16,7 @@ import {
   selectTask,
 } from '../src/viewers/web/selection.ts'
 import { readView, writeView } from '../src/viewers/web/url.ts'
-import type { ArchitectureGraph } from '../src/types.ts'
+import type { AnnotatedArchitectureModel } from '../src/types.ts'
 
 test.concurrent('a system map click clears a selected component before a second click selects the system', async () => {
   const world = await loadAnnotatedArchitecture(path.resolve(import.meta.dir, '../test/fixtures/relationship-pairs'))
@@ -76,7 +77,7 @@ test.concurrent('a group is selected alone on either side of an additive pick', 
 
 test.concurrent('a group link restores and shares only an id that names a group', () => {
   // One component and one group: enough for a link to tell a group's id from an element's.
-  const world: ArchitectureGraph = {
+  const world: AnnotatedArchitectureModel = {
     elements: [{
       representationId: 'cart', id: 'cart', kind: 'component', title: 'Cart', overview: '', parent: null,
       children: [], external: false, code: [], origin: 'observed',
@@ -84,6 +85,7 @@ test.concurrent('a group link restores and shares only an id that names a group'
     groups: [{ id: 'basket', title: 'Basket', overview: '' }],
     relationships: [],
     flows: [],
+    drafts: [],
   }
   const url = new URL('https://example.test/?group=basket')
   const opened = readView(url, world, [])
@@ -95,6 +97,26 @@ test.concurrent('a group link restores and shares only an id that names a group'
     url.search = `?group=${id}`
     assert.deepEqual(readView(url, world, []).selection, { kind: 'none' })
   }
+})
+
+test.concurrent('a draft link opens the draft it names, and a draft that is gone is closed', () => {
+  const world: AnnotatedArchitectureModel = {
+    elements: [], groups: [], relationships: [], flows: [],
+    drafts: [{
+      id: 'reviews', title: 'Reviews', outcome: '', approved: false, parts: [], connections: [], flows: [], places: {},
+      otherFields: {}, sourceFilename: 'groma/drafts/reviews.md',
+    }],
+  }
+  const url = new URL('https://example.test/?draft=reviews')
+  const opened = readView(url, world, [])
+  assert.deepEqual(opened.selection, { kind: 'draft', id: 'reviews' })
+  url.search = writeView(opened, world, [], url.pathname)
+  assert.equal(url.searchParams.get('draft'), 'reviews')
+  url.search = '?draft=missing'
+  assert.deepEqual(readView(url, world, []).selection, noSelection)
+
+  assert.deepEqual(retainLiveSelection(opened.selection, world, [], []), opened.selection)
+  assert.deepEqual(retainLiveSelection(opened.selection, { ...world, drafts: [] }, [], []), noSelection)
 })
 
 test.concurrent('task selection is separate from architecture selection', () => {

@@ -33,6 +33,8 @@ export function progressOf(parts: readonly (PlannedPart | ExistingPart)[]): Draf
 export function draftState(draft: ArchitectureDraft, elements: AnnotatedArchitectureModel['elements']): string {
   if (draft.problem !== undefined) return 'does not fit the architecture'
   const { discovered, asked } = progressOf(partsNeedingCode(draft, elements))
-  const built = discovered === 0 ? [] : [`${discovered} of ${asked} discovered`]
-  return [draft.approved ? 'approved' : 'waiting for approval', ...built].join(', ')
+  const state = draft.approved ? 'approved' : 'waiting for approval'
+  // A draft that waits has discovered parts only when its plan changed after an earlier approval.
+  const isCounted = asked > 0 && (draft.approved || discovered > 0)
+  return isCounted ? `${state}, ${discovered} of ${asked} discovered` : state
 }

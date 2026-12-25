@@ -1,12 +1,12 @@
 import { changedEdit, type EditValues } from '../../../authoring-conflict.ts'
 import { removalBlocker } from '../../../removable.ts'
 import { carriedTags, knownTags } from '../../../tags.ts'
-import type { AnnotatedArchitectureModel, AnnotatedGroup, ArchitectureFlow, ArchitectureGraph } from '../../../types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedGroup, ArchitectureDraft, ArchitectureFlow, ArchitectureGraph } from '../../../types.ts'
 import { tagChanges, type TagsField } from '../tags/tags-field.ts'
 import { colorChoices } from './color-swatches.ts'
 import { iconChoices } from './icon-picker.ts'
 import { isTagsField, type ValueField, type WriteEntry } from './write-view.ts'
-import type { ComponentWrites, FlowWrites, GroupWrites, MeaningEdit, PaneWrites } from './writes.ts'
+import type { ComponentWrites, DraftWrites, FlowWrites, GroupWrites, MeaningEdit, PaneWrites } from './writes.ts'
 
 /*
  * Every write a pane of the web map offers, one function each. A function only describes its write: the
@@ -129,6 +129,38 @@ export function groupEditEntry(group: AnnotatedGroup, world: AnnotatedArchitectu
 /** Edit of a flow: its wording and tags. A flow cannot lose its overview. */
 export function flowEditEntry(flow: ArchitectureFlow, world: ArchitectureGraph, writes: FlowWrites): WriteEntry {
   return editEntry(wordingAndTagFields(flow, world, { overviewRequired: true }), writes.onEdit)
+}
+
+/** What there is to build in a draft, such as "3 new parts" and "1 connection". */
+function plannedWork({ parts, connections, flows }: ArchitectureDraft): string[] {
+  const counts = [
+    [parts.filter(part => part.state === 'planned').length, 'new part'],
+    [connections.length, 'connection'],
+    [flows.length, 'flow'],
+    [parts.filter(part => part.state === 'current' && part.change !== undefined).length, 'change'],
+    [parts.filter(part => part.state === 'leaving').length, 'removal'],
+  ] as const
+  return counts.filter(([count]) => count > 0).map(([count, one]) => `${count} ${one}${count === 1 ? '' : 's'}`)
+}
+
+/**
+ * Approve: a person agrees to exactly the plan in the pane. A draft that is approved, has a problem or is empty has
+ * nothing to approve.
+ */
+export function approveEntries(draft: ArchitectureDraft, writes: DraftWrites): WriteEntry[] {
+  const { approved, plan } = draft
+  const work = plannedWork(draft)
+  if (approved || plan === undefined || work.length === 0) return []
+  return [{
+    label: 'Approve',
+    primary: true,
+    view: {
+      approveLabel: 'Approve',
+      fields: [],
+      question: `Build exactly this: ${work.join(', ')}. Changing the draft later takes the approval back.`,
+      write: () => writes.onApprove(plan),
+    },
+  }]
 }
 
 /** Group: names several selected components as one group. */

@@ -345,7 +345,7 @@ export type PlannedPart = PlannedElement | PlannedGroup
 export interface ExistingPart {
   state: 'current' | 'built' | 'leaving'
   id: string
-  /** What the draft changes about it, in the author's words. */
+  /** What the draft changes about it, or why it goes away, in the author's words. */
   change?: string
 }
 
@@ -393,6 +393,11 @@ export interface ArchitectureDraft {
   sourceFilename: string
   /** The mounted project that stores the page, on a combined map. Its new parts belong to that project too. */
   project?: Pick<AnnotatedElement, 'projectKey' | 'projectTitle' | 'domainTitle'>
+  /**
+   * What a person approves, as text. A loaded draft carries it, so that the map can send back the plan the person read
+   * and a plan that changed since is not approved. A draft with a problem has none, because it cannot be approved.
+   */
+  plan?: string
   /** Why the page does not fit the architecture. The draft then plans nothing until its page is corrected. */
   problem?: string
 }

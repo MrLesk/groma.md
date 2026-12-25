@@ -355,20 +355,20 @@ export const mapCss = `
   #map :is(.island, .slab, .zone, .building):is(.selected, .touched, .lit, .context) > .icon .icon-solid { fill: var(--highlight); }
   #map .building.neighbor:not(.selected):not(.touched):not(.lit) { --emphasis: ${emphasis(0.5)}; }
   #map .building.neighbor:not(.selected):not(.touched):not(.lit) .face { stroke: color-mix(in srgb, var(--highlight) 45%, var(--map-line)); }
-  body:not([data-comparison]) #map .camera:not([data-tag-focus]):has(.component-focus) .building.component:not(.component-focus):not(.neighbor) { opacity: 0.3; }
+  body:not([data-comparison]) #map .camera:not([data-focus]):has(.component-focus) .building.component:not(.component-focus):not(.neighbor) { opacity: 0.3; }
   /* Color means change while comparing, so authored colors step aside. */
   body[data-comparison] #map [data-color] { ${NO_AUTHORED_COLOR} }
   body[data-comparison] #map .building:not([data-change]):not(.selected):not(.component-focus):not(.neighbor),
   body[data-comparison] #map .route:not([data-change]):not(.route-base):not(.selected):not(.endpoint):not(.lit) { opacity: .4; }
   body[data-comparison] #map .route-base { opacity: .4; }
   /* Dim each surface once. Zones inside a dimmed slab already share its opacity. */
-  #map .camera[data-tag-focus] :is(.building, .slab, .island.system):not(.tag-match),
-  #map .camera[data-tag-focus] :is(.islands, .slab.tag-match) > .zone:not(.tag-match),
-  #map .camera[data-tag-focus]:not(:has(.building.actor.tag-match)) .island.actors,
-  #map .camera[data-tag-focus]:not(:has(.building.external.tag-match)) .island.external { opacity: 0.3; }
+  #map .camera[data-focus] :is(.building, .slab, .island.system):not(.in-focus),
+  #map .camera[data-focus] :is(.islands, .slab.in-focus) > .zone:not(.in-focus),
+  #map .camera[data-focus]:not(:has(.building.actor.in-focus)) .island.actors,
+  #map .camera[data-focus]:not(:has(.building.external.in-focus)) .island.external { opacity: 0.3; }
   /* Dim the shared route stroke and draw each matching connection over it. */
-  #map .camera[data-tag-focus] .route:not(.tag-match) { opacity: 0.2; }
-  #map .camera[data-tag-focus] .route.tag-match:not(.selected):not(.endpoint):not(.lit):not(.touched) .line { opacity: 0.9; }
+  #map .camera[data-focus] .route:not(.in-focus) { opacity: 0.2; }
+  #map .camera[data-focus] .route.in-focus:not(.selected):not(.endpoint):not(.lit):not(.touched) .line { opacity: 0.9; }
   #map .building, #map .route { transition: opacity var(--chrome-motion) var(--chrome-ease); }
   @media (prefers-reduced-motion: reduce) { #map .building, #map .route { transition: none; } }
   #map [data-change="added"] { --change: var(--diff-added); }

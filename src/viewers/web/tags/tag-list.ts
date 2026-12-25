@@ -54,7 +54,7 @@ function findField(): HTMLInputElement {
 export function bindTagList(host: HTMLElement, button: HTMLButtonElement, actions: TagListActions) {
   const panel = document.createElement('div')
   panel.id = 'tag-list'
-  panel.className = 'anchored-popover animated'
+  panel.className = 'anchored-popover animated map-menu'
   panel.hidden = true
   const find = findField()
   const choices = document.createElement('div')
@@ -239,11 +239,7 @@ export function bindTagList(host: HTMLElement, button: HTMLButtonElement, action
 
 /** The searchable panel and the three states of a tag row. */
 export const tagListCss = `
-  #tag-list {
-    left: 0; right: auto; width: min(340px, 100%); padding: 12px;
-    max-height: min(460px, calc(100dvh - var(--chrome-inset, 0px) - 144px));
-    background: var(--paper); pointer-events: auto;
-  }
+  #tag-list { padding: 12px; }
   #tag-list:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
   #tag-list input {
     flex: none; width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--hairline);

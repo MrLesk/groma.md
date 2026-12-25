@@ -37,14 +37,8 @@ export function sidebarBranches(followingSiblings: readonly boolean[]): HTMLSpan
   })
 }
 
-/** Shared entity columns for actor groups and the software tree. The row of an element shows its id on hover. */
-export function sidebarRow(
-  id: string,
-  title: string,
-  kind: C4Kind,
-  fold?: { expanded: boolean; count: number; toggle(): void },
-  icon?: IconName,
-): HTMLButtonElement {
+/** The columns of every tree row: the twist that folds it, its mark and its name. It shows its record's id on hover. */
+export function treeRow(id: string, title: string, mark: Element, fold?: { expanded: boolean; toggle(): void }): HTMLButtonElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'row'
@@ -63,6 +57,21 @@ export function sidebarRow(
     })
   }
 
+  const name = document.createElement('span')
+  name.className = 'name'
+  name.textContent = title
+  button.append(twist, mark, name)
+  return button
+}
+
+/** The row of an element in the actor groups and the software tree. */
+export function sidebarRow(
+  id: string,
+  title: string,
+  kind: C4Kind,
+  fold?: { expanded: boolean; count: number; toggle(): void },
+  icon?: IconName,
+): HTMLButtonElement {
   const mark = document.createElement('span')
   mark.className = `mark kind-${kind}`
   mark.setAttribute('aria-hidden', 'true')
@@ -71,10 +80,5 @@ export function sidebarRow(
     mark.classList.add('with-glyph')
     mark.append(glyphElement(icon, 14))
   }
-
-  const name = document.createElement('span')
-  name.className = 'name'
-  name.textContent = fold ? `${title} (${fold.count})` : title
-  button.append(twist, mark, name)
-  return button
+  return treeRow(id, fold ? `${title} (${fold.count})` : title, mark, fold)
 }

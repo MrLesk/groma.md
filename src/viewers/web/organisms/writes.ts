@@ -58,6 +58,13 @@ export interface FlowWrites {
   onEdit: (input: WordingEdit, original: EditValues) => Promise<void>
 }
 
+/** The write hooks a draft's pane gets on the current revision of a live map: Approve. The page itself is written elsewhere. */
+export interface DraftWrites {
+  onRead: () => void
+  /** Approves `plan`, the one the person read. A draft that plans something else by now is refused. */
+  onApprove: (plan: string) => Promise<void>
+}
+
 /** The write hooks a relationship pane gets on the current revision of a live map. */
 export interface RelationWrites {
   onRead?: () => void

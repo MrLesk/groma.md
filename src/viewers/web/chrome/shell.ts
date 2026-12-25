@@ -218,7 +218,7 @@ export const mobileMapCss = `
       left: calc(12px + var(--window-inset, 0px)); right: calc(12px + var(--window-inset, 0px));
       max-width: calc(var(--chrome-width) - 24px);
     }
-    #tag-list { left: auto; right: 0; width: min(340px, calc(var(--chrome-width) - 24px)); max-height: calc(100dvh - var(--panel-top) - 72px); }
+    .anchored-popover.map-menu { left: auto; right: 0; width: min(340px, calc(var(--chrome-width) - 24px)); max-height: calc(100dvh - var(--panel-top) - 72px); }
 
     #header { gap: 8px; padding: 0 8px; }
     .header-context { gap: 6px; }
@@ -258,7 +258,7 @@ export const mobileMapCss = `
   @media (540px <= width < ${MOBILE_MAP_WIDTH}px) and (height < 366px) {
     body #map-toolbar { right: 212px; }
     #c4-filter { top: var(--panel-top); left: auto; right: 12px; flex-direction: row; }
-    #tag-list { max-width: calc(var(--chrome-width) - 224px); }
+    .anchored-popover.map-menu { max-width: calc(var(--chrome-width) - 224px); }
   }
   @media (width < 540px) and (height < 366px) {
     #c4-filter { bottom: 12px; overflow-y: auto; }

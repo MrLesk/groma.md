@@ -1,4 +1,4 @@
-import type { ArchitectureGraph } from '../../../types.ts'
+import type { ArchitectureFlow, ArchitectureGraph } from '../../../types.ts'
 import type { FlowRef } from '../../flows.ts'
 import { replaceTreeChildren, sidebarBranches, sidebarRow } from '../organisms/sidebar-row.ts'
 import { sectionHeading } from '../organisms/sidebar-section.ts'
@@ -52,9 +52,10 @@ export function createFlowList() {
     list.hidden = !unfolded
     const actorIds = new Set(actors.map(actor => actor.id))
     const ungrouped = flows.filter(flow => !actorIds.has(flow.steps[0]!.source))
-    function listedFlowRow(id: string, title: string): HTMLButtonElement {
+    function listedFlowRow({ id, draft }: ArchitectureFlow, title: string): HTMLButtonElement {
       const row = flowRow({ flow: { id }, title }, active, onToggle)
       row.classList.add('row')
+      row.classList.toggle('planned', draft !== undefined)
       return row
     }
     const actorRows = (
@@ -67,13 +68,14 @@ export function createFlowList() {
       const heading = sidebarRow(actor.id, actor.title, 'actor', { expanded, count: actorFlows.length, toggle }, actor.icon)
       heading.dataset.id = actor.id
       heading.classList.toggle('selected', options.selectedIds?.includes(actor.id) === true)
+      heading.classList.toggle('ghost', actor.origin === 'draft')
       heading.prepend(...sidebarBranches([followingActor]))
       const selectActor = options.onSelectActor
       heading.addEventListener('click', selectActor === undefined ? toggle : event => selectActor(actor.id, event.shiftKey))
       const children = document.createElement('div')
       children.hidden = !expanded
       for (const [flowIndex, flow] of actorFlows.entries()) {
-        const row = listedFlowRow(flow.id, groupedTitle(flow.title, actor.title))
+        const row = listedFlowRow(flow, groupedTitle(flow.title, actor.title))
         row.prepend(...sidebarBranches([followingActor, flowIndex < actorFlows.length - 1]))
         children.append(row)
       }
@@ -92,7 +94,7 @@ export function createFlowList() {
     }
     for (const [index, flow] of ungrouped.entries()) {
       const title = contextActor?.id === flow.steps[0]!.source ? groupedTitle(flow.title, contextActor.title) : flow.title
-      const row = listedFlowRow(flow.id, title)
+      const row = listedFlowRow(flow, title)
       row.prepend(...sidebarBranches([index < ungrouped.length - 1]))
       list.append(row)
     }

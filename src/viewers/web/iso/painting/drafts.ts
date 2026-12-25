@@ -17,6 +17,8 @@ import { node, pointsAttribute, round, type SvgNode } from './svg.ts'
  *   goes      the same, crossed out
  *
  * On a building no line runs through the name, which is small there and has to stay readable.
+ *
+ * `draft/miniature.ts` draws the same lines small, for lists and panes. A change of the look belongs in both files.
  */
 
 /** Height units of a foundation. Above it the walls and the roof with the name stay dashed. */

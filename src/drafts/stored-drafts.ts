@@ -4,6 +4,7 @@ import type { ArchitectureDraft, ArchitectureGroup, ArchitectureModel, Architect
 import { currentParts, type CurrentParts } from './names.ts'
 import type { PageProblem } from './page.ts'
 import { draftIdOf, HELD_BY_DRAFT, resolvePage, type ResolvedPage } from './resolve.ts'
+import { draftPlanText } from './write-page.ts'
 
 /** The draft pages of a project and what they are read against. */
 export interface StoredDrafts {
@@ -72,6 +73,6 @@ export function draftsIn(stored: StoredDrafts): ArchitectureDraft[] {
   return resolvePages(stored).map(({ draft, problems }) => {
     const atFault = problems.filter(problem => !problem.tolerated)
     if (atFault.length > 0) return { ...draft, parts: [], connections: [], flows: [], places: {}, problem: problemText(atFault) }
-    return draft
+    return { ...draft, plan: draftPlanText(draft, stored.current) }
   })
 }
