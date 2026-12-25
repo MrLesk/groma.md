@@ -14,6 +14,17 @@ zooms. The rows below it describe what is lit, name what it uses and what uses
 it, and list the keys that do something now. The hierarchy and the details open
 beside the map when you ask for them.
 
+With nothing lit, the middle one of those rows tells what you could do next. The
+first of these that applies stands there:
+
+1. A scanner needs attention, or no installed one matches the project.
+2. Nobody has curated the first scan yet. The row then asks for your coding agent, in
+   the words of the browser and of `groma scan`.
+3. There is something else to say about the scanners, or the map has no components.
+4. How many Backlog tasks have each status, or how many there are when the row is short.
+
+A row about the scanners or the tasks starts with the key that opens them.
+
 ## Zooms
 
 The map draws the shared sheet of the web map. Each of the first three zooms
@@ -69,7 +80,8 @@ Enter does. Ctrl+wheel zooms at the pointer: what is under it stays there. A cli
 on the name of a zoom goes to that zoom.
 
 `/` searches the elements and the stored groups. The map chooses the current
-match, and zooms closer when it does not draw it yet.
+match, and zooms closer when it does not draw it yet. While nothing matches, the map
+is as it was before the search, and Enter does not end the search.
 
 ## Panes
 
@@ -96,7 +108,9 @@ Returning from a source or diff keeps the parent reading position.
 
 ## Details and flows
 
-The details describe the chosen element or group, or the open flow.
+The details describe the chosen element or group, or the open flow. What does not
+fit in one line wraps. Only the title in the frame is cut, and the rows around the map
+show the name of what is chosen in full.
 While they show an element and have the keys, Tab cycles through What and How, plus
 Tasks for a component. Actors and groups have What alone, and a group lists its
 members there. Opening another element always starts on What. What describes responsibility, relationships and authored
@@ -113,8 +127,10 @@ When the terminal cannot fit a readable map beside it, the reader temporarily
 takes that space. Closing the reader restores the normal pane layout.
 
 The details list each ordered pair of the chosen element and a peer of its own
-level once, with the distinct descriptions of every relationship it combines.
-Browsing a relationship row moves only its cursor. Space toggles its highlight:
+level once, with the distinct descriptions of every relationship it combines. A row
+starts with `→` and the name of a peer it uses, or `←` and the name of one that uses it.
+Browsing a relationship row moves only its cursor, and shows the row with all its lines.
+Up from the first one returns to the text above the list. Space toggles its highlight:
 the map lights that pair alone, and the row lists each of its relationships with
 its exact ends. Enter first highlights the row, then chooses the peer it names.
 The pair stays lit there and through a zoom, and goes out when you choose another
@@ -134,9 +150,6 @@ Escape from endpoint inspection returns to the same flow and step. `x` puts the
 flow out.
 
 ## Work focus
-
-With nothing lit, a row below the map counts the Backlog tasks of each status,
-or all of them when the row is short.
 
 A task marks every element it touches: `◇` for the default status, `◆` for work in
 progress, `✓` for the final status. The mark stands in front of the element's
@@ -209,7 +222,7 @@ they follow its theme too.
   list its mark is `▫` instead of `▪`.
 
 What is lit is green. In a list, `●` marks the chosen name, `▶` a name it uses,
-`◀` a name that uses it, and `↔` a name that does both.
+`◀` a name that uses it, and `↔` a name that does both. The keys box explains every mark.
 
 Core supplies the relationships; the viewer finds their routes on the cells of
 each zoom. Whoever follows a line from any start to any arrowhead reads a
@@ -235,8 +248,10 @@ chosen. After that only the dots of a lit flow move.
 
 ## Keys
 
-`?` lists every key in the details pane. The rows below the map always show the
-ones that matter now.
+`?` opens the keys box, which explains every mark of the map and the keys. The last row
+of the screen names the keys that matter now. On the map they stand in the order of their
+use, because a narrow terminal leaves out the last ones that do not fit, but never `?`
+and `q`.
 
 - `+` and `-` zoom closer and out, `1` to `4` pick a zoom. Backspace also zooms out.
 - Enter goes in: to the first element of an open system, container or group, else one

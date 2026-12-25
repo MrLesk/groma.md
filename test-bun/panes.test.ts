@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'bun:test'
 
+import { textWidth } from '../src/viewers/tui/atoms/text.ts'
+import { viewerTheme } from '../src/viewers/tui/atoms/theme.ts'
 import { detailsContentWidth, mapWindow, terminalLayout } from '../src/viewers/tui/layout.ts'
 import { initialState, reduceViewer, type ViewerAction, type ViewerState } from '../src/viewers/tui/navigation.ts'
 import { fits } from '../src/viewers/tui/map/bounds.ts'
 import { shownMap } from '../src/viewers/tui/navigation-map.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
+import { detailsLines, taskLines } from '../src/viewers/tui/panes/details.ts'
+import { detailsScrollOffset } from '../src/viewers/tui/panes/screen.ts'
+import type { Line } from '../src/viewers/tui/panes/text.ts'
 import { openWorkTask } from '../src/viewers/tui/work/navigation.ts'
-import { SCREEN, navigationWorld } from './helpers.ts'
+import type { WorkItem } from '../src/types.ts'
+import { SCREEN, box, navigationWorld, uses, worldOf } from './helpers.ts'
 
 function after(model: TerminalViewModel, state: ViewerState, ...actions: ViewerAction[]): ViewerState {
   return actions.reduce((current, action) => reduceViewer(model, current, action), state)
@@ -101,4 +107,63 @@ test.concurrent('the project profile and the keys box lie over the details, and 
   const profile = after(model, start, 'toggle-profile')
   assert.equal(after(model, profile, 'toggle-hierarchy').overlay?.shows, 'profile')
   for (const action of ['toggle-details', 'toggle-work'] as const) assert.equal(after(model, profile, action).overlay, undefined)
+})
+
+const INVOICES = 'Reconciles the outstanding invoices with the payments of the last quarter'
+
+/** A container whose names, texts and lists are all wider than the details. */
+function longNames() {
+  const cell = { x: 0, y: 0, width: 1, height: 1 }
+  const api = {
+    ...box('api', 'container', cell, {
+      parent: 'observed:shop', children: ['observed:reader'], overview: INVOICES, technology: 'TypeScript, PostgreSQL, OpenTelemetry, Kubernetes',
+    }),
+    tags: ['finance', 'customer-facing', 'audited-every-year'],
+  }
+  const model = worldOf([
+    box('shop', 'system', cell, { children: ['observed:api'] }),
+    api,
+    box('reader', 'component', cell, { parent: 'observed:api', title: 'Reader of scanned paper invoices' }),
+    box('ledger', 'system', cell, { external: true, title: 'Ledger of the parent company' }),
+    box('clerk', 'actor', cell, { title: 'Clerk in the accounting department' }),
+  ], [{ ...uses('api-ledger', 'api', 'ledger'), description: INVOICES }, { ...uses('clerk-api', 'clerk', 'api'), description: INVOICES }])
+  return { model, api }
+}
+
+const textOf = (lines: readonly Line[]): string[] => lines.map(line => line.map(part => part.text).join(''))
+
+test.concurrent('the details wrap every name, text and list that is wider than the pane', () => {
+  const { model, api } = longNames()
+  const task: WorkItem = {
+    id: 'TASK-1', title: INVOICES, status: 'Waiting for the auditors', assignees: ['@accounting-team', '@night-shift'], references: [], modifiedFiles: [],
+    acceptanceCriteriaCompleted: 12, acceptanceCriteriaCount: 15, updatedAt: '2026-09-03T12:00:00Z',
+  }
+  const width = 28
+  const rows = [
+    ...(['what', 'how'] as const).flatMap(tab => textOf(detailsLines(viewerTheme(), api, model, width, tab, undefined, undefined, undefined).lines)),
+    ...textOf(taskLines(viewerTheme(), task, width)),
+  ]
+  assert.deepEqual(rows.filter(row => textWidth(row) > width), [])
+  const text = rows.map(row => row.trim()).join(' ')
+  const whole = [...model.elements.filter(element => element.id !== 'shop' && element.id !== 'api').map(element => element.title), ...api.tags, INVOICES, ...task.assignees]
+  assert.deepEqual(whole.filter(part => !text.includes(part)), [])
+})
+
+test.concurrent('the row under the cursor is in view with its name first and all its lines, and going up from the first one returns to the top', () => {
+  const { model, api } = longNames()
+  let state: ViewerState = { ...initialState(model, SCREEN), currentId: 'observed:api', focus: 'details' }
+  const height = 8
+  const inView = (): string[] => {
+    const pane = detailsLines(viewerTheme(), api, model, 28, 'what', undefined, state.actionCursor, undefined)
+    const top = detailsScrollOffset(pane, state.detailsScroll, height)
+    return textOf(pane.lines).slice(top, top + height).map(row => row.trim())
+  }
+  const start = inView()
+  for (const name of ['Ledger of the parent company', 'Clerk in the accounting department']) {
+    state = reduceViewer(model, state, 'down')
+    const rows = inView()
+    assert.ok(rows.join(' ').includes(`${name} ${INVOICES}`), rows.join('\n'))
+  }
+  state = after(model, state, 'up', 'up')
+  assert.deepEqual(inView(), start)
 })

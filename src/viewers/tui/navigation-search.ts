@@ -43,12 +43,17 @@ export interface SearchState {
   before: ViewerState
 }
 
-/** The current match drives selection live; no match leaves the view alone. */
+/** The map chooses the current match. Without one it is as it was before the search. */
 function followMatch(world: TerminalViewModel, state: ViewerState): ViewerState {
-  const search = state.search
-  if (!search) return state
+  const { search } = state
+  if (search === undefined) return state
   const match = search.matches[search.index]
-  return match === undefined ? state : goToChoice(world, state, match)
+  return match === undefined ? { ...beforeSearch(state, search), search } : goToChoice(world, state, match)
+}
+
+/** The outline of the source files is read again, because it may have arrived during the search. */
+function beforeSearch({ screen }: ViewerState, { before }: SearchState): ViewerState {
+  return { ...before, screen, codeStructure: undefined }
 }
 
 /** An open search looks again in a newly read architecture. The current match stays; when it is gone, the best one takes its place. */
@@ -88,8 +93,7 @@ export function reduceSearch(
     return followMatch(world, { ...state, search: { ...search, index } })
   }
   if (input.type === 'accept') {
-    return { ...state, search: undefined }
+    return search.matches.length === 0 ? state : { ...state, search: undefined }
   }
-  // The outline of the source files is read again, because it may have arrived during the search.
-  return { ...search.before, screen: state.screen, codeStructure: undefined }
+  return beforeSearch(state, search)
 }

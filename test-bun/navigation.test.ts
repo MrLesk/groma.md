@@ -31,7 +31,7 @@ function actionWorld() {
   ])
 }
 
-test.concurrent('search follows matches live, zooming closer only to draw them, and cancel restores the prior view', async () => {
+test.concurrent('search follows matches live, zooming closer only to draw them, and without a match or when cancelled the prior view is back', async () => {
   const model = await terminalModel(viewerFixtureRoot)
   const search = createMapSearch(model)
   const before: ViewerState = { ...initialState(model, SCREEN), zoom: 'system' }
@@ -52,6 +52,13 @@ test.concurrent('search follows matches live, zooming closer only to draw them, 
   const cancelled = reduceSearch(model, search, state, { type: 'cancel' })
   assert.equal(cancelled.search, undefined)
   assert.deepEqual([cancelled.currentId, cancelled.zoom], [before.currentId, 'system'])
+
+  const typo = [...'zzz']
+  const lost = typo.reduce((current, char) => reduceSearch(model, search, current, { type: 'char', char }), state)
+  assert.deepEqual([lost.search?.matches, lost.currentId, lost.zoom], [[], before.currentId, 'system'])
+  assert.deepEqual(reduceSearch(model, search, lost, { type: 'accept' }), lost)
+  const found = typo.reduce(current => reduceSearch(model, search, current, { type: 'delete' }), lost)
+  assert.deepEqual([found.currentId, found.zoom], [matches[0]!.representationId, 'containers'])
 })
 
 test.concurrent('search finds a group by its title, and the group lights the relationships that leave it', () => {

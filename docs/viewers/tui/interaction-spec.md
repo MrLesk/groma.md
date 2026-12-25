@@ -30,6 +30,8 @@ Use a real project at 200x60 and 120x36, then shrink an open view to 80x30:
 7. Open the hierarchy and the details, and move between them and the map. It is
    clear which one has the keys. A map that was all in view still is, unless the
    panes leave it too little room, and the boxes come back when the panes close.
+   Go through the details of an element with long names: nothing is cut off, and
+   the row under the cursor shows with all its lines.
 8. Open a flow from the hierarchy, step it, inspect both ends of a step, and
    return with Escape. The same step is still open. Clear it.
 9. Open Work focus and a component's Tasks tab. Both open the same record. Open a
@@ -39,7 +41,9 @@ Use a real project at 200x60 and 120x36, then shrink an open view to 80x30:
     the available width on a narrow one, then return to the map.
 11. Tell systems, containers, groups, components and drafts apart by shape and
     line, without their colors. Repeat in a light and in a dark terminal.
-12. Open Advanced commands and Instructions from the launcher. Tab switches
+12. Look at a mark on the map and find it in the keys box. At 80 columns the last row
+    still tells how to choose, open, zoom, search and quit.
+13. Open Advanced commands and Instructions from the launcher. Tab switches
     between list and reading focus. Arrows scroll content only in reading focus;
     j/k and page keys still scroll. Tab back restores command or guide navigation.
     The launcher keeps normal action selection without a reading mode.
