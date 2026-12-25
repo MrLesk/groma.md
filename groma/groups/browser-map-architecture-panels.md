@@ -23,3 +23,4 @@ Presents the collapsible hierarchy tree, element and group details, read-only so
 - [Flow reader](../systems/groma-md/containers/browser-map/components/web-flow-reader.md "web-flow-reader")
 - [Architecture tree](../systems/groma-md/containers/browser-map/components/web-hierarchy.md "web-hierarchy")
 - [Architecture search panel](../systems/groma-md/containers/browser-map/components/web-search.md "web-search")
+- [Draft panel](../systems/groma-md/containers/browser-map/components/draft-panel.md "draft-panel")

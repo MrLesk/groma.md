@@ -1,6 +1,6 @@
 import type { AnnotatedArchitectureModel } from '../../types.ts'
 import type { WebDataSource } from './data.ts'
-import type { FlowWrites, GroupWrites, PaneWrites, RelationWrites, SelectionWrites } from './organisms/writes.ts'
+import type { DraftWrites, FlowWrites, GroupWrites, PaneWrites, RelationWrites, SelectionWrites } from './organisms/writes.ts'
 
 export interface AuthoringDependencies {
   /** True on the current revision of a live map, the only place writes are offered. */
@@ -16,11 +16,11 @@ export interface AuthoringDependencies {
 }
 
 /**
- * The write hooks for the pane of an element, relationship, group, flow, or selection of elements. What only a draft
- * plans has no record of its own to write, so it gets none.
+ * The write hooks for the pane of an element, relationship, group, flow, draft, or selection of elements. What only a
+ * draft plans has no record of its own to write, so it gets none.
  */
 export function createAuthoring(data: WebDataSource, deps: AuthoringDependencies) {
-  const { add, edit, remove } = data
+  const { add, approve, edit, remove } = data
 
   /** True for the id of a part, group or flow that a draft plans. */
   function hasNoRecord(id: string): boolean {
@@ -104,6 +104,11 @@ export function createAuthoring(data: WebDataSource, deps: AuthoringDependencies
     }
   }
 
+  function draftWrites(id: string): DraftWrites | undefined {
+    if (!deps.live() || approve === undefined) return undefined
+    return { onRead: deps.repaint, onApprove: plan => approve({ id, plan }) }
+  }
+
   function relationWrites(source: string, target: string): RelationWrites {
     if (!deps.live()) return {}
     return {
@@ -115,5 +120,5 @@ export function createAuthoring(data: WebDataSource, deps: AuthoringDependencies
     }
   }
 
-  return { paneWrites, relationWrites, groupWrites, flowWrites, selectionWrites }
+  return { paneWrites, relationWrites, groupWrites, flowWrites, draftWrites, selectionWrites }
 }

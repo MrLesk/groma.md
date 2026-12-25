@@ -38,6 +38,29 @@ export function marksOf({ parts, approved }: ArchitectureDraft, elements: readon
   return marks
 }
 
+/** A draft that speaks about a part. Its `mark` is missing once the part is built. */
+export interface DraftAboutPart {
+  id: string
+  title: string
+  mark?: DraftMark
+  /** What the draft changes about the part, in the author's words. */
+  change?: string
+}
+
+/** The drafts that plan a part, had it built, change it or take it away. One that only builds on it says nothing about it. */
+export function draftsAbout(id: string, drafts: readonly ArchitectureDraft[]): DraftAboutPart[] {
+  return drafts.flatMap(({ id: draft, title, approved, parts }) => {
+    const part = parts.find(candidate => candidate.state !== 'gone' && candidate.id === id)
+    if (part === undefined) return []
+    const mark = markOf(part, approved)
+    if (mark === undefined && part.state !== 'built') return []
+    return [{
+      id: draft, title, ...(mark === undefined ? {} : { mark }),
+      ...(part.state === 'current' && part.change !== undefined ? { change: part.change } : {}),
+    }]
+  })
+}
+
 /** What all drafts say, by part. */
 export function draftMarks({ elements, groups, drafts }: AnnotatedArchitectureModel): Map<string, DraftMark> {
   const marks = new Map<string, DraftMark>()

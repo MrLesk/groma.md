@@ -17,18 +17,18 @@ import { bindThemeControl, readSavedTheme } from './chrome/theme-control.ts'
 import { paintHeaderSummary } from './chrome/stats.ts'
 import { createWebDataSource, openWebBoot } from './data.ts'
 import { backlogSearchRequest, bindEmbeddedHost, readBacklogReload } from './embedding.ts'
+import { draftFocus } from './draft/focus.ts'
+import { bindDraftList } from './draft/list.ts'
 import { createFlowList } from './flow/list.ts'
 import { flowFocus, flowHighlight, flowSelection, retainFlows, toggleFlowActivation, type WebFlowRef } from './flow/state.ts'
-import { paintFlowReturn, paintFlowDetails } from './flow/reader.ts'
+import { paintFlowReturn } from './flow/reader.ts'
 import { fitArchitecture, fitHighlights, pan, zoomLimits } from './iso/camera/camera.ts'
-import { createMap } from './iso/painting/map.ts'
+import { createMap, type MapFocus } from './iso/painting/map.ts'
 import { createMapHighlights } from './iso/highlights.ts'
 import { bindMapPointer } from './iso/camera/pointer.ts'
 import { createCameraSession } from './iso/camera/session.ts'
 import { presentScene, createMapAnimator, createMapMotion } from './iso/view-motion/presentation.ts'
-import { paintGroup } from './organisms/group-details.ts'
-import { paintRelationship } from './organisms/relationship-details.ts'
-import { paintSelection } from './organisms/selection-details.ts'
+import { createRecordPanes } from './organisms/record-panes.ts'
 import { detailsTabAfterSelection, detailsTabAfterWork, type DetailsTab, inspectSelection, paintDetails } from './organisms/details.ts'
 import { createHierarchy } from './organisms/hierarchy.ts'
 import { hasUnsavedWriteChanges, mayLeaveWriteView } from './organisms/write-view.ts'
@@ -43,7 +43,7 @@ import { createSearchSession } from './search/session.ts'
 import { createWorkIsland } from './work/island.ts'
 import { openWorkSelection, toggleWorkSelection } from './work/selection.ts'
 import type { WebBootPayload, WebPayload, WebWorkPayload } from './payload.ts'
-import { initialSystem, isKnownArchitecture, noSelection, primarySelection, retainLiveSelection, retainSelection, selectArchitecture, selectMapArchitecture, selectOne, selectedArchitecture, selectTask, type Selection } from './selection.ts'
+import { draftWithId, initialSystem, isKnownArchitecture, noSelection, primarySelection, retainAcrossRevisions, retainLiveSelection, selectArchitecture, selectMapArchitecture, selectOne, selectedArchitecture, selectedDraft, selectTask, type Selection } from './selection.ts'
 import { createSourceControl } from './source/control.ts'
 import { createTaskDiffControl } from './task-diff/control.ts'
 import { embeddingEntries, readView, writeView } from './url.ts'
@@ -83,7 +83,14 @@ const tip = createTip(host)
 const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, 'pin'), tip, () => pinArea(hosts, island.top))
 const island = createWorkIsland(host, { toggleTask: pin => toggleTask(pin.taskId, { chip: pin }), showStatuses: pins.show, paintTaskHighlights: paintMapState }, tip)
 const hierarchy = createHierarchy(treeHost, select)
-const tagFocus = bindTagFocus(world, opened.tagFocus, { map, pins }, () => {
+const draftList = bindDraftList(document.getElementById('draft-control')!, openDraft)
+/** Tags in focus decide what stays clear on the map. Without them it is the open draft. */
+function paintFocus(tags: MapFocus | undefined): void {
+  const focus = tags ?? draftFocus(selection, world)
+  map.focusOn(focus)
+  pins.focusOn(focus)
+}
+const tagFocus = bindTagFocus(world, opened.tagFocus, paintFocus, () => {
   syncUrl()
   paintDetailsState()
 })
@@ -91,10 +98,8 @@ const themeControl = bindThemeControl(document.getElementById('theme') as HTMLDe
 let hudVisible = opened.hudVisible
 shell.setHud(hudVisible)
 let activeFlows: WebFlowRef[] = opened.flows
-const initial = shell.mobile ? undefined : initialSystem(world)
-if (boot.revision === null && selection.kind === 'none' && initial !== undefined) {
-  selection = selectOne(initial.representationId)
-}
+const initial = shell.mobile || boot.revision !== null || selection.kind !== 'none' ? undefined : initialSystem(world)
+if (initial !== undefined) selection = selectOne(initial.representationId)
 /** Tasks activated from pins or chips, in activation order; selection is independent and this order supplies its deactivation fallback. */
 let activeTaskIds: string[] = selection.kind === 'task' ? [selection.id] : []
 let detailsTab: DetailsTab = opened.tab
@@ -106,6 +111,7 @@ const authoring = createAuthoring(data, {
   live: () => revisionControl.live, world: () => world, repaint: () => paintViewState(),
   deselect, select: id => select(id, false, 'map'), showStoredWorld: () => revisionControl.showStoredWorld(),
 })
+const recordPanes = createRecordPanes({ host: detailsHost, writes: authoring, onSelect: select, onStep: selectFlowStep, onToggleFlow: flow => toggleFlow(flow), onToggleTag: tagFocus.toggle })
 const source = createSourceControl({
   host: detailsHost, initialFile: opened.file, initialLine: opened.line,
   element: () => worldElement(primarySelection(selection)), readCode: data.readCode, readSource: data.readSource,
@@ -172,7 +178,7 @@ const activeTasks = () => activeTaskIds.map(workItem).filter(item => item !== un
 function paintMapState(): void {
   const task = selection.kind === 'task' ? workItem(selection.id) : undefined
   map.changes(changes.marks())
-  tagFocus.paintSurfaces()
+  tagFocus.paint() // Calls paintFocus, which also lights an open draft.
   highlights.paint(selection, world, activeFlows, island.tasksShown ? activeTasks() : [])
   pins.activate(activeTaskIds, task?.id)
   island.activate(activeTaskIds, task?.id)
@@ -187,6 +193,7 @@ function paintViewState(commitUrl = true): void {
     title: 'Actors', selectedIds: selectedArchitecture(selection), onSelectActor: select,
   })
   paintHeaderSummary(statsHost, world, project)
+  draftList.paint(world, selectedDraft(selection, world)?.id)
   paintDetailsState()
   appearance.sync()
   shell.paint(selection)
@@ -196,45 +203,29 @@ function paintDetailsState(): void {
   const task = selection.kind === 'task' ? workItem(selection.id) : undefined
   const selectedId = primarySelection(selection)
   changes.prepareDetails(detailsHost, selectedId, detailsTab, source.file)
-  const activeFlow = activeFlows.at(-1)
   const selected = worldElement(selectedId)
   const paintedReader = source.paint(selected) || taskDiff.paint(task)
-  paintFlowReturn(detailsHost, activeFlow, selection.kind === 'flow', world, select, showFlows, source.file !== undefined)
+  paintFlowReturn(detailsHost, activeFlows.at(-1), selection.kind === 'flow', world, select, showFlows, source.file !== undefined)
   markdownSession.paintReturnButton()
-  if (paintedReader) return
-  const flow = world.flows.find(item => item.id === selectedId)
-  if (selection.kind === 'flow' && flow !== undefined && activeFlow !== undefined) {
-    const reading = { onStep: selectFlowStep, onInspect: select, focusTags: tagFocus.focus.focused, onToggleTag: tagFocus.toggle }
-    paintFlowDetails(detailsHost, flow, activeFlow, world, reading, authoring.flowWrites(flow.id))
-    return
-  }
-  const group = world.groups.find(group => group.id === selectedId)
-  if (selection.kind === 'architecture' && group !== undefined) {
-    paintGroup(detailsHost, group, world, select, tagFocus.focus.focused, tagFocus.toggle, authoring.groupWrites(group.id))
-    return
-  }
-  const several = selectedArchitecture(selection)
-  if (paintSelection(detailsHost, several, world, select, authoring.selectionWrites(several))) return
-  const relationship = world.relationships.find(row => row.id === selectedId)
+  const focusTags = tagFocus.focus.focused
+  if (paintedReader || recordPanes.paint(selection, world, { activeFlows, focusTags })) return
   const inspected = inspectSelection(selectedId, world, sheet.zones)
-  if (relationship !== undefined) {
-    paintRelationship(detailsHost, relationship, world, select, authoring.relationWrites)
-  } else if (inspected !== undefined) {
-    paintDetails(detailsHost, inspected, {
-      world, comparison: revisionControl.comparison,
-      onSelect: select,
-      onToggleFlow: flow => toggleFlow(flow, selected?.representationId),
-      activeFlows, focusTags: tagFocus.focus.focused, onToggleTag: tagFocus.toggle,
-      tab: detailsTab, onTab: tab => { detailsTab = tab; paintViewState() },
-      code: detailsTab === 'how' && revisionControl.comparison === undefined ? source.code() : [],
-      onSource: source.open,
-      workGroups: selected?.kind === 'component' ? elementWorkGroups(work, selected.representationId, world) : [],
-      onTask: toggleTask,
-    }, authoring.paneWrites(selected?.id))
-  }
+  if (inspected === undefined) return
+  paintDetails(detailsHost, inspected, {
+    world, comparison: revisionControl.comparison,
+    onSelect: select,
+    onToggleFlow: flow => toggleFlow(flow, selected?.representationId),
+    activeFlows, focusTags, onToggleTag: tagFocus.toggle,
+    tab: detailsTab, onTab: tab => { detailsTab = tab; paintViewState() },
+    code: detailsTab === 'how' && revisionControl.comparison === undefined ? source.code() : [],
+    onSource: source.open,
+    workGroups: selected?.kind === 'component' ? elementWorkGroups(work, selected.representationId, world) : [],
+    onTask: toggleTask,
+  }, authoring.paneWrites(selected?.id))
 }
 
 function select(id: string, additive = false, origin: 'panel' | 'map' = 'panel'): void {
+  if (draftWithId(id, world) !== undefined) { openDraft(id); return }
   if (!isKnownArchitecture(id, world, sheet.zones) || !mayLeaveWriteView(detailsHost)) return
   markdownSession.clearHistory()
   source.clear()
@@ -245,6 +236,19 @@ function select(id: string, additive = false, origin: 'panel' | 'map' = 'panel')
   camera.touched = true
   paintViewState()
   if (origin === 'panel') focusArchitecture(selectedArchitecture(selection))
+}
+
+/** A draft lights its own parts, so the flows and tasks that light others step aside. */
+function openDraft(id: string): void {
+  if (!mayLeaveWriteView(detailsHost)) return
+  markdownSession.clearHistory()
+  source.clear()
+  selection = { kind: 'draft', id }
+  activeFlows = []
+  activeTaskIds = []
+  camera.touched = true
+  paintViewState()
+  focusOpened('draft')
 }
 
 function focusActiveTasks(): void {
@@ -351,7 +355,7 @@ map.svg.addEventListener('keydown', event => {
 
 function toggleHud(): void {
   hudVisible = !hudVisible
-  if (!hudVisible) tagFocus.close()
+  if (!hudVisible) { tagFocus.close(); draftList.close() }
   shell.setHud(hudVisible); camera.refit(); syncUrl()
 }
 
@@ -360,6 +364,7 @@ function focusOpened(kind: Selection['kind']): void {
   if (kind === 'task') focusActiveTasks()
   else if (kind === 'architecture') focusArchitecture(selectedArchitecture(selection))
   else if (kind === 'flow') focusArchitecture(flowFocus(activeFlows, world))
+  else if (kind === 'draft') focusArchitecture([...draftFocus(selection, world)?.lit ?? []])
   else camera.refit()
 }
 /** An embedding page opens another view in place, from the same query string the URL carries. */
@@ -443,8 +448,7 @@ function applyWorld(payload: WebPayload, reset = false): void {
     hierarchy.reset()
     activeTaskIds = []
     activeFlows = []
-    // Another revision keeps a selected element or group. A relationship's id is its position in that revision, so it is dropped.
-    selection = retainSelection(selection, id => worldElement(id) !== undefined || world.groups.some(group => group.id === id))
+    selection = retainAcrossRevisions(selection, world)
     if (!new URLSearchParams(location.search).has('tab')) {
       detailsTab = comparisonDefaultTab(payload.comparison?.components[worldElement(primarySelection(selection))?.id ?? ''])
     } else if (detailsTab === 'tasks') detailsTab = 'what'

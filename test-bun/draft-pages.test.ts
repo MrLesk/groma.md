@@ -1,12 +1,14 @@
 import { expect, test } from 'bun:test'
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { EMPTY_WORK_SOURCE } from '@groma/work-source'
 
 import { writes } from '../src/authoring.ts'
 import { loadAnnotatedArchitecture } from '../src/core.ts'
 import type { StructuralResult } from '../src/curate.ts'
 import type { AnnotatedArchitectureModel } from '../src/types.ts'
-import { okfFixtureRoot, repositoryRoot, withFixture } from './helpers.ts'
+import { createWebMapSession } from '../src/viewers/web/map-session.ts'
+import { mountProjects, okfFixtureRoot, repositoryRoot, withFixture } from './helpers.ts'
 
 /** Every form that a page can have, written the short way a person or an agent writes it. */
 const reviews = `---
@@ -142,7 +144,8 @@ test.concurrent('two pages that plan a part of the same name keep the ids the ma
     expect(await planned()).toEqual(ids)
     for (const id of names) {
       await store(root, await draftPage(root, id))
-      await writes.approve(root, { id })
+      const { plan } = (await loadAnnotatedArchitecture(root)).drafts.find(draft => draft.id === id)!
+      await writes.approve(root, { id, plan })
       expect(await planned()).toEqual(ids)
     }
   })
@@ -188,13 +191,14 @@ test.concurrent('a page with lines that cannot be read stores nothing and names 
   })
 })
 
-test.concurrent('an approval holds for the approved plan: a moved part keeps it, a changed plan and a sent status do not have it', async () => {
+test.concurrent('an approval holds for the plan a person saw: a moved part keeps it, a changed plan and a sent status do not have it', async () => {
   await withFixture(okfFixtureRoot, async root => {
     const { id } = await store(root, reviews.replace('---\n', '---\nstatus: stable\n'))
     const loaded = async () => (await loadAnnotatedArchitecture(root)).drafts.find(draft => draft.id === id)!
-    expect((await loaded()).approved).toBe(false)
+    const read = await loaded()
+    expect(read.approved).toBe(false)
 
-    await writes.approve(root, { id })
+    await writes.approve(root, { id, plan: read.plan })
     expect((await loaded()).approved).toBe(true)
     const approved = await draftPage(root, id)
     await store(root, approved.replace('groma:\n', 'groma:\n  places: {reviews: [4, 2]}\n'))
@@ -203,6 +207,28 @@ test.concurrent('an approval holds for the approved plan: a moved part keeps it,
 
     await store(root, approved.replace('Reads the reviews', 'Deletes bad reviews'))
     expect((await loaded()).approved).toBe(false)
+    await expect(writes.approve(root, { id, plan: read.plan })).rejects.toThrow('changed')
+    expect((await loaded()).approved).toBe(false)
+  })
+})
+
+test.concurrent('the map of a superproject approves its own draft and one of a mounted project', async () => {
+  await withFixture(path.join(repositoryRoot, 'test/fixtures/empty-project'), async root => {
+    for (const project of ['front', 'back']) await cp(path.join(repositoryRoot, 'test/fixtures/flows'), path.join(root, project), { recursive: true })
+    await mountProjects(root, ['./front', './back'])
+    await store(root, '---\ntitle: Shared prices\n---\n\n## Connections\n\n- [Worker](front::worker) → [Entry](back::entry) (HTTPS): Asks for prices\n')
+    await store(path.join(root, 'front'), '---\ntitle: Price list\n---\n\n## Parts\n\n- [Api](api)\n  - **Prices**\n')
+    const approved = async () => (await loadAnnotatedArchitecture(root)).drafts.map(draft => [draft.id, draft.approved])
+    expect(await approved()).toEqual([['shared-prices', false], ['front::price-list', false]])
+
+    const map = await createWebMapSession(root, { scan: false, workSource: EMPTY_WORK_SOURCE })
+    try {
+      for (const id of ['shared-prices', 'front::price-list']) {
+        const answer = await map.fetch(new Request('http://localhost/approve', { method: 'POST', body: JSON.stringify({ id }) }))
+        expect(answer.status, await answer.text()).toBe(200)
+      }
+    } finally { await map.close() }
+    expect(await approved()).toEqual([['shared-prices', true], ['front::price-list', true]])
   })
 })
 

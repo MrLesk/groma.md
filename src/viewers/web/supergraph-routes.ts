@@ -1,4 +1,5 @@
 import type { StructuralResult } from '../../curate.ts'
+import { hasDraftPage } from '../../drafts/store.ts'
 import {
   localSliceGraph,
   readElementOutlineAtRevision,
@@ -115,7 +116,8 @@ function primaryWriteSliceKey(
   if (relKey !== undefined) return relKey
   if (candidate.thing === 'flow') return 'superproject'
   if (typeof candidate.id === 'string') {
-    if (hasSuperprojectFlow(repositoryRoot, candidate.id)) return 'superproject'
+    // A superproject stores flows and drafts itself, even when it has no architecture of its own.
+    if (hasSuperprojectFlow(repositoryRoot, candidate.id) || hasDraftPage(repositoryRoot, candidate.id)) return 'superproject'
     return splitSupergraphId(candidate.id).projectKey
   }
   if (typeof candidate.parent === 'string') return splitSupergraphId(candidate.parent).projectKey

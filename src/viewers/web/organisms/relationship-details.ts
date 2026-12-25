@@ -1,13 +1,14 @@
 import type {
+  AnnotatedArchitectureModel,
   AnnotatedElement,
   AnnotatedRelationship,
   ArchitectureFlow,
-  ArchitectureGraph,
   RelationshipConnection,
 } from '../../../types.ts'
 import { relationshipRemovalBlocker } from '../../../removable.ts'
 import { heading, paragraph } from '../atoms/text.ts'
 import { editEntry, removeEntry } from './commands.ts'
+import { planRow } from './record-rows.ts'
 import { isWriteViewOpen, paintWriteEntries } from './write-view.ts'
 import { relationshipCard } from './relationship-card.ts'
 import type { RelationWrites } from './writes.ts'
@@ -21,7 +22,7 @@ function derivedInteractions(count: number): string {
 export function paintRelationship(
   host: HTMLElement,
   relationship: AnnotatedRelationship,
-  world: ArchitectureGraph,
+  world: AnnotatedArchitectureModel,
   onSelect: (id: string, additive: boolean) => void,
   writesFor: (source: string, target: string) => RelationWrites,
 ): void {
@@ -44,7 +45,7 @@ export function paintRelationship(
     if (count) body.append(paragraph('relationship-count', `${byId.get(row.source)!.title} → ${byId.get(row.target)!.title}: ${derivedInteractions(count)}`))
   }
   const ends = { source: byId.get(relationship.source)!, target: byId.get(relationship.target)! }
-  body.append(relationshipCard({ ...relationship, ...ends }, onSelect))
+  body.append(relationshipCard({ ...relationship, ...ends }, onSelect), ...planRow(relationship.draft, world.drafts, onSelect))
   if (!connection) return
   const details = document.createElement('div')
   body.append(details)

@@ -1,16 +1,18 @@
+import { draftsAbout } from '../../../drafts/marks.ts'
 import type { AnnotatedArchitectureModel, AnnotatedGroup } from '../../../types.ts'
 import { heading, paintPaneTitle, paragraph } from '../atoms/text.ts'
 import { markdownBlock } from '../markdown/render-markdown.ts'
 import { tagRow } from '../tags/tag-row.ts'
 import { groupEditEntry } from './commands.ts'
 import { elementLinks } from './details.ts'
+import { draftRows } from './record-rows.ts'
 import { isWriteViewOpen, paintWriteEntries } from './write-view.ts'
 import type { GroupWrites } from './writes.ts'
 
 /**
- * Paints the pane of a selected group: its wording, its tags as a row whose tags toggle the map's focus,
- * and its members, each of which selects that component. With `writes`, the pane's write entry is Edit;
- * an open Edit view stays across repaints.
+ * Paints the pane of a selected group: its wording, the drafts that speak about it, its tags as a row whose tags
+ * toggle the map's focus, and its members, each of which selects that component. With `writes`, the pane's write
+ * entry is Edit; an open Edit view stays across repaints.
  */
 export function paintGroup(
   host: HTMLElement, group: AnnotatedGroup, world: AnnotatedArchitectureModel,
@@ -27,6 +29,7 @@ export function paintGroup(
   body.replaceChildren()
   if (group.description) body.append(paragraph('description', group.description))
   if (group.overview) body.append(markdownBlock(group.overview))
+  body.append(...draftRows({ kind: 'group', external: false }, draftsAbout(group.id, world.drafts), onSelect))
   if (group.tags?.length) body.append(tagRow(group.tags, focusTags, onToggleTag))
   const members = world.elements.filter(element => element.group === group.id)
   if (members.length > 0) {

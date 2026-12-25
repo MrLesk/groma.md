@@ -113,6 +113,7 @@ export const relationshipCardCss = `
   #details ul.relationships { display: grid; gap: 14px; padding: 0; list-style: none; }
   #details ul.relationships > li + li { border-top: 1px solid var(--hairline); padding-top: 14px; }
   .relationship-card { display: flex; align-items: center; gap: 10px; }
+  #details .relationship-card + .fact-row { margin-top: 14px; }
   .relationship-end { flex: 0 1 auto; min-width: 0; max-width: 30%; }
   .relationship-caption { color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px; }
   .relationship-name { border: 0; padding: 0; background: transparent; color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }

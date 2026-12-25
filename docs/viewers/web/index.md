@@ -209,9 +209,9 @@ exactly one internal system opens on that system instead, with its details open.
 One rule decides where a write lives in the web map:
 
 - **Reading never writes.** Whatever a person clicks or types while reading the
-  map or a pane only selects, navigates, or changes the view: selection, lit
-  flows, tag focus, filters, theme, and camera. That state lives in the URL or
-  the browser, never in the architecture.
+  map or a pane only selects, navigates, or changes the view: selection, the
+  open draft, lit flows, tag focus, filters, theme, and camera. That state lives
+  in the URL or the browser, never in the architecture.
 - **A pane writes only from a view the person opens.** On a live current map a
   reading pane holds write entries in its header: buttons that open such a view
   and store nothing themselves. It holds no other control that writes and no
@@ -237,7 +237,7 @@ One rule decides where a write lives in the web map:
   of `render.ts` that changes the selection for a person's gesture, and the
   code reader before it opens a file.
 - **The approving button says Save.** It says something else only where
-  another word tells better what happens: **Add**, **Remove**,
+  another word tells better what happens: **Add**, **Approve**, **Remove**,
   **Combine**, and **Create group**.
 - **A record has one write entry, Edit.** It opens the Edit view of the
   selected element, relationship, group, or flow: every field a person can set
@@ -251,6 +251,10 @@ One rule decides where a write lives in the web map:
   first.
 - **Several selected elements share one Edit view.** It offers Tags, Color and
   Icon. A selection made entirely of components also offers **Group** and **Combine**.
+- **A draft has one write entry, Approve,** while it waits for approval. The
+  button approves exactly the plan that the pane showed. If the draft's page
+  changed since then, nothing is approved and the bar asks the person to read it
+  again. The page itself is written with `groma draft`.
 
 | Write | Entry | The view shows | Approving button |
 |---|---|---|---|
@@ -262,6 +266,7 @@ One rule decides where a write lives in the web map:
 | Remove an element, group, or relationship with a virtual component | Remove, in its Edit view | one question | Remove |
 | Group components | Group, in the pane of several components | a field for the group name | Create group |
 | Combine components | Combine, in the pane of several components | a list to pick the component that stays | Combine |
+| Approve a draft | Approve, in its pane | one line that counts what will be built | Approve |
 
 Every write of a pane is one function in
 [`organisms/commands.ts`](../../../src/viewers/web/organisms/commands.ts) that
@@ -309,7 +314,8 @@ button is pressed and a failed action shows above the plugin list.
 - **Relationship fields:** `description` and `technology`.
 - **Flow steps** are edited with `groma edit <flow-id> --steps`.
 - **Drafted parts:** A part that only a [draft](../../product-model.md#drafts)
-  plans has no record yet, so its pane offers no Edit.
+  plans has no record yet, so its pane offers no Edit. Its **Draft** row opens
+  the draft that plans it.
 - **Removal:** **Remove** is offered
   only where `groma remove` would succeed: an unreferenced actor, external
   system or virtual component, a group, and a
@@ -354,6 +360,11 @@ controls (**Fit**, `-`, zoom readout, `+`, **Settings**, **Help**, and **Info**)
 - **C4 filter bar:** The floating icon bar beside the hierarchy toggles **Actors**,
   **Systems**, **Containers**, **Components**, and **Relationships** on the map.
   Choices persist in `localStorage` and URL parameters.
+- **Drafts** appears beside the view switch when the project has a
+  [draft](../../product-model.md#drafts). Its list names every draft with its
+  state: waiting for approval, approved, how many of its parts are discovered,
+  or that its page does not fit the architecture. A click opens the draft
+  ([`draft/list.ts`](../../../src/viewers/web/draft/list.ts)).
 - **Tags** appears beside the view switch when an element, group, or flow carries
   a tag. Open it with a click or `T`. The list shows tags alphabetically and
   counts the records that carry each tag directly. Type to find a tag. Point at a row or use ↑ and ↓
@@ -506,6 +517,28 @@ names the group, and that name selects the group.
 Opening a group link frames its members. A group without members draws no zone; its link or its search result opens it
 ([`organisms/group-details.ts`](../../../src/viewers/web/organisms/group-details.ts)).
 
+An open draft stays clear on the map while everything else steps back, like
+under a tag focus: its parts, the parts it connects to, and the surfaces they
+stand on. A tag focus that a person sets wins over the open draft. The camera
+frames what stays clear
+([`draft/focus.ts`](../../../src/viewers/web/draft/focus.ts)).
+The draft's pane ([`draft/pane.ts`](../../../src/viewers/web/draft/pane.ts)) shows
+its outcome, its state, and what its page plans:
+
+- **Parts** is one tree by place
+  ([`draft/parts-tree.ts`](../../../src/viewers/web/draft/parts-tree.ts)). The
+  small picture of a part has the lines that the part has on the map. In a draft
+  with more than 20 rows the containers start closed, and a closed one says how
+  many parts it holds. Once the draft is approved, a surface says how many of its
+  components are discovered. A click selects the part.
+- **Connections** and **Flows** of the draft. A connection is selected with a
+  click, and a flow is lit with its checkbox. A flow over a connection that went
+  away since cannot be lit, so it is listed with that connection.
+
+The pane of a part has a **Draft** row for each draft that plans it, changes it,
+or takes it away, with what changes. The panes of a planned connection and a
+planned flow have the same row. It opens the draft.
+
 A name that stands for an element in a list shows the element's ID while the
 pointer rests on it, as a link to an element does in the stored records: a
 hierarchy row, an actor of the flow list, a child, a group member, a selected
@@ -515,7 +548,7 @@ Group row of a component's pane, beside a component in the selection of
 several, and in a group's search result
 ([`showIdOnHover`](../../../src/viewers/web/atoms/text.ts)).
 
-The right details pane opens when an element, relationship, group, flow, or task is
+The right details pane opens when an element, relationship, group, flow, draft, or task is
 selected (and can be expanded for wider source and diff reading):
 
 - **What it does:** Shows the element's description, overview, peer
@@ -623,7 +656,7 @@ The URL query string tracks the current view so any state can be shared by link:
   view state: the addresses the page writes afterwards leave it out.
 - `actor=<id>`, `system=<id>`, `container=<id>`, `component=<id>`, `group=<id>`,
   `relationship=<source>/<target>`, `flow=<id>`, `step=<number>`, and `task=<id>`
-  restore selections.
+  restore selections. `draft=<id>` opens a draft.
 - `tab=how|tasks`, `file=<path>`, and `line=<number>` open the corresponding
   details tab and source location.
 - `tag=<tag>` focuses a tag. Repeat it for more tags. The default is **any**.

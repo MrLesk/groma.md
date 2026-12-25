@@ -38,7 +38,7 @@ function plannedGroup({ id, title, description, overview, color, icon, tags }: P
  * The id that a flow of a draft gets on the map. groma add flow gives a flow of this title the same id, so once that
  * flow is stored it takes the place of the planned one.
  */
-function plannedFlowId({ id }: ArchitectureDraft, title: string): string {
+export function plannedFlowId({ id }: ArchitectureDraft, title: string): string {
   const { projectKey = 'root' } = splitSupergraphId(id)
   return sliceQualifiedId(projectKey, kebabCase(title))
 }

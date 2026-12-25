@@ -86,7 +86,7 @@ function litElements(world: ArchitectureGraph, focus: TagFocus, flowTags: Readon
 }
 
 /** The systems and containers above the lit elements that are not lit themselves. */
-function parentsOfLitElements(lit: ReadonlySet<string>, parentOf: ParentOf): Set<string> {
+export function parentsOfLitElements(lit: ReadonlySet<string>, parentOf: ParentOf): Set<string> {
   const parents = new Set<string>()
   for (const id of lit) {
     for (const ancestor of ancestorIds(id, parentOf).slice(1)) {

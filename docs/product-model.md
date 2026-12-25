@@ -308,9 +308,9 @@ untouched until something is built.
    The same page again changes nothing. A page with the ID or the title of a
    stored draft replaces it. A page with a line that cannot be read stores
    nothing, and the command names every such line with the form that works.
-2. **Approve it.** A person approves the whole page with
-   `groma draft --approve <draft-id>`. A later change to the plan needs a new
-   approval. Moving a part on the map changes no plan.
+2. **Approve it.** A person approves the whole page, in its pane on the browser
+   map or with `groma draft --approve <draft-id>`. A later change to the plan
+   needs a new approval. Moving a part on the map changes no plan.
 3. **Build it.** The code is written in source, for example through Backlog
    tasks that reference the drafted parts.
 4. **Accept what was built.** `groma accept <part-id> <found...>` says which

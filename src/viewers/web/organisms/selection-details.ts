@@ -7,7 +7,7 @@ import { isWriteViewOpen, paintWriteEntries } from './write-view.ts'
 import type { SelectionWrites } from './writes.ts'
 
 export const selectionDetailsCss = `
-  #details .link .note { margin-left: 10px; color: var(--muted); font-size: 11px; }
+  #details .link .note { margin-left: 10px; }
 `
 
 /** What the selected elements are called together: their kind when they share one. */
