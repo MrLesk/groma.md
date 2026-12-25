@@ -70,7 +70,7 @@ export function resolvePages(stored: StoredDrafts): ResolvedPage[] {
 /** The drafts of a project. A page that does not fit keeps its title, says why, and plans nothing until it is corrected. */
 export function draftsIn(stored: StoredDrafts): ArchitectureDraft[] {
   return resolvePages(stored).map(({ draft, problems }) => {
-    const atFault = problems.filter(problem => !problem.outdated)
+    const atFault = problems.filter(problem => !problem.tolerated)
     if (atFault.length > 0) return { ...draft, parts: [], connections: [], flows: [], places: {}, problem: problemText(atFault) }
     return draft
   })

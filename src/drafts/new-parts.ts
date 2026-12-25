@@ -21,13 +21,17 @@ const kindWords = new Map<string, Pick<PlannedPart, 'kind' | 'external'>>([
   ['group', { kind: 'group', external: false }],
 ])
 
+export function isKindWord(word: string | undefined): boolean {
+  return word !== undefined && kindWords.has(word.toLowerCase())
+}
+
 /** The word that a stored page has for a new part. */
 export function kindWord({ kind, external }: Pick<PlannedPart, 'kind' | 'external'>): string {
   if (external) return 'external system'
   return kind === 'actor' ? 'person' : kind
 }
 
-/** What can stand on a part. The first is what a new line there means when it does not say. */
+/** What can stand on a part. The first is what a new line there means without parentheses. */
 const holds: Record<PartKind, PartKind[]> = {
   system: ['container'], container: ['component', 'group'], group: ['component'], actor: [], component: [],
 }
@@ -44,17 +48,21 @@ function holdsNew(surface: NamedPart): PartKind[] {
   return surface.external ? [] : holds[surface.kind]
 }
 
-/** What the facts behind a name say: the kind of the part, and its technology in what is left. */
-function saidIn(facts: readonly string[]): { kind?: PartKind; external: boolean; technology?: string } {
-  const position = facts.findIndex(fact => kindWords.has(fact.toLowerCase()))
-  const technology = facts.filter((_, index) => index !== position).join(', ')
-  return { external: false, ...kindWords.get(facts[position]?.toLowerCase() ?? ''), ...(technology === '' ? {} : { technology }) }
+/** What a new part is: its parentheses start with the word for it. Without any, it is what usually stands on its surface. */
+function kindOf(word: string | undefined, surface: NamedPart | undefined): Pick<PlannedPart, 'kind' | 'external'> | undefined {
+  if (word !== undefined) return kindWords.get(word.toLowerCase())
+  const [usual] = surface === undefined ? [] : holdsNew(surface)
+  return usual === undefined ? undefined : { kind: usual, external: false }
 }
 
-/** Why the kind of a new part is unknown: its line does not say it, and no surface tells it. */
+/** Why the kind of a new part is unknown, and how its line says it. */
 function refusedWithoutKind(surface: NamedPart | undefined, title: string): string {
-  if (surface !== undefined) return `${surface.title} is ${kindName(surface)}, so nothing can stand on it`
-  return `say what ${title} is: (system), (external system) or (person); a container or a component is indented below the line it stands on`
+  if (surface === undefined) {
+    return `say what ${title} is: (system), (external system) or (person); a container or a component is indented below the line it stands on`
+  }
+  const kinds = holdsNew(surface)
+  if (kinds.length === 0) return `${surface.title} is ${kindName(surface)}, so nothing can stand on it`
+  return `the parentheses start with what ${title} is, ${kinds.join(' or ')}, and its technology follows: (${kinds[0]}, TypeScript)`
 }
 
 /** Why a new part cannot stand at the top level, or undefined when it can. */
@@ -77,18 +85,17 @@ export function plannedOn(
   surface: NamedPart | undefined, line: PartLine, pageFilename: string,
 ): { part: Omit<PlannedPart, 'id'> } | { refusal: string } {
   const title = line.name.text
-  const said = saidIn(line.facts)
-  // A line that does not say what it is follows its surface: a component on a container.
-  const kind = said.kind ?? (surface === undefined ? undefined : holdsNew(surface)[0])
-  if (kind === undefined) return { refusal: refusedWithoutKind(surface, title) }
-  const refusal = surface === undefined ? refusedAtTop(title, kind) : refusedOn(surface, title, { ...said, kind }, pageFilename)
+  const [kindFact, ...technology] = line.facts
+  const said = kindOf(kindFact, surface)
+  if (said === undefined) return { refusal: refusedWithoutKind(surface, title) }
+  const refusal = surface === undefined ? refusedAtTop(title, said.kind) : refusedOn(surface, title, said, pageFilename)
   if (refusal !== undefined) return { refusal }
   const inGroup = surface?.kind === 'group'
   return {
     part: {
-      state: 'planned', kind, external: said.external, title,
+      state: 'planned', ...said, title,
       ...(line.text === '' ? {} : { description: line.text }), overview: line.overview,
-      ...(said.technology === undefined ? {} : { technology: said.technology }),
+      ...(technology.length === 0 ? {} : { technology: technology.join(', ') }),
       parentId: inGroup ? surface.parentId : surface?.id ?? null, ...(inGroup ? { group: surface.id } : {}),
     },
   }

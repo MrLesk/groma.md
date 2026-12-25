@@ -29,7 +29,7 @@ Customers say what they think.
   - **Community** (group)
     - **Badges**
 - **Depot** (system)
-  - **Worker** (Node.js (LTS))
+  - **Worker** (container, Node.js (LTS))
     - **Report**
 - **Editor** (person): Reads the reviews
 - **Spam check** (external system)
@@ -50,7 +50,9 @@ Happens after the delivery.
 
 ## Open questions
 
-Who deletes a review?
+- **Rules**: Who deletes a review?
+- ~~Can a buyer write twice?~~ No.
+- Written → checked → shown, or shown at once?
 `
 
 async function draftPage(root: string, id: string): Promise<string> {
@@ -157,6 +159,8 @@ test.concurrent('a page with lines that cannot be read stores nothing and names 
       ['  - Reviews (component): Neither bold nor a link', 'wrong'],
       ['  - [Missing](missing)', 'wrong'],
       ['  - **Good** (component)'],
+      // Nothing tells whether this is a component or something else.
+      ['  - **Ledger** (table)', 'wrong'],
       ['- **Alone** (component)', 'wrong'],
       ['- **Desk** (table)', 'wrong'],
       [''],
@@ -167,6 +171,15 @@ test.concurrent('a page with lines that cannot be read stores nothing and names 
       ['- [Buyer](buyer) → [Api](api): A container', 'wrong'],
       [''],
       ['## Flow: Empty', 'wrong'],
+      [''],
+      // The map shows nothing of a plan that stands under any other heading.
+      ['## Components'], [''],
+      ['- [Api](api)'],
+      ['  - **Late** (component): Stands under the wrong heading', 'wrong'],
+      ['  - ~~[Orders](orders)~~', 'wrong'],
+      [''],
+      ['## Steps'], [''],
+      ['1. [Buyer](buyer) → Good: Fine', 'wrong'],
     ]
     const refusal = await store(root, page.map(([line]) => line).join('\n')).then(() => '', error => (error as Error).message)
     const named = [...refusal.matchAll(/line (\d+)/g)].map(match => Number(match[1]))

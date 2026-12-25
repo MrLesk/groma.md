@@ -35,7 +35,7 @@ function refuse({ problems }: Reading, line: number, message: string): 'unreadab
 }
 
 function outdated({ problems }: Reading, line: number, message: string): void {
-  problems.push({ line, message, outdated: true })
+  problems.push({ line, message, tolerated: true })
 }
 
 /** A line about a part that exists: a surface for new parts, a change to it, or its removal. */

@@ -53,8 +53,8 @@ product.
 ```
 
 The text above `## Parts` says what will be true when the draft is built. Any
-other section, such as open questions, belongs to that text. Every section is
-optional.
+other section, such as open questions, belongs to that text, so a line of the
+plan under another heading is refused. Every section is optional.
 
 | Line | Meaning |
 | --- | --- |
@@ -65,10 +65,10 @@ optional.
 | `> More about it` below a line | A longer text about a new part, in as many lines as it needs. |
 | `Reviews → Spam check (HTTPS): Asks about every text` | A connection between components, people and external systems, with its technology and what it is for. `->` works too. |
 
-The kinds are `person`, `external system`, `system`, `container`, `component`
-and `group`. People, systems and external systems stand at the top level. An
-indented line without a kind is a container on a system and a component on a
-container.
+The parentheses start with the kind: `person`, `external system`, `system`,
+`container`, `component` or `group`. The technology follows it. People, systems
+and external systems stand at the top level. An indented line without
+parentheses is a container on a system and a component on a container.
 
 A new part gets its ID from its name, and it keeps that ID once it is built.
 To rename a part of a stored draft, keep its ID behind the new name:

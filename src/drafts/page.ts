@@ -2,6 +2,7 @@ import { parseFrontmatter } from 'comark/plugins/frontmatter'
 
 import { inlineLinkTarget, sectionOfEachLine } from '../architecture-markdown.ts'
 import { DRAFT_TYPE } from '../okf-profile.ts'
+import { isKindWord } from './new-parts.ts'
 
 /*
  * The form of a draft page. This file takes the lines apart and knows nothing about the architecture:
@@ -39,7 +40,7 @@ export interface PartLine {
   struck: boolean
   /** The id in backticks behind the name. */
   id?: string
-  /** What stands in parentheses behind the name, split at the commas. */
+  /** What stands in parentheses behind the name, split at the commas: the kind of a new part, then its technology. */
   facts: string[]
   /** What became of the line: the new part exists by now, or the part that should go is gone. */
   progress?: 'built' | 'gone'
@@ -82,10 +83,10 @@ export interface PageProblem {
   line: number
   message: string
   /**
-   * The line was right when the page was stored, and the architecture changed since. A stored page still
-   * loads with it; a page that is sent has to be right.
+   * A page that is sent has to be right, but a stored page still loads with this line: the architecture changed since
+   * it was stored, or groma 1.0.0 stored its text.
    */
-  outdated?: true
+  tolerated?: true
 }
 
 interface SourceLine {
@@ -253,6 +254,26 @@ function readFlow(title: string, [heading, ...lines]: readonly SourceLine[], pro
   }
 }
 
+/** The heading that a line of the plan needs, or undefined for a line of ordinary text. */
+function neededHeading(item: ListItem): string | undefined {
+  const { name, struck, facts } = readPartLine(item, [])
+  if (isKindWord(facts[0]) || (struck && name.form === 'link')) return 'a line about a part stands under ## Parts'
+
+  const arrow = readArrowLine(item, [])
+  // An arrow alone can be ordinary text, such as "draft → approved".
+  const isConnection = arrow !== undefined && (arrow.text !== '' || arrow.technology !== '')
+  return isConnection ? 'a connection stands under ## Connections, and a step of a flow under ## Flow: <title>' : undefined
+}
+
+/** A section under any other heading is text about the draft, such as its open questions. The map would not show a plan in it. */
+function readText(section: readonly SourceLine[], problems: PageProblem[]): string {
+  for (const item of listItems(section, [], PART_FORMS)) {
+    const message = neededHeading(item)
+    if (message !== undefined) problems.push({ line: item.line, message, tolerated: true })
+  }
+  return section.map(({ text }) => text).join('\n').trim()
+}
+
 /** The lines of the page below the frontmatter, section by section; the first section is the text above any heading. */
 function sectionsOf(content: string, lineBefore: number, problems: PageProblem[]): SourceLine[][] {
   const lines = content.split('\n')
@@ -285,8 +306,7 @@ export function readDraftPage(markdown: string): { page: DraftPage; problems: Pa
       page.parts.push(...listItems(section.slice(1), problems, PART_FORMS).map(item => readPartLine(item, problems)))
     } else if (/^connections$/i.test(heading)) page.connections.push(...readArrowLines(section.slice(1), problems))
     else if (flow !== null) page.flows.push(readFlow(flow[1]!, section, problems))
-    // Any other section is text about the draft, such as its open questions.
-    else prose.push(section.map(({ text }) => text).join('\n').trim())
+    else prose.push(readText(section, problems))
   }
   page.outcome = prose.filter(text => text !== '').join('\n\n')
   return { page, problems }

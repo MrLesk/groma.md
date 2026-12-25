@@ -5,11 +5,11 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-24T22:48:56Z'
-updated_date: '2026-12-25T10:44:25Z'
+updated_date: '2026-12-25T12:00:18Z'
 field_updated_at:
   status: '2026-12-25T10:20:31.998Z'
   assignee: '2026-12-24T22:49:28.524Z'
-  content: '2026-12-25T10:44:25.431Z'
+  content: '2026-12-25T12:00:18.192Z'
 labels: []
 milestone: m-7
 dependencies: []
@@ -191,6 +191,8 @@ Correction history:
 Reviews: one cold simplicity review and one review with the full context ran on the three tasks together, and their findings are applied.
 
 Checks: typecheck, lint and the complete fast and Node suites ran at each of the three commits. On a heavily loaded Mac a few scanner and export tests ran into the time limit; each passes when its file runs alone. The 48 compiler and packaging test files ran on the last commit: 171 pass, 67 skipped for missing tools, 13 stopped at time limits of their own, none of them about drafts. CI has to confirm those 13.
+
+Correction after the first review with the owner (2026-12-25): an unknown kind such as (table) became the technology of a component, and a line of the plan under a heading such as ## Components, ## Relationships or ## Flows was kept as prose, so the map did not show it. Both are refused now with the number of the line. The parentheses of a new part start with its kind. The test "a page with lines that cannot be read stores nothing and names each of them" covers both and fails on the earlier code. Every page stored during the work on tasks 763 to 765 still reads without a problem.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

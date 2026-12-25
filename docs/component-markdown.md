@@ -799,7 +799,7 @@ groma.md interprets the lines:
 | Line | Meaning |
 | --- | --- |
 | indented below another line | The part stands on that part: a container on a system, a component on a container or in a group, a group on a container. |
-| `**Reviews** (component, TypeScript): Stores …` | A new part with its kind, its technology and its description. The kinds are `person`, `external system`, `system`, `container`, `component` and `group`. A quote below the line is its overview. |
+| `**Reviews** (component, TypeScript): Stores …` | A new part with its kind, then its technology, and its description. The kinds are `person`, `external system`, `system`, `container`, `component` and `group`. A quote below the line is its overview. |
 | `` **Opinions** `reviews` (component) `` | A new part whose ID does not follow from its name. |
 | `[Messages](…): Asks for …` | A part that exists, and what changes about it. Without a text, the line only carries the lines below it. |
 | `~~[Guest book](…)~~` | A part that exists and goes away. |
@@ -808,7 +808,8 @@ groma.md interprets the lines:
 | `A → B (HTTP): Sends …` | A planned connection between components, people and external systems, whether or not its ends exist. |
 | `## Flow: …` | A planned flow. Each step leads over a connection that exists or that the page plans. |
 
-Any other section is part of the prose, such as open questions.
+Any other section is part of the prose, such as open questions. A page is
+refused when a line of the plan stands there, because the map would not show it.
 
 `status` is `draft` until a person approves the page and `stable` from then on.
 A change to the plan sets it back to `draft`. A page without a status waits for
