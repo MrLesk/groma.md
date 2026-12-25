@@ -5,7 +5,6 @@ status: stable
 groma:
   id: stock
   parent: api
-  draft: next
   code:
     - scanner: typescript
       file: src/stock.ts

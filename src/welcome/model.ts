@@ -63,35 +63,35 @@ export const advancedCommands = [
   },
   {
     command: 'groma add <thing> <name> …',
-    description: 'actor, external, component, draft, flow, relation, group',
+    description: 'actor, external, component, flow, relation, group',
     content: [
-      'Declares an actor, an external system, a virtual component or a draft record with its overview, a flow, a relationship, or a group of sibling components.',
+      'Declares an actor, an external system or a virtual component with its overview, a flow, a relationship, or a group of sibling components.',
       'Use add component with --parent and --overview to explain what no source shows. Scan existing software and draft planned software.',
     ].join('\n'),
   },
   {
-    command: 'groma draft <kind> <name> …',
-    description: 'kind, overview, optional draft',
+    command: 'groma draft <file>',
+    description: 'plan on the map, from one page',
     content: [
-      'Drafts a system, container, or component as a ghost at the path it will keep.',
-      'Use --draft <id> to file it under a draft record.',
-      'Containers and components require --parent.',
+      'Stores a draft from one Markdown page: its new parts, changes, connections and flows. The maps draw it with dashed lines.',
+      'groma view <draft-id> prints the page back. groma agent-instructions draft shows how to write one.',
+      'Use groma draft --approve <draft-id> to approve the page as it is stored.',
     ].join('\n'),
   },
   {
     command: 'groma edit <id> …',
     description: 'id + change options',
-    content: 'Changes an element, a draft record, or the project record by id: rename, describe, set technology or tags, link to a draft, or curate scanned structure.',
+    content: 'Changes an element or the project record by id: rename, describe, set technology or tags, or curate scanned structure.',
   },
   {
     command: 'groma remove <id>',
     description: 'remove an eligible architecture record',
-    content: 'Removes an actor, external, ghost, virtual component, unused draft, relation, or group. For scanned components, delete their source files and scan first. Dependencies can still block removal.',
+    content: 'Removes an actor, external, virtual component, relation, group, or a whole draft. For scanned components, delete their source files and scan first. Dependencies can still block removal.',
   },
   {
-    command: 'groma accept <id>',
-    description: 'matched draft id',
-    content: 'Accepts a drafted element only after a scan has matched that id.',
+    command: 'groma accept <id> <file…>',
+    description: 'say which code is a drafted part',
+    content: 'Turns a drafted part into a real one with the source files, or the found parts, that are this part.',
   },
   {
     command: 'groma agent-instructions [guide]',

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { type AddInput, writes } from '../src/authoring.ts'
 import { annotateArchitecture, loadAnnotatedArchitecture } from '../src/core.ts'
 import { loadArchitecture } from '../src/architecture-reader.ts'
+import type { StructuralResult } from '../src/curate.ts'
 import { findRecords } from '../src/search.ts'
 import { parseListWindow } from '../src/list-window.ts'
 import type { ListWindowInput } from '../src/list-window.ts'
@@ -249,11 +250,43 @@ test.concurrent('flows saved in nested superprojects read at the outer root unde
   }
 })
 
-test.concurrent('a draft summary pages the elements it touches', async () => {
-  const draft = record(plainViewFixture, 'next', false)
-  const complete = blocks(await draft({}))
-  const total = Number(await draft({ count: true }))
-  expect(total).toBe(1)
-  const pastEnd = await draft({ skip: '1' })
-  expect(blocks(pastEnd)).toEqual(complete.slice(0, -1))
+const backInStock = `---
+title: Back in stock
+---
+
+Buyers hear when goods are back.
+
+## Parts
+
+- [Api](api)
+  - **Alerts** (component): Tells the buyer when goods are back
+- **Mail service** (external system)
+
+## Connections
+
+- [Stock](stock) → Alerts: Reports new goods
+- Alerts → Mail service (HTTPS): Sends the alert
+
+## Flow: Goods are back
+
+1. [Stock](stock) → Alerts: Reports the goods
+`
+
+test.concurrent('plain views mark what only a draft plans, and a draft prints as the page that stores it', async () => {
+  await withFixture(plainViewFixture, async root => {
+    const { id } = await writes.draft(root, backInStock) as StructuralResult
+    const lines = (await overview(root)({})).split('\n').map(line => line.trim())
+    expect(lines.filter(line => line.endsWith(`draft:${id}`)).map(line => line.split('  ')[0])).toEqual([
+      'alerts', 'mail-service', 'shop -> mail-service | Sends the alert | HTTPS', 'goods-are-back',
+    ])
+    expect(lines).toContain(`${id}  Back in stock  waiting for approval`)
+    await writes.approve(root, { id })
+    expect((await overview(root)({})).split('\n')).toContain(`${id}  Back in stock  approved`)
+
+    const page = await readFile(path.join(root, `groma/drafts/${id}.md`), 'utf8')
+    expect(await record(root, id, true)({})).toBe(page.trimEnd())
+    // A planned part and a planned flow have no record of their own.
+    for (const target of [id, 'alerts', 'goods-are-back']) expect(await record(root, target, false)({})).toBe(page.trimEnd())
+    expect(await record(root, 'alerts', true)({})).toContain(`stock -> alerts | Reports new goods  draft:${id}`)
+  })
 })

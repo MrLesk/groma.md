@@ -3,6 +3,11 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
+import { buildArchitectureModel } from '../src/architecture-model.ts'
+import { architectureElementPath } from '../src/architecture-path.ts'
+import { loadArchitecture } from '../src/architecture-reader.ts'
+import { renderArchitectureDocument, writeDocument } from '../src/markdown-emitter.ts'
+import { kebabCase } from '../src/naming.ts'
 import { sheetScene } from '../src/sheet/scene.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
 import type {
@@ -25,6 +30,18 @@ export async function mountProjects(folder: string, projects: readonly string[])
   await writeFile(path.join(folder, 'groma/config.json'), JSON.stringify({ projects }))
 }
 
+/** Stores a part that exists, as a scan would leave it, and returns its ID. */
+export async function storeElement(
+  root: string, { kind, name, parent, overview = '' }: { kind: 'system' | 'container' | 'component'; name: string; parent?: string; overview?: string },
+): Promise<string> {
+  const { elements } = buildArchitectureModel((await loadArchitecture(root)).documents)
+  const parentSourceFilename = elements.find(element => element.id === parent)?.sourceFilename
+  const id = kebabCase(name)
+  const filename = architectureElementPath({ root: 'groma', kind, id, ...(parentSourceFilename === undefined ? {} : { parentSourceFilename }) })
+  await writeDocument(root, filename, renderArchitectureDocument({ id, kind, name, overview, ...(parent === undefined ? {} : { parent }) }))
+  return id
+}
+
 /** Even architecture reads create a project lock, so keep them out of shared fixture sources. */
 export async function withFixture<T>(source: string, read: (root: string) => Promise<T>): Promise<T> {
   const root = await mkdtemp(path.join(tmpdir(), 'groma-fixture-'))
@@ -34,7 +51,6 @@ export async function withFixture<T>(source: string, read: (root: string) => Pro
   } finally { await rm(root, { recursive: true, force: true }) }
 }
 
-export const fixtureRoot = path.join(repositoryRoot, 'test', 'fixtures', 'core-view')
 export const okfFixtureRoot = path.join(repositoryRoot, 'test', 'fixtures', 'validate')
 export const containersFixtureRoot = path.join(
   repositoryRoot,

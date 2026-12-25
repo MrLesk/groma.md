@@ -24,3 +24,4 @@ Loads, validates, and writes the architecture bundle under the project lock. Enf
 - [Architecture watch](../systems/groma-md/containers/cli/components/architecture-watch.md "architecture-watch")
 - [Architecture changes](../systems/groma-md/containers/cli/components/architecture-authoring.md "architecture-authoring")
 - [Architecture view model](../systems/groma-md/containers/cli/components/architecture-view-model.md "architecture-view-model")
+- [Drafts](../systems/groma-md/containers/cli/components/drafts.md "drafts")

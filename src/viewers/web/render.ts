@@ -102,7 +102,7 @@ const revisionControl = createRevisionControl({
   box: revisionBox, body: document.body, boot, data,
   applyRevision: payload => applyWorld(payload, true), applyWorld, applyWork,
 })
-const authoring = createAuthoring(host, map, data, {
+const authoring = createAuthoring(data, {
   live: () => revisionControl.live, world: () => world, repaint: () => paintViewState(),
   deselect, select: id => select(id, false, 'map'), showStoredWorld: () => revisionControl.showStoredWorld(),
 })
@@ -282,7 +282,6 @@ function toggleTask(id: string, origin: TaskOrigin = 'navigation'): void {
 function deselect(): void {
   if (!mayLeaveWriteView(detailsHost)) return
   markdownSession.clearHistory()
-  authoring.cancel()
   source.clear()
   selection = noSelection
   activeTaskIds = []
@@ -440,7 +439,6 @@ function applyWorld(payload: WebPayload, reset = false): void {
   const settle = () => mapMotion.morphing ? camera.frame(fitted, 0) : camera.navigate(fitted)
   if (reset) {
     markdownSession.clearHistory()
-    authoring.cancel()
     source.clear()
     hierarchy.reset()
     activeTaskIds = []
@@ -484,7 +482,6 @@ function paintWorld(): void {
   review.refresh()
   debug.paint(() => map.paint(scene))
   revisionControl.paintProjectEdit(map.svg)
-  authoring.refresh()
   pins.paint(currentPins.filter(pin => map.anchorOf(pin.elementId) !== undefined))
   island.paint(currentPins, work)
   camera.paint()

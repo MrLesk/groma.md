@@ -33,11 +33,11 @@ async function ownMapOf(superproject: LoadedSuperproject, slices: readonly Loade
 }
 
 /**
- * What a write on the combined map of `tree` needs: the map, the superproject that stores a row with the elements of
- * its own map, and the superproject flows an edit must keep.
+ * What a write on the combined map of `tree` needs: what exists on the map, the superproject that stores a row with
+ * the elements of its own map, and the superproject flows an edit must keep.
  */
 export async function loadSuperprojectAuthoringContext(tree: ProjectTree) {
-  const { model, slices, openedRoot: loadedRoot, superprojects, superprojectFlows, suppressed } =
+  const { current, slices, openedRoot: loadedRoot, superprojects, superprojectFlows, suppressed } =
     await composeSupergraph(tree, { reviewLinks: true, skipBrokenFlows: true })
 
   async function writeTarget(superproject: LoadedSuperproject): Promise<SuperprojectWriteTarget> {
@@ -48,7 +48,7 @@ export async function loadSuperprojectAuthoringContext(tree: ProjectTree) {
   const openedRoot = await writeTarget(loadedRoot)
 
   /**
-   * Where an edit, removal or acceptance of a row is written: the first superproject that stores an authored copy of
+   * Where an edit or removal of a row is written: the first superproject that stores an authored copy of
    * the row, as the map shows that copy over a derived one, else the first that stores a derived copy. When none
    * does, the opened root, whose write then reports that the endpoints do not relate.
    */
@@ -81,5 +81,5 @@ export async function loadSuperprojectAuthoringContext(tree: ProjectTree) {
         }),
     }))
   }
-  return { openedRoot, model, flowsDependingOn, superprojectStoringRow }
+  return { openedRoot, current, flowsDependingOn, superprojectStoringRow }
 }

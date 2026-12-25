@@ -14,7 +14,8 @@ ArchitectureWorld → sheetScene (blueprint sheet) → TUI plugin
 
 ## What every viewer does
 
-- Show one world, one place per element. Drafted elements are ghosts.
+- Show one world, one place per element. Drafted parts look different from parts
+  that exist.
 - Let someone walk System Context, Containers, and Components with everything
   on the side where the sheet has it.
 - Leave changes to `groma draft`, `groma edit` and `groma accept`; no

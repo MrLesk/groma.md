@@ -16,7 +16,6 @@ import type {
   ArchitectureDocument,
   ArchitectureElement,
   ArchitectureFlow,
-  ElementStatus,
   FilesystemAccessHandler,
   RelationshipConnection,
 } from './types.ts'
@@ -50,7 +49,7 @@ export interface ResolvedSuperprojectConnection {
   connection: RelationshipConnection
 }
 
-function toPosixRelative(fromRoot: string, targetPath: string): string {
+export function toPosixRelative(fromRoot: string, targetPath: string): string {
   return path.relative(fromRoot, targetPath).split(path.sep).join('/')
 }
 
@@ -145,15 +144,21 @@ function readStoredSuperRows(document: ArchitectureDocument, index: Superproject
   return rows
 }
 
+export async function readRelationshipsFile(
+  root: string, onFilesystemAccess?: FilesystemAccessHandler,
+): Promise<ArchitectureDocument | undefined> {
+  const filesystem = GromaFileSystem.find(root)
+  if (filesystem === undefined || !filesystem.exists(RELATIONSHIPS_REL)) return undefined
+  return readParsedSuperFile(filesystem, RELATIONSHIPS_REL, onFilesystemAccess)
+}
+
 export async function readSuperprojectRelationships(
   treeRoot: string,
   index: SuperprojectLinkIndex,
   onFilesystemAccess?: FilesystemAccessHandler,
 ): Promise<StoredRelationship[]> {
-  const filesystem = GromaFileSystem.find(treeRoot)
-  if (filesystem === undefined || !filesystem.exists(RELATIONSHIPS_REL)) return []
-  const document = await readParsedSuperFile(filesystem, RELATIONSHIPS_REL, onFilesystemAccess)
-  return readStoredSuperRows(document, index)
+  const document = await readRelationshipsFile(treeRoot, onFilesystemAccess)
+  return document === undefined ? [] : readStoredSuperRows(document, index)
 }
 
 function resolveSuperprojectRelationships(
@@ -174,7 +179,6 @@ function resolveSuperprojectRelationships(
         target: shownSuperEndpoint(index, row.target),
         description: row.description,
         technology: row.technology,
-        status: row.status,
         authored: row.authored,
       },
     })
@@ -343,7 +347,6 @@ function updatedSuperRow(
     target: nextTgtStored,
     description: input.description !== undefined ? requireText(input.description, '--description') : current.description,
     technology: input.technology !== undefined ? requireText(input.technology, '--technology') : current.technology,
-    status: current.authored ? current.status : 'stable',
     authored: true,
     document: filename,
   }
@@ -423,8 +426,10 @@ function applyRemovedSuperRows(
   return { next: rows.filter(r => r !== current), ownerId: storedOwner(target.ownMap, current.source)?.id ?? 'relationships' }
 }
 
+type SuperRowAction = 'add' | 'edit' | 'remove'
+
 function computeNextSuperRows(
-  action: 'add' | 'draft' | 'edit' | 'accept' | 'remove',
+  action: SuperRowAction,
   rows: readonly StoredRelationship[],
   input: RelationInput,
   tree: ProjectTree,
@@ -445,17 +450,11 @@ function computeNextSuperRows(
   const tgt = canonicalEndpoint(input.target, 'target', index)
   requireAllowedNamedElements(src.namedElement, tgt.namedElement, file => shownSuperEndpoint(index, file))
   const current = findSuperRow(rows, src.stored, tgt.stored)
-  if (action === 'accept') {
-    if (current === undefined) throw new Error(`${input.source} does not relate to ${input.target}`)
-    if (!current.authored || current.status !== 'draft') throw new Error('relationship is not a draft')
-    return { next: [...rows.filter(r => r !== current), { ...current, status: 'stable' }], ownerId: src.owner.id }
-  }
   const description = requireText(input.description, '--description')
   const technology = requireText(input.technology, '--technology')
   if (current?.authored) throw new Error(`${input.source} already relates to ${input.target}; use groma edit relation`)
-  const status: ElementStatus = action === 'draft' ? 'draft' : 'stable'
-  const next: StoredRelationship[] = [...rows.filter(r => status === 'stable' ? r !== current : true), {
-    source: src.stored, target: tgt.stored, description, technology, status, authored: true, document: filename,
+  const next: StoredRelationship[] = [...rows.filter(r => r !== current), {
+    source: src.stored, target: tgt.stored, description, technology, authored: true, document: filename,
   }]
   return { next, ownerId: src.owner.id }
 }
@@ -464,7 +463,7 @@ function computeNextSuperRows(
 export async function writeSuperprojectRelation(
   tree: ProjectTree,
   target: SuperprojectWriteTarget,
-  action: 'add' | 'draft' | 'edit' | 'accept' | 'remove',
+  action: SuperRowAction,
   input: RelationInput,
   activeFlows: readonly ArchitectureFlow[],
 ): Promise<string> {

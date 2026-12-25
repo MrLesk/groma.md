@@ -1,4 +1,5 @@
 import type {
+  AnnotatedArchitectureModel,
   AnnotatedElement,
   ArchitectureFinding,
   ArchitectureGraph,
@@ -12,7 +13,6 @@ import { changeBadge, comparisonReasons, comparisonOverview, comparisonTechnolog
 import type { ElementWorkGroup } from '../../../work/pins.ts'
 import type { Zone } from '../../../sheet/types.ts'
 import { findingsForOwner } from '../../../architecture-findings.ts'
-import { isMatchedGhost } from '../../../origin.ts'
 import { removalBlocker } from '../../../removable.ts'
 import { carriedTags, knownTags } from '../../../tags.ts'
 import { flowsThrough } from '../../flows.ts'
@@ -26,7 +26,7 @@ import { codeList } from './code-lists.ts'
 import type { IconName } from '../../../icons.ts'
 import { factRow } from '../atoms/fact-row.ts'
 import { heading, paintPaneTitle, paragraph, showIdOnHover } from '../atoms/text.ts'
-import { acceptEntry, addComponentEntry, colorAndIconFields, editEntry, removeEntry, type EditField } from './commands.ts'
+import { addComponentEntry, colorAndIconFields, editEntry, removeEntry, type EditField } from './commands.ts'
 import { isWriteViewOpen, paintWriteEntries, type WriteEntry } from './write-view.ts'
 import { tagRow } from '../tags/tag-row.ts'
 import type { PaneWrites, ParentOption } from './writes.ts'
@@ -71,8 +71,6 @@ export interface Inspected {
   findings: ArchitectureFinding[]
   /** True when groma remove would succeed on it right now. */
   removable: boolean
-  /** A draft with scan evidence can be accepted. */
-  matchedGhost: boolean
   /** An empty, unrelated component can move to another container. */
   movable: boolean
   /** A container takes the virtual components a person adds. */
@@ -140,7 +138,7 @@ function supergraphFacts(element: AnnotatedElement) {
 
 export function inspectDetails(
   element: AnnotatedElement,
-  world: ArchitectureGraph,
+  world: AnnotatedArchitectureModel,
 ): Inspected {
   const byId = new Map(world.elements.map(item => [item.representationId, item]))
   const pairs = relationshipPairs(world.relationships, element.representationId, parentOfElements(world.elements))
@@ -185,7 +183,6 @@ export function inspectDetails(
     files: element.code,
     findings: findingsForOwner(world.findings ?? [], element.id),
     removable: removalBlocker(world, element.id) === undefined,
-    matchedGhost: isMatchedGhost(element, world.elements),
     movable: element.movable === true,
     takesComponents: element.kind === 'container',
     parent: element.parent,
@@ -193,7 +190,7 @@ export function inspectDetails(
 }
 
 /** Inspect either a stored architecture element or the derived placement group. */
-export function inspectSelection(id: string | undefined, world: ArchitectureGraph, zones: readonly Zone[]): Inspected | undefined {
+export function inspectSelection(id: string | undefined, world: AnnotatedArchitectureModel, zones: readonly Zone[]): Inspected | undefined {
   const element = world.elements.find(item => item.representationId === id)
   if (element !== undefined) return inspectDetails(element, world)
   const group = zones.find(zone => zone.unidentifiedContainer && zone.key === id)
@@ -211,7 +208,7 @@ export function inspectUnidentifiedContainer(zone: Zone, world: ArchitectureGrap
       id: element.representationId, title: element.title, kind: element.kind, external: element.external,
     })),
     tags: [], color: '', icon: '', relationships: [], flows: [], technology: '', files: [], findings: [],
-    removable: false, matchedGhost: false, movable: false, takesComponents: false, parent: zone.parent,
+    removable: false, movable: false, takesComponents: false, parent: zone.parent,
   }
 }
 
@@ -414,15 +411,11 @@ function paintEditEntry(host: HTMLElement, inspected: Inspected, writes: PaneWri
   paintWriteEntries(host, inspected.id, [editEntry(fields, onEdit, otherWrites(inspected, writes))], onRead)
 }
 
-/**
- * The other writes one element takes: Add component in a container, Accept on a matched draft, Remove where
- * `groma remove` would succeed.
- */
+/** The other writes one element takes: Add component in a container, Remove where `groma remove` would succeed. */
 function otherWrites(inspected: Inspected, writes: PaneWrites): WriteEntry[] {
-  const { onAccept, onAddComponent, onRemove } = writes
+  const { onAddComponent, onRemove } = writes
   return [
     ...(inspected.takesComponents && onAddComponent !== undefined ? [addComponentEntry(onAddComponent)] : []),
-    ...(inspected.matchedGhost && onAccept !== undefined ? [acceptEntry(inspected.title, onAccept)] : []),
     ...(inspected.removable && onRemove !== undefined ? [removeEntry(inspected.title, onRemove)] : []),
   ]
 }

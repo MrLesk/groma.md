@@ -54,8 +54,9 @@ for (const directory of gromaDirectories) {
       await writeDocument(root, filesystem.sourceFilename('guides/nested/details.md'), source)
       expect(await filesystem.read('index.md')).toBe(index)
       await removeDocument(root, filesystem.sourceFilename('decisions.md'))
+      // Git keeps no empty folder, so a link to one would lead nowhere in every other checkout.
       await writes.remove(root, { id: actor })
-      expect(await indexLinks(filesystem)).toEqual(['actors/', 'guides/', 'project.md'])
+      expect(await indexLinks(filesystem)).toEqual(['guides/', 'project.md'])
       expect(await bundleMetadata(filesystem)).toEqual({ okf_version: '0.3', title: 'Field notes', license: 'MIT' })
       expect((await loadArchitecture(root)).documents).toEqual([])
       expect(await readFile(filesystem.absolute('guides/operations.md'), 'utf8')).toBe(source)

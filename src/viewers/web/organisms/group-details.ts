@@ -1,4 +1,4 @@
-import type { AnnotatedGroup, ArchitectureGraph } from '../../../types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedGroup } from '../../../types.ts'
 import { heading, paintPaneTitle, paragraph } from '../atoms/text.ts'
 import { markdownBlock } from '../markdown/render-markdown.ts'
 import { tagRow } from '../tags/tag-row.ts'
@@ -13,7 +13,7 @@ import type { GroupWrites } from './writes.ts'
  * an open Edit view stays across repaints.
  */
 export function paintGroup(
-  host: HTMLElement, group: AnnotatedGroup, world: ArchitectureGraph,
+  host: HTMLElement, group: AnnotatedGroup, world: AnnotatedArchitectureModel,
   onSelect: (id: string, additive: boolean) => void,
   focusTags: readonly string[], onToggleTag: (tag: string) => void,
   writes: GroupWrites | undefined,

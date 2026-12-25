@@ -1,7 +1,8 @@
-import { buildArchitectureModel, idConflict } from './architecture-model.ts'
+import { buildArchitectureModel } from './architecture-model.ts'
 import { convertGroups, groupContext, type BatchGroupInput, type GroupContext } from './group.ts'
 import { parsedDocument, readDocument, withoutGroupField, writeDocument } from './markdown-emitter.ts'
-import { kebabCase } from './naming.ts'
+import { firstFreeId, kebabCase } from './naming.ts'
+import { idConflict } from './record-ids.ts'
 import type { ArchitectureDocument, ArchitectureRecords } from './types.ts'
 
 /** The group name groma 0.7 wrote in a document's own `groma.group` field, if it has one. */
@@ -20,9 +21,7 @@ function oldGroupName(document: ArchitectureDocument): string | undefined {
 function freeGroupId(context: GroupContext, base: string, batch: ReadonlyMap<string, BatchGroupInput>): string {
   const taken = (id: string) => [...batch.values()].some(group => group.id === id)
     || idConflict(context.records, context.model, id) !== undefined
-  let id = base
-  for (let number = 2; taken(id); number++) id = `${base}-${number}`
-  return id
+  return firstFreeId([base], id => !taken(id))
 }
 
 /**

@@ -6,7 +6,7 @@ Run `groma lint` to check for architecture drift and possible duplicate logic:
 
 - **Architecture drift** checks the saved Markdown records directly (including
   `<groma-root>/relationships.md` in superprojects), without requiring installed
-  scanners. It reports stored authored or draft relationships whose file endpoint
+  scanners. It reports stored authored relationships whose file endpoint
   is missing on disk or has no component owner, plus components still holding
   waiting detached source relationship rows, with the `groma edit relation` or
   `groma remove relation` command to resolve them.

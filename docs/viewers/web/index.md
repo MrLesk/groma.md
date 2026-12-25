@@ -224,9 +224,8 @@ One rule decides where a write lives in the web map:
   presses it. Cancel and Escape return to reading and leave the stored data
   alone. While the write is in flight the view waits, and a failed write leaves
   the view as it was with its message in the bar. No write has a layout or an
-  approval step of its own. The dialogs that write (Add, a draft or a group
-  drawn on the map, a drafted relationship, the project editor) end with the
-  same approval bar.
+  approval step of its own. The dialogs that write (Add, the project editor)
+  end with the same approval bar.
 - **Unsaved input keeps the selection.** While a write view holds input that
   is not stored, nothing else can be selected: a click on the map, in the
   hierarchy, on a task, a flow or a search result, and the pane's close button
@@ -238,15 +237,15 @@ One rule decides where a write lives in the web map:
   of `render.ts` that changes the selection for a person's gesture, and the
   code reader before it opens a file.
 - **The approving button says Save.** It says something else only where
-  another word tells better what happens: **Add**, **Accept**, **Remove**,
+  another word tells better what happens: **Add**, **Remove**,
   **Combine**, and **Create group**.
 - **A record has one write entry, Edit.** It opens the Edit view of the
   selected element, relationship, group, or flow: every field a person can set
   on the record in the web map, and nowhere else can they change. Picking and
   typing store nothing.
   **Save** sends the changed fields as one `groma edit`.
-- **A record's other writes are entries of its Edit view.** **Accept**,
-  **Remove** and, for a container, **Add component** stand above the fields. Each opens its own write view in place of
+- **A record's other writes are entries of its Edit view.** **Remove** and, for
+  a container, **Add component** stand above the fields. Each opens its own write view in place of
   the Edit view. They act on the stored record: while the fields hold unsaved
   changes they do not open and ask for the changes to be saved or cancelled
   first.
@@ -260,8 +259,7 @@ One rule decides where a write lives in the web map:
 | Edit a group | Edit, in its pane | Title, Description, Overview, Tags, Color and Icon | Save |
 | Edit a flow | Edit, in its pane | Title, Description, Overview and Tags | Save |
 | Edit several elements | Edit, in the selection pane | Tags, Color and Icon | Save |
-| Accept a draft | Accept, in the Edit view | one question | Accept |
-| Remove an element, group, draft relationship, or current relationship with a virtual component | Remove, in its Edit view | one question | Remove |
+| Remove an element, group, or relationship with a virtual component | Remove, in its Edit view | one question | Remove |
 | Group components | Group, in the pane of several components | a field for the group name | Create group |
 | Combine components | Combine, in the pane of several components | a list to pick the component that stays | Combine |
 
@@ -310,11 +308,13 @@ button is pressed and a failed action shows above the plugin list.
   field names the pick.
 - **Relationship fields:** `description` and `technology`.
 - **Flow steps** are edited with `groma edit <flow-id> --steps`.
-- **Acceptance and removal:** The Edit view of a matched draft element or
-  a draft relationship offers **Accept** (`groma accept`). **Remove** is offered
+- **Drafted parts:** A part that only a [draft](../../product-model.md#drafts)
+  plans has no record yet, so its pane offers no Edit.
+- **Removal:** **Remove** is offered
   only where `groma remove` would succeed: an unreferenced actor, external
-  system, ghost or virtual component, a group, and a draft relationship or a
-  current relationship with a virtual component that no flow uses. Each asks in its own view and
+  system or virtual component, a group, and a
+  relationship with a virtual component that no flow uses. An element or a group
+  that a draft builds on or connects to stays while the draft names it. It asks in its own view and
   writes when its approving button is pressed. Removing a group leaves its members in place.
 - **Conflict checking:** A single record's form submits changed values with
   their original values. Tag additions and removals merge with the current tags.
@@ -552,7 +552,7 @@ projects that fixed scene into SVG for **Iso**, **2D**, or **Layers**:
   its container as a flat plate, lower than any building. Its details pane
   and search results say **Component · virtual**.
 - **Origin and state:** Observed elements and current relationships use solid
-  lines, as do virtual components. Draft ghosts and draft relationships use dashed lines.
+  lines, as do virtual components. Drafted parts and connections use dashed lines.
 
 The browser keeps the viewport-sized background grid outside the moving camera
 group so pan, zoom, trackpad inertia, and smooth transitions between **Iso**,

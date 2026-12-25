@@ -6,7 +6,8 @@ import { loadArchitecture } from './architecture-reader.ts'
 import { buildArchitectureModel, expectedParentKinds } from './architecture-model.ts'
 import { relocated, requireElement } from './curate-rewrites.ts'
 import type { CurationContext, DocumentWrite, Rewrite } from './curate-rewrites.ts'
-import { groupLinkWrites, linkWrites, renamedTarget, withMovedLinks } from './curate-rename.ts'
+import { linkWrites, movedLinkWrites, renamedTarget, withMovedLinks } from './curate-rename.ts'
+import { draftsIn, storedDrafts } from './drafts/stored-drafts.ts'
 import { resolveFlows } from './flow-model.ts'
 import { groupContext, leavingWrites } from './group.ts'
 import { resolveGroups } from './group-model.ts'
@@ -28,6 +29,7 @@ import type { MeaningChanges } from './markdown-emitter.ts'
 import type {
   ArchitectureDocument,
   ArchitectureElement,
+  ArchitectureGroup,
   ArchitectureModel,
   ArchitectureRecords,
   CodeReference,
@@ -59,6 +61,16 @@ interface CurationChange {
   targetSource: string
   rewrites: Rewrite[]
   removals: ArchitectureElement[]
+}
+
+/** A record that another one takes over holds nothing an author wrote, because that would be lost. */
+export async function requireUncurated(context: CurationContext, element: ArchitectureElement): Promise<void> {
+  if (element.technology !== undefined || element.tags !== undefined || element.color !== undefined || element.icon !== undefined) {
+    throw new Error(`cannot combine "${element.id}" because it has authored metadata`)
+  }
+  const group = context.groups.find(candidate => candidate.memberIds.includes(element.id))
+  if (group !== undefined) throw new Error(`cannot combine "${element.id}" while group ${group.id} lists it`)
+  requiresEmptyMeaning(await readDocument(context.repositoryRoot, element.sourceFilename), element.id)
 }
 
 function requiresEmptyMeaning(source: string, id: string): void {
@@ -101,7 +113,7 @@ function validateDestinations(
   }
 }
 
-async function applyRewrites(
+export async function applyRewrites(
   repositoryRoot: string,
   rewrites: readonly DocumentWrite[],
   removals: readonly string[],
@@ -163,12 +175,19 @@ function detachedSource(
   return withGromaCode(source, target.code.filter(reference => !detached.has(reference.file)))
 }
 
+/** What is wrong with the page of each draft that does not fit, by the id of the draft. */
+function draftsAtFault(records: ArchitectureRecords, model: ArchitectureModel, groups: readonly ArchitectureGroup[]): Map<string, string> {
+  const drafts = draftsIn(storedDrafts(records, model, groups))
+  return new Map(drafts.flatMap(({ id, problem }) => problem === undefined ? [] : [[id, problem]]))
+}
+
 /**
- * Relationship rows, flow steps and group members name their endpoints by document, and a flow step
+ * Relationship rows, flow steps, group members and draft pages name their parts by document, and a flow step
  * needs its relationship, so a detached file, a removed record, or a relocated document can leave the
- * architecture unloadable, a flow unresolvable or a group without its member. The write is refused first.
+ * architecture unloadable, a flow unresolvable, a group without its member or a draft that names nothing. The
+ * write is refused first.
  */
-async function requireLoadableResult(
+export async function requireLoadableResult(
   context: CurationContext,
   target: ArchitectureElement,
   rewrites: readonly DocumentWrite[],
@@ -183,9 +202,10 @@ async function requireLoadableResult(
       return rewrite === undefined ? document : parsedDocument(rewrite.destinationFilename, rewrite.source)
     }))
   let model: ArchitectureModel
+  let groups: ArchitectureGroup[]
   try {
     model = buildArchitectureModel(await afterWrite(context.records.documents))
-    resolveGroups(await afterWrite(context.records.groups), model)
+    groups = resolveGroups(await afterWrite(context.records.groups), model)
   } catch (error) {
     throw new Error(`cannot change "${target.id}": ${error instanceof Error ? error.message : String(error)}`)
   }
@@ -202,6 +222,11 @@ async function requireLoadableResult(
     .map(flow => requireGromaMapping(flow.frontmatter, flow.sourceFilename).id)
   if (broken.length > 0) {
     throw new Error(`cannot change "${target.id}": flows ${broken.join(', ')} would not resolve`)
+  }
+  const drafts = context.records.drafts.map(draft => ({ ...draft, markdown: written.get(draft.sourceFilename)?.source ?? draft.markdown }))
+  const faultsBefore = draftsAtFault(context.records, context.model, context.groups)
+  for (const [id, problem] of draftsAtFault({ ...context.records, drafts }, model, groups)) {
+    if (!faultsBefore.has(id)) throw new Error(`cannot change "${target.id}": the draft ${id} would no longer fit\n${problem}`)
   }
 }
 
@@ -265,13 +290,6 @@ function requireCombinableSources(
     if (source.external !== target.external) {
       throw new Error('an external system and an internal system cannot combine')
     }
-    if (source.technology !== undefined || source.tags !== undefined || source.color !== undefined || source.icon !== undefined) {
-      throw new Error(`cannot combine "${source.id}" because it has authored metadata`)
-    }
-    const group = context.groups.find(candidate => candidate.memberIds.includes(source.id))
-    if (group !== undefined) {
-      throw new Error(`cannot combine "${source.id}" while group ${group.id} lists it`)
-    }
   }
   return sources
 }
@@ -293,11 +311,9 @@ async function combineElements(
   const movedChildren = target.kind === 'component'
     ? []
     : context.model.elements.filter(element => sourceIds.includes(element.parentId ?? ''))
-  for (const element of [...sources, ...movedChildren]) {
-    requiresEmptyMeaning(
-      await readDocument(context.repositoryRoot, element.sourceFilename),
-      element.id,
-    )
+  for (const source of sources) await requireUncurated(context, source)
+  for (const child of movedChildren) {
+    requiresEmptyMeaning(await readDocument(context.repositoryRoot, child.sourceFilename), child.id)
   }
   const rewrites: Rewrite[] = []
   for (const child of movedChildren) {
@@ -327,7 +343,7 @@ async function groupWritesForMoves(
   target: ArchitectureElement,
   rewrites: readonly Rewrite[],
 ): Promise<DocumentWrite[]> {
-  if (target.kind !== 'component') return groupLinkWrites(context, rewrites)
+  if (target.kind !== 'component') return movedLinkWrites(context, context.records.groups, rewrites)
   const changesContainer = rewrites.some(rewrite => rewrite.sourceFilename === target.sourceFilename
     && rewrite.destinationFilename !== target.sourceFilename)
   if (!changesContainer) return []
@@ -362,13 +378,14 @@ export async function curateElement(
     ...combined.rewrites,
     ...await movedDescendants(context, target, renamed.destination, renamed.id),
   ]
-  // Only a rename repoints every link. Otherwise group records alone follow, and requireLoadableResult
-  // refuses a move or combine that would break any other link.
+  // Only a rename repoints every link. Otherwise group records and draft pages alone follow, and
+  // requireLoadableResult refuses a move or combine that would break any other link.
   const writes: DocumentWrite[] = input.newId === undefined
     ? [
       ...rewrites.map(rewrite => ({ ...rewrite, source: withMovedLinks(rewrite.source,
         rewrite.sourceFilename, new Map(), rewrite.destinationFilename) })),
       ...await groupWritesForMoves(context, target, rewrites),
+      ...await movedLinkWrites(context, context.records.drafts, rewrites),
     ]
     : await linkWrites(context, rewrites)
   validateDestinations(filesystem, writes)

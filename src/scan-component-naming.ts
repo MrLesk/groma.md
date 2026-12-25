@@ -8,7 +8,7 @@ interface ComponentSource {
   parent: string
 }
 
-export function sourceStem(file: string): string {
+function sourceStem(file: string): string {
   return kebabCase(path.posix.parse(file).name) || 'source'
 }
 

@@ -48,7 +48,7 @@ ordered relationships. Neither adds a C4 containment level.
   responsibilities separate, and group related siblings when it helps readers.
   Box count and file size do not determine the architecture.
 - Add a virtual component to explain a responsibility no source shows.
-  Scan existing code and draft planned software. The structure guide gives the commands.
+  Scan existing code and draft planned software. The structure guide gives the command.
 - Add relationships that explain actual interactions: who uses whom, for what,
   and how. Imports are evidence to investigate, not sufficient descriptions of
   collaborations. Add flows for important scenarios whose steps are supported.
@@ -96,6 +96,7 @@ syntax and operation-specific restrictions belong in these guides and
 
 | Guide | Read it when you | Command |
 | --- | --- | --- |
+| Planning with a draft | plan new software or a change on the map, or accept what was built from a plan | `groma agent-instructions draft` |
 | Inspecting a scan | scan the repository or read and explain the current architecture | `groma agent-instructions inspect` |
 | Curating structure | decide which elements exist, where they belong, and which files each owns | `groma agent-instructions structure` |
 | Describing elements | write titles, summaries, responsibilities, or technology, or tag elements, groups, and flows | `groma agent-instructions describe` |

@@ -4,12 +4,16 @@ import { architectureFindingsFor } from './architecture-findings.ts'
 import { buildArchitectureModel } from './architecture-model.ts'
 import { touchesHiddenElement } from './flow-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
-import { annotateArchitecture, attachCodeLines, withDirectChildren } from './annotate.ts'
+import { annotateCurrentArchitecture, attachCodeLines } from './annotate.ts'
+import { withPlannedParts } from './drafts/graph.ts'
+import { plannedForFlows, withOldRowsOnPage } from './drafts/upgrade-superproject.ts'
+import { withDirectChildren } from './element-children.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { reviewSuperprojectLinks } from './lint-drift.ts'
 import { gromaInitialization } from './project-state.ts'
 import { directoryIdentity, resolveProjectTree, type MountedProject, type ProjectTree } from './project-discovery.ts'
 import { loadProjectProfile } from './project-profile.ts'
+import { sliceDrafts, superprojectDrafts, superprojectRecords, superprojectStoredDrafts } from './supergraph-drafts.ts'
 import { loadSuperprojectFlows, qualifyFlow } from './supergraph-flows.ts'
 import { readSuperprojectRows, type LoadedSuperproject, type ResolvedSuperprojectConnection } from './supergraph-links.ts'
 import type {
@@ -19,6 +23,7 @@ import type {
   AnnotatedRelationship,
   ArchitectureElement,
   ArchitectureFlow,
+  ArchitectureRecords,
   FilesystemAccessHandler,
   LinkedGromaProject,
   RelationshipConnection,
@@ -72,7 +77,10 @@ export interface LoadedSlice {
   domainTitle?: string
   root: string
   identity?: string
+  /** The project's own records and elements, as it stores them. */
+  records: ArchitectureRecords
   rawElements: ArchitectureElement[]
+  /** What exists in the project. The combined map adds what the drafts plan. */
   model: AnnotatedArchitectureModel
 }
 
@@ -93,8 +101,8 @@ async function loadSlice(
 ): Promise<LoadedSlice> {
   const records = await loadArchitecture(node.root, options)
   const raw = buildArchitectureModel(records.documents)
-  // A superproject's flows step across its mounted projects, so loadSuperprojectFlows resolves them on the combined map.
-  const model = annotateArchitecture(node.mountsProjects ? { ...records, flows: [] } : records, {
+  // A superproject's flows and drafts reach across its mounted projects, so they are read against the combined map.
+  const model = annotateCurrentArchitecture(node.mountsProjects ? { ...records, flows: [], drafts: [] } : records, {
     model: raw,
     reviewRoot: options.reviewLinks ? node.root : undefined,
   })
@@ -105,6 +113,7 @@ async function loadSlice(
     ...(node.domainTitle === undefined ? {} : { domainTitle: node.domainTitle }),
     root: node.root,
     ...(node.identity === undefined ? {} : { identity: node.identity }),
+    records,
     rawElements: raw.elements,
     model,
   }
@@ -184,7 +193,6 @@ function qualifySliceElement(
     parent: element.parent === null ? null : mapSliceElementId(slice.key, byLocal, element.parent),
     children: [],
     ...(element.group === undefined ? {} : { group: sliceQualifiedId(slice.key, element.group) }),
-    ...(element.draft === undefined ? {} : { draft: sliceQualifiedId(slice.key, element.draft) }),
     ...(linkedProject === undefined ? {} : { linkedProject }),
     ...(slice.key === 'root' ? {} : { projectKey: slice.key, projectTitle: slice.title }),
     ...(slice.domainTitle === undefined ? {} : { domainTitle: slice.domainTitle }),
@@ -215,16 +223,9 @@ function composeSupergraphElements(
   return withDirectChildren([...actors.values(), ...elements])
 }
 
-function summarizeConnections(connections: readonly RelationshipConnection[]): Pick<AnnotatedRelationship, 'description' | 'technology' | 'origin'> {
-  const active = connections.some(c => c.status === 'stable')
-    ? connections.filter(c => c.status === 'stable')
-    : connections
-  const primary = active.find(c => c.authored) ?? active[0]!
-  return {
-    description: primary.description,
-    technology: primary.technology,
-    origin: connections.some(c => c.status === 'stable') ? 'observed' : 'draft',
-  }
+function summarizeConnections(connections: readonly RelationshipConnection[]): Pick<AnnotatedRelationship, 'description' | 'technology'> {
+  const { description, technology } = connections.find(connection => connection.authored) ?? connections[0]!
+  return { description, technology }
 }
 
 function upsertMergedRelationship(
@@ -232,7 +233,6 @@ function upsertMergedRelationship(
   source: string,
   target: string,
   connections: readonly RelationshipConnection[],
-  draft?: string,
 ): void {
   const pairKey = `${source}\0${target}`
   const existing = merged.get(pairKey)
@@ -242,7 +242,6 @@ function upsertMergedRelationship(
     existing.connections = combined
     existing.description = summary.description
     existing.technology = summary.technology
-    existing.origin = summary.origin
     return
   }
   merged.set(pairKey, {
@@ -251,7 +250,7 @@ function upsertMergedRelationship(
     target,
     ...summary,
     connections: combined,
-    ...(draft === undefined ? {} : { draft }),
+    origin: 'observed',
   })
 }
 
@@ -281,8 +280,7 @@ export function composeSupergraphRelationships(
         source: qualifySliceConnectionEndpoint(slice.key, byLocal, conn.source),
         target: qualifySliceConnectionEndpoint(slice.key, byLocal, conn.target),
       }))
-      const draft = rel.draft === undefined ? undefined : sliceQualifiedId(slice.key, rel.draft)
-      upsertMergedRelationship(merged, source, target, qualifiedConnections, draft)
+      upsertMergedRelationship(merged, source, target, qualifiedConnections)
     }
   }
   for (const extra of superConnections) {
@@ -295,16 +293,14 @@ function composeSliceFlowsAndGroups(
   slices: readonly LoadedSlice[],
   suppressed: ReadonlySet<string>,
   relationships: readonly AnnotatedRelationship[],
-): { flows: ArchitectureFlow[]; groups: AnnotatedGroup[]; drafts: string[] } {
+): { flows: ArchitectureFlow[]; groups: AnnotatedGroup[] } {
   const relByEnds = new Map(relationships.map(rel => [`${rel.source}\0${rel.target}`, rel.id]))
   const flows: ArchitectureFlow[] = []
   const groups: AnnotatedGroup[] = []
-  const drafts: string[] = []
 
   for (const slice of slices) {
     const byLocal = new Map(slice.model.elements.map(item => [item.id, item]))
     for (const group of slice.model.groups) groups.push({ ...group, id: sliceQualifiedId(slice.key, group.id) })
-    for (const draft of slice.model.drafts) drafts.push(sliceQualifiedId(slice.key, draft))
     for (const flow of slice.model.flows) {
       const mappedSteps = flow.steps.map(step => {
         const source = mapSliceElementId(slice.key, byLocal, step.source)
@@ -323,7 +319,7 @@ function composeSliceFlowsAndGroups(
       }))
     }
   }
-  return { flows, groups, drafts: drafts.sort() }
+  return { flows, groups }
 }
 
 interface MapLoadOptions {
@@ -373,7 +369,7 @@ export async function composeSupergraph(
     .map(project => readSuperprojectRows(project.key, project.root, slices, suppressed, onFilesystemAccess)))]
   const elements = composeSupergraphElements(slices, suppressed, linked)
   const relationships = composeSupergraphRelationships(slices, suppressed, distinctConnections(superprojects))
-  const { flows: sliceFlows, groups, drafts } = composeSliceFlowsAndGroups(slices, suppressed, relationships)
+  const { flows: sliceFlows, groups } = composeSliceFlowsAndGroups(slices, suppressed, relationships)
   // Review lists the opened root's own rows: its repair writes only the opened root's relationships.md.
   const staleRelationships = reviewLinks ? [
     ...reviewSuperprojectLinks(canonicalTreeRoot, slices, openedRoot.linkIndex, openedRoot.rows),
@@ -381,21 +377,33 @@ export async function composeSupergraph(
       ...row, projectKey: slice.key, projectTitle: slice.title,
     }))),
   ] : []
-  const flowsBySuperproject = await Promise.all(superprojects.map(superproject => loadSuperprojectFlows(superproject, relationships, {
-    onFilesystemAccess, skipBroken: options.skipBrokenFlows, review: reviewLinks,
-  })))
+  const records = await Promise.all(superprojects.map(superproject => superprojectRecords(superproject, slices, onFilesystemAccess)))
+  const stored = await Promise.all(superprojects.map((superproject, index) =>
+    withOldRowsOnPage(superproject, superprojectStoredDrafts(superproject, records[index]!, slices, relationships))))
+  const drafts = [
+    ...superprojects.flatMap((superproject, index) => superprojectDrafts(superproject, slices, stored[index]!)),
+    ...slices.flatMap(sliceDrafts),
+  ]
+  const flowsBySuperproject = await Promise.all(superprojects.map((superproject, index) =>
+    loadSuperprojectFlows(superproject, records[index]!.flows, relationships, {
+      planned: plannedForFlows(superproject, slices, drafts), skipBroken: options.skipBrokenFlows, review: reviewLinks,
+    })))
   const superprojectFlows = flowsBySuperproject.flatMap(loaded => loaded.flows)
   const unresolvedFlowSteps: UnresolvedFlowStep[] = [
     ...slices.flatMap(({ key, model }) =>
       (model.unresolvedFlowSteps ?? []).map(step => ({ ...step, flow: sliceQualifiedId(key, step.flow) }))),
     ...flowsBySuperproject.flatMap(loaded => loaded.unresolved),
   ]
-  const model: AnnotatedArchitectureModel = {
+  /** What exists. The map also shows what the drafts plan, which no write can build on. */
+  const current: AnnotatedArchitectureModel = {
     elements, relationships, flows: [...superprojectFlows, ...sliceFlows], groups, drafts,
     ...(staleRelationships.length && { staleRelationships }),
     ...(unresolvedFlowSteps.length && { unresolvedFlowSteps }),
   }
-  return { slices, model, suppressed, openedRoot, superprojects, superprojectFlows }
+  return {
+    slices, current, model: withPlannedParts(current), suppressed, openedRoot, superprojects, superprojectFlows,
+    rootDrafts: stored[0]!,
+  }
 }
 
 /** Composes a superproject and all mounted descendant projects into one unified C4 architecture graph. */

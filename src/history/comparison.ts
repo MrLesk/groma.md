@@ -43,7 +43,7 @@ function relationshipKey(relationship: AnnotatedRelationship): string {
 function relationshipContent(relationship: AnnotatedRelationship): string {
   const { description, technology, draft } = relationship
   const connections = relationship.connections?.map(connection => JSON.stringify([
-    connection.source, connection.target, connection.description, connection.technology, connection.status, connection.authored,
+    connection.source, connection.target, connection.description, connection.technology, connection.authored,
   ])).sort()
   return JSON.stringify({ description, technology, draft, connections })
 }

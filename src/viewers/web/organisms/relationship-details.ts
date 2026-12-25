@@ -7,7 +7,7 @@ import type {
 } from '../../../types.ts'
 import { relationshipRemovalBlocker } from '../../../removable.ts'
 import { heading, paragraph } from '../atoms/text.ts'
-import { acceptEntry, editEntry, removeEntry } from './commands.ts'
+import { editEntry, removeEntry } from './commands.ts'
 import { isWriteViewOpen, paintWriteEntries } from './write-view.ts'
 import { relationshipCard } from './relationship-card.ts'
 import type { RelationWrites } from './writes.ts'
@@ -56,10 +56,7 @@ export function paintRelationship(
   if (editable) paintWrites(host, relationship, connection, ends, world.flows, writes)
 }
 
-/**
- * The pane's Edit entry: the two fields, Accept for a planned relationship, and Remove where
- * `groma remove relation` would succeed.
- */
+/** The pane's Edit entry: the two fields, and Remove where `groma remove relation` would succeed. */
 function paintWrites(
   host: HTMLElement,
   relationship: AnnotatedRelationship,
@@ -68,12 +65,11 @@ function paintWrites(
   flows: readonly ArchitectureFlow[],
   writes: RelationWrites,
 ): void {
-  const { onAccept, onEdit, onRead, onRemove } = writes
+  const { onEdit, onRead, onRemove } = writes
   if (onEdit === undefined || onRead === undefined) return
-  const planned = connection.authored && connection.status === 'draft'
   const hasVirtualEnd = ends.source.origin === 'virtual' || ends.target.origin === 'virtual'
   const flowIds = flows.filter(flow => flow.steps.some(step => step.relationshipId === relationship.id)).map(flow => flow.id)
-  const removable = relationshipRemovalBlocker(connection, hasVirtualEnd, flowIds) === undefined
+  const removable = relationshipRemovalBlocker(hasVirtualEnd, flowIds) === undefined
   const title = `the relationship from ${ends.source.title} to ${ends.target.title}`
   paintWriteEntries(host, relationship.id, [editEntry(
     [
@@ -81,9 +77,6 @@ function paintWrites(
       { name: 'technology', label: 'Technology', value: connection.technology, required: true },
     ],
     onEdit,
-    [
-      ...(planned && onAccept !== undefined ? [acceptEntry(title, onAccept)] : []),
-      ...(removable && onRemove !== undefined ? [removeEntry(title, onRemove)] : []),
-    ],
+    removable && onRemove !== undefined ? [removeEntry(title, onRemove)] : [],
   )], onRead)
 }

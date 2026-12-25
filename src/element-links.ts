@@ -8,10 +8,10 @@ export interface LinkedElement {
 }
 
 /**
- * A title as the text of a Markdown link, on one line: white space is collapsed, and the characters that
- * would start or end markup, or a table cell, are escaped.
+ * A title as the text of a Markdown link or in bold, on one line: white space is collapsed, and the
+ * characters that would start or end markup, or a table cell, are escaped.
  */
-function linkText(title: string): string {
+export function escapedTitle(title: string): string {
   return title.trim().replace(/\s+/g, ' ').replace(/[\\[\]`*_<|]/g, character => `\\${character}`)
 }
 
@@ -21,7 +21,7 @@ function linkText(title: string): string {
  * the target of such a link.
  */
 export function elementLink(fromFilename: string, element: LinkedElement): string {
-  return `[${linkText(element.title)}](${markdownHref(fromFilename, element.sourceFilename)} "${element.id}")`
+  return `[${escapedTitle(element.title)}](${markdownHref(fromFilename, element.sourceFilename)} "${element.id}")`
 }
 
 /** An inline Markdown link whose text holds no brackets of its own: [text](target) or [text](target "title"). */
@@ -45,7 +45,7 @@ function endsAndRest(line: string): [ends: string, rest: string] {
  * member or as an end of a row, so it shows that element's title and id as they are now. The sections are
  * the ones groma keeps in that kind of record: relationshipSections, stepsSection or membersSection.
  * Links to anything else, the other cells of a row, every other section and all prose stay as written.
- * A new title or id reaches the stored records through relinkElement in edit.ts, which calls this.
+ * A new title or id reaches the stored records through relinkElement in relink.ts, which calls this.
  */
 export function withElementLinks(
   source: string,

@@ -1,7 +1,7 @@
 # groma.md documentation
 
 groma.md keeps architecture in Git as Markdown you can read and one C4 world you
-can walk. Solid boxes exist. Ghosts are next. groma.md writes architecture
+can walk. Solid boxes exist. Dashed boxes are drafts. groma.md writes architecture
 records as a strict OKF v0.3 application profile.
 
 `groma init` starts by creating the Git repository when needed, then sets the
@@ -55,14 +55,16 @@ stay separate: `groma agent-instructions [guide]` always prints plain Markdown.
 - [Architecture Markdown contract](component-markdown.md)
 - [Agent guides](agent-instructions/index.md)
 
-## Change and accept
+## Change and plan
 
-Change the architecture through groma.md. New parts are drafted as ghosts at
-the path they will keep. Explanations stay on the element. `groma add`,
-`groma draft`, and `groma edit` author actors, externals, virtual components,
-groups, flows, ghosts, meaning, OKF tags, map colors and icons, scan curation,
-and collaborations. `groma accept <id>` applies a ghost only after a scan has
-matched it.
+Change the architecture through groma.md. `groma add` and `groma edit` author
+actors, externals, virtual components, groups, flows, meaning, OKF tags, map
+colors and icons, scan curation, and collaborations. Explanations stay on the
+element.
+
+Plan what does not exist yet with a [draft](product-model.md#drafts): one
+Markdown page that `groma draft` stores and the maps draw with dashed lines. A
+person approves it, and `groma accept` says what was built from it.
 
 - [Product model](product-model.md)
 - [Component Markdown contract](component-markdown.md)

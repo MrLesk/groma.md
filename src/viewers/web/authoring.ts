@@ -1,7 +1,5 @@
 import type { AnnotatedArchitectureModel } from '../../types.ts'
-import { createMapEditor } from './editing/gestures.ts'
 import type { WebDataSource } from './data.ts'
-import type { IsoMap } from './iso/painting/map.ts'
 import type { FlowWrites, GroupWrites, PaneWrites, RelationWrites, SelectionWrites } from './organisms/writes.ts'
 
 export interface AuthoringDependencies {
@@ -17,16 +15,25 @@ export interface AuthoringDependencies {
   showStoredWorld: () => Promise<void>
 }
 
-/** The write hooks for the pane of an element, relationship, group, flow, or selection of elements. */
-export function createAuthoring(host: HTMLElement, map: IsoMap, data: WebDataSource, deps: AuthoringDependencies) {
-  const gestures = createMapEditor(host, map, data, () => deps.world().elements, deps.live)
-  const { accept, add, edit, remove } = data
+/**
+ * The write hooks for the pane of an element, relationship, group, flow, or selection of elements. What only a draft
+ * plans has no record of its own to write, so it gets none.
+ */
+export function createAuthoring(data: WebDataSource, deps: AuthoringDependencies) {
+  const { add, edit, remove } = data
+
+  /** True for the id of a part, group or flow that a draft plans. */
+  function hasNoRecord(id: string): boolean {
+    const { elements, groups, flows } = deps.world()
+    return [...elements, ...groups, ...flows].some(item => item.id === id && item.draft !== undefined)
+  }
+
   /**
    * Several elements share one edit with no opening values to check. Only components can group or combine.
    * The selection names elements by the ids the map shows, which on the current revision are their stored ids.
    */
   function selectionWrites(ids: readonly string[]): SelectionWrites | undefined {
-    if (!deps.live() || edit === undefined) return undefined
+    if (!deps.live() || edit === undefined || ids.some(hasNoRecord)) return undefined
     const members = deps.world().elements.filter(element => ids.includes(element.id))
     if (members.length !== ids.length) return undefined
     const [id, ...alsoIds] = ids
@@ -58,7 +65,7 @@ export function createAuthoring(host: HTMLElement, map: IsoMap, data: WebDataSou
 
   /** The hooks of one element's pane. A pane that shows no stored element, such as a placement group, gets none. */
   function paneWrites(selectedId: string | undefined): PaneWrites {
-    if (!deps.live() || selectedId === undefined) return {}
+    if (!deps.live() || selectedId === undefined || hasNoRecord(selectedId)) return {}
     return {
       onRead: readPane,
       ...(add === undefined ? {} : {
@@ -72,10 +79,9 @@ export function createAuthoring(host: HTMLElement, map: IsoMap, data: WebDataSou
         },
       }),
       ...(remove === undefined ? {} : { onRemove: () => remove({ id: selectedId }) }),
-      ...(accept === undefined ? {} : { onAccept: () => accept({ id: selectedId }) }),
       ...(edit === undefined ? {} : {
         onEdit: (input, original) => edit({ id: selectedId, ...input, original }),
-        parents: deps.world().elements.filter(element => element.kind === 'container')
+        parents: deps.world().elements.filter(element => element.kind === 'container' && element.draft === undefined)
           .map(element => ({ id: element.id, title: element.title }))
           .sort((left, right) => left.title.localeCompare(right.title) || left.id.localeCompare(right.id)),
       }),
@@ -84,13 +90,13 @@ export function createAuthoring(host: HTMLElement, map: IsoMap, data: WebDataSou
 
   /** A flow's pane saves its changed wording and tags with one edit of the flow's id. */
   function flowWrites(id: string): FlowWrites | undefined {
-    if (!deps.live() || edit === undefined) return undefined
+    if (!deps.live() || edit === undefined || hasNoRecord(id)) return undefined
     return { onRead: deps.repaint, onEdit: (changes, original) => edit({ id, ...changes, original }) }
   }
 
   /** A group's pane saves the same way. Remove deletes the group's document; the next world update empties the selection. */
   function groupWrites(id: string): GroupWrites | undefined {
-    if (!deps.live() || edit === undefined) return undefined
+    if (!deps.live() || edit === undefined || hasNoRecord(id)) return undefined
     return {
       onRead: deps.repaint,
       onEdit: (changes, original) => edit({ id, ...changes, original }),
@@ -102,7 +108,6 @@ export function createAuthoring(host: HTMLElement, map: IsoMap, data: WebDataSou
     if (!deps.live()) return {}
     return {
       onRead: deps.repaint,
-      ...(accept === undefined ? {} : { onAccept: () => accept({ id: source, relation: target }) }),
       ...(edit === undefined ? {} : { onEdit: (input, original) => edit({ id: source, relation: target, ...input, original }) }),
       // A relationship's id is its position among the relationships. Once one is removed that id names
       // another relationship, so the selection is emptied instead of following it.
@@ -110,5 +115,5 @@ export function createAuthoring(host: HTMLElement, map: IsoMap, data: WebDataSou
     }
   }
 
-  return { paneWrites, relationWrites, groupWrites, flowWrites, selectionWrites, ...gestures }
+  return { paneWrites, relationWrites, groupWrites, flowWrites, selectionWrites }
 }

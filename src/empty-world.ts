@@ -1,20 +1,22 @@
-import type { ArchitectureGraph, ArchitectureModel } from './types.ts'
+import type { ArchitectureGraph, ArchitectureModel, C4Kind } from './types.ts'
 
 /** Nothing to draw yet: a viewer shows scanner setup guidance instead of empty ground. */
 export function isEmptyWorld(world: Pick<ArchitectureGraph | ArchitectureModel, 'elements'>): boolean {
   return world.elements.length === 0
 }
 
-export function hasComponents(world: Pick<ArchitectureGraph | ArchitectureModel, 'elements'>): boolean {
-  return world.elements.some(element => element.kind === 'component')
+export function hasComponents({ elements }: { elements: readonly { kind: C4Kind }[] }): boolean {
+  return elements.some(element => element.kind === 'component')
 }
 
 /**
  * Scans write evidence, never prose: while the map has components and no element has a description or an
- * overview, nobody has curated it yet and it is still the first scan.
+ * overview, nobody has curated it yet and it is still the first scan. The text of what drafts plan says nothing
+ * about the parts that exist.
  */
 export function awaitsCuration(world: Pick<ArchitectureGraph | ArchitectureModel, 'elements'>): boolean {
-  return hasComponents(world) && world.elements.every(element => !element.description && element.overview.trim() === '')
+  const elements = world.elements.filter(element => !('origin' in element && element.origin === 'draft'))
+  return hasComponents({ elements }) && elements.every(element => !element.description && element.overview.trim() === '')
 }
 
 export const noComponentsTitle = 'No component found!'

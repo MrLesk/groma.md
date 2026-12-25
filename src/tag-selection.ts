@@ -1,3 +1,4 @@
+import { namedPartIds } from './drafts/part-ids.ts'
 import { knownTags } from './tags.ts'
 import { ancestorIds, parentOfElements, type ParentOf } from './viewers/relationship-text.ts'
 import type { AnnotatedArchitectureModel, AnnotatedElement, AnnotatedRelationship, ArchitectureFlow, ArchitectureGraph } from './types.ts'
@@ -112,7 +113,7 @@ export function selectByTags(world: ArchitectureGraph, focus: TagFocus): TagSele
  * Exports lit elements and their parents. A relationship stays when both ends stay.
  * A flow stays when all its steps stay and it carries no excluded tag. A group stays when one of
  * its members stays, so the name and tags of a group nobody exported are not published.
- * Draft ids pass through unchanged.
+ * A draft stays when every part it names stays, because its text is about all of them.
  * Scan findings are left out, because they name source files across the whole project.
  */
 export function subsetByTags(world: AnnotatedArchitectureModel, focus: TagFocus): AnnotatedArchitectureModel {
@@ -122,12 +123,17 @@ export function subsetByTags(world: AnnotatedArchitectureModel, focus: TagFocus)
   const relationshipIds = new Set(relationships.map(relationship => relationship.id))
   const elements = world.elements.filter(element => kept.has(element.representationId))
   const groupsWithMembers = new Set(elements.map(element => element.group))
+  const groups = world.groups.filter(group => groupsWithMembers.has(group.id))
+  const nameable = new Set([...kept, ...groups.map(group => group.id)])
   return {
     flows: world.flows.filter(flow => !hasExcludedTag(flow.tags ?? [], focus)
       && flow.steps.every(step => relationshipIds.has(step.relationshipId))),
     // The members of a group with an excluded tag are all left out, so that group goes with them.
-    groups: world.groups.filter(group => groupsWithMembers.has(group.id)),
-    drafts: world.drafts,
+    groups,
+    drafts: world.drafts.filter(draft => {
+      const named = [...namedPartIds(draft)]
+      return named.length > 0 && named.every(id => nameable.has(id))
+    }),
     elements: elements.map(element => ({ ...element, children: element.children.filter(child => kept.has(child)) })),
     relationships,
   }

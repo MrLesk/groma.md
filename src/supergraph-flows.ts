@@ -35,16 +35,23 @@ export function hasSuperprojectFlow(repositoryRoot: string, id: string): boolean
   return GromaFileSystem.find(repositoryRoot)?.exists(`flows/${id}.md`) === true
 }
 
+/** What the drafts of a combined map only plan, addressed as the links of one superproject address what exists. Only flows of groma 1.0.0 lead there. */
+export interface PlannedForFlows {
+  elements: SuperprojectLinkIndex['hiddenElements']
+  connections: { source: string; target: string }[]
+}
+
+/** `hidden` are elements that a step can lead to and this map does not show; a flow with such a step is left out. */
 function buildFlowResolutionModel(
   index: SuperprojectLinkIndex,
   relationships: readonly AnnotatedRelationship[],
-  { resolvesHidden = false } = {},
+  hidden: SuperprojectLinkIndex['hiddenElements'] = [],
 ): FlowResolutionModel {
-  const elements = aliasedSuperElements(index)
-  const ends = relationships.map(rel => ({ sourceId: rel.source, targetId: rel.target }))
-  if (!resolvesHidden) return { elements, relationships: ends }
-  const hidden = new Set(index.hiddenElements.map(element => element.id))
-  return { elements: [...elements, ...index.hiddenElements], relationships: ends, hidden }
+  return {
+    elements: [...aliasedSuperElements(index), ...hidden],
+    relationships: relationships.map(rel => ({ sourceId: rel.source, targetId: rel.target })),
+    hidden: new Set(hidden.map(element => element.id)),
+  }
 }
 
 function requireFlowConcept(document: ArchitectureDocument): ArchitectureDocument {
@@ -62,7 +69,7 @@ export function qualifyFlow(projectKey: string, flow: ArchitectureFlow): Archite
   return { ...flow, id: sliceQualifiedId(projectKey, flow.id), sourceFilename: sliceQualifiedFile(projectKey, flow.sourceFilename) }
 }
 
-async function readSuperprojectFlowDocuments(
+export async function readSuperprojectFlowDocuments(
   filesystem: GromaFileSystem,
   onFilesystemAccess?: FilesystemAccessHandler,
 ): Promise<ArchitectureDocument[]> {
@@ -83,16 +90,19 @@ async function readSuperprojectFlowDocuments(
  */
 export function loadSuperprojectFlows(
   superproject: LoadedSuperproject,
+  documents: readonly ArchitectureDocument[],
   relationships: readonly AnnotatedRelationship[],
-  options: { onFilesystemAccess?: FilesystemAccessHandler; skipBroken?: boolean; review?: boolean } = {},
+  options: { planned: PlannedForFlows; skipBroken?: boolean; review?: boolean },
 ): Promise<{ flows: ArchitectureFlow[]; unresolved: UnresolvedFlowStep[] }> {
   return readingSuperproject(superproject.key, async () => {
-    const filesystem = GromaFileSystem.find(superproject.root)
-    const documents = filesystem === undefined ? [] : await readSuperprojectFlowDocuments(filesystem, options.onFilesystemAccess)
-    if (documents.length === 0) return { flows: [], unresolved: [] }
     // The opened root's flows are authored on this map. A nested superproject's own map still shows a flow
-    // that steps onto an element hidden here, so this map leaves that flow out.
-    const flowModel = buildFlowResolutionModel(superproject.linkIndex, relationships, { resolvesHidden: superproject.key !== 'root' })
+    // that steps onto an element hidden here, so this map leaves that flow out. A flow of groma 1.0.0 can also
+    // lead over something that is only planned; it waits until that is built.
+    const { planned } = options
+    const hidden = superproject.key === 'root' ? [] : superproject.linkIndex.hiddenElements
+    const flowModel: FlowResolutionModel = {
+      ...buildFlowResolutionModel(superproject.linkIndex, relationships, [...hidden, ...planned.elements]), planned: planned.connections,
+    }
     const unresolved: UnresolvedFlowStep[] = []
     const flows = options.skipBroken
       ? documents.flatMap(doc => {

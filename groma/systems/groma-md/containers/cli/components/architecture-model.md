@@ -35,6 +35,8 @@ groma:
       file: src/icons.ts
     - scanner: typescript
       file: src/origin.ts
+    - scanner: typescript
+      file: src/record-ids.ts
   color: blue
   icon: core
 description: Validates C4 elements, OKF metadata, tags, colors, icons, and origins

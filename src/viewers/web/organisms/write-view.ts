@@ -100,7 +100,7 @@ export function isTagsField(field: WriteField): field is TagsField {
 export interface WriteView {
   /**
    * What the button that approves the write says: Save, unless another word tells better what happens
-   * (Accept, Remove, Create group). No other control of the view writes.
+   * (Remove, Create group). No other control of the view writes.
    */
   approveLabel: string
   /** What the write needs from the person, in the order shown. A write that needs nothing has none. */
