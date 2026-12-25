@@ -37,8 +37,13 @@ and are not generated or overwritten.
 
 Regenerating the root index replaces its listing and keeps its frontmatter, so
 a `title`, `description`, or `license` added for the bundle stays. groma.md
-loads a bundle whatever `okf_version` it declares and never changes the
-declared version. Only a new index declares 0.3.
+loads a bundle whatever `okf_version` it declares, and a new index declares 0.3.
+
+groma.md 1.0 and earlier declared 0.2. Running `groma init` in such a project
+changes the declaration to 0.3. The records stay as they are, because groma.md
+never wrote a field that the two versions read differently. No other command
+changes a declared version, and `groma init` leaves versions other than 0.2
+alone.
 
 The index is OKF navigation, not a C4 element. Ordinary Markdown readers can
 browse its links; Groma's architecture model still reads concept metadata.

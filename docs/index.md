@@ -11,7 +11,8 @@ lists Backlog.md, its CLI is available and Backlog.md is not
 yet initialized, the same command initializes Backlog.md and writes its
 AGENTS.md CLI nudge. Existing Git and
 Backlog.md projects stay unchanged. Running it again edits the current project
-name, keeps the chosen root, and refreshes groma.md's managed agent instructions.
+name, keeps the chosen root, refreshes groma.md's managed agent instructions,
+and [moves an older project to OKF 0.3](component-markdown.md#bundle-and-project-profile).
 
 Interactive setup adds Backlog.md for tasks when its CLI is installed, and
 otherwise offers to install it, with yes preselected. Adding it writes it to
@@ -19,9 +20,12 @@ otherwise offers to install it, with yes preselected. Adding it writes it to
 Tasks section above the scanners. A step that fails is reported and setup
 continues. When the
 architecture has no observed components, it can run the first scan and open
-either viewer. The terminal setup from `groma view` and the browser setup page
-from `groma web` use the same repository initialization. The resulting
-`project.md` belongs to the project owner.
+either viewer. A project that already has them keeps its choices: running
+`groma init` again adds no Backlog.md and no scanner, and
+[`groma plugin add`](config.md#commands) adds either one later. The terminal
+setup from `groma view` and the browser setup page from `groma web` use the
+same repository initialization. The resulting `project.md` belongs to the
+project owner.
 
 Without a terminal, pass both values explicitly. This form also initializes
 Git when needed, and Backlog.md when `config.json` already lists it:
