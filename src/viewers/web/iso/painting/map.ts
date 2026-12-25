@@ -50,8 +50,6 @@ export interface IsoMap {
   setLitRoutes(litRouteIds: ReadonlySet<string>, onPath: (id: string) => boolean, focusedRouteId?: string): void
   /** What a click on this target selects: the group whose zone it lies on, else the element, route or placement group it belongs to. */
   hitId(target: EventTarget | null): string | undefined
-  /** The element this target belongs to, for a gesture that drops onto or starts from one. A group's zone counts as the container it lies on. */
-  hitElementId(target: EventTarget | null): string | undefined
   /** True when a click hit nothing but the sheet. */
   isSheet(target: EventTarget | null): boolean
   /** True when a click or key target is the project plate's pencil action. */
@@ -346,10 +344,6 @@ export function createMap(host: HTMLElement): IsoMap {
       if (!(target instanceof Element)) return undefined
       const hit = target.closest<HTMLElement>('[data-group], [data-id]')
       return hit?.dataset.group ?? hit?.dataset.id
-    },
-    hitElementId(target) {
-      if (!(target instanceof Element)) return undefined
-      return target.closest<HTMLElement>('[data-id]')?.dataset.id
     },
     isSheet(target) {
       return target === root || target === cameraLayer.element

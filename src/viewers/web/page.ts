@@ -19,7 +19,6 @@ import { AUTO_THEME, shownTheme, type ThemeDefinition } from '../../themes/defin
 import { cssBlock, webFontFamily } from './atoms/theme.ts'
 import { addDialogCss } from './chrome/add.ts'
 import { creditsControl, creditsCss } from './chrome/credits.ts'
-import { editorCss } from './editing/gestures.ts'
 import { emptyState, emptyStateCss } from './chrome/empty.ts'
 import { mapDebugCss } from './chrome/map-debug.ts'
 import { mapViewControl, mapViewCss } from './chrome/map-view.ts'
@@ -311,7 +310,7 @@ const style = `
   }
 ${floatingBarCss}${chromeCss}${anchoredPopoverCss}${creditsCss}${motionCss}${revisionCss}${searchCss}${highlightCss}${sourceCss}${fileDiffCss}${taskDiffCss}${comparisonDetailsCss}${hierarchyComparisonCss}${comparisonControlCss}${backlogMarkCss}${workBadgeCss}${workDetailsCss}${flowRowCss}${mapCss}${pinsCss}${workCss}${tipCss}${projectEditorCss}
 ${emptyStateCss}
-${addDialogCss}${editorCss}
+${addDialogCss}
 ${relationshipCardCss}${selectionDetailsCss}${writeFormCss}${writeViewCss}${factRowCss}${tagsFieldCss}${mapDebugCss}${detailsPanelCss}${tagFocusCss}${tagListCss}${mapViewCss}${c4FilterCss}${choiceFieldCss}${colorSwatchesCss}${iconPickerCss}${glyphCss}${mobileMapCss}`
 
 function legend(): string {

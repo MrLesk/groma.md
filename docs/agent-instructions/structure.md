@@ -8,12 +8,12 @@ The first scan with source files creates one project-named system when none is
 declared. Scans preserve existing systems and containers; source groups cannot
 create additional systems or application boundaries. A component with a known
 system but no identifiable container appears in an Unidentified container group.
-Hand-proposed software stays a ghost draft until a scan matches it
-and it is accepted. Actors and external systems are stable declarations of what
-the scanner cannot see.
+Actors and external systems are stable declarations of what the scanner cannot
+see.
 
 Add a virtual component to explain a manual step or another responsibility
-that no source shows. Scan code that exists and draft software that is planned.
+that no source shows. Scan code that exists, and plan software that does not
+exist yet with `groma agent-instructions draft`.
 A virtual component is stable and owns no file. The web map draws it as a
 flat plate. The terminal draws a stable component and its details say `virtual`.
 
@@ -45,16 +45,14 @@ flat plate. The terminal draws a stable component and its details say `virtual`.
 | `groma add actor <name> --overview <markdown>` | the name of a new person |
 | `groma add external <name> --overview <markdown>` | the name of a new outside system; `--technology` is optional |
 | `groma add component <name> --parent <container-id> --overview <prose>` | a virtual component in an internal container, with optional `--description` and `--technology` |
-| `groma draft <system\|container\|component> <name> --overview <markdown>` | a new name; containers and components also require `--parent <id>`, which a system refuses |
-| `groma accept <id>` | a ghost element ID (a draft component with scanned code, or a draft container/system holding scanned or stable descendants); scans first when needed |
-| `groma remove <id>` | an actor, external system, ghost, unused draft, virtual component, or empty system/container |
+| `groma remove <id>` | an actor, external system, virtual component, or empty system/container |
 
 A group ID is the container's ID followed by the kebab-case group name, such as
 `api-order-checks`. `groma view --plain <component>` shows it as
-`group:<group-id>`, and `groma view <group-id>` prints the group's record. A
-ghost is written at the path it will keep. To remove a scanned component,
-delete its source files and run `groma scan` first. Removal refuses while
-flows, incoming relationships, or children depend on the element.
+`group:<group-id>`, and `groma view <group-id>` prints the group's record. To
+remove a scanned component, delete its source files and run `groma scan` first.
+Removal refuses while flows, incoming relationships, children, or a draft
+depend on the element.
 
 These commands validate the complete change before writing. Do not edit
 architecture Markdown with generic file tools. Combine, detach, move, group,
@@ -137,8 +135,8 @@ nothing else needs editing. An external system renames the same way, into
 `externals/<new-id>.md`.
 
 The value is normalized to kebab-case, so the ID the result prints is the
-authoritative one. A taken ID (an element's, a flow's, a group's or a
-draft's), a reserved document name, and the command word `relation` are
+authoritative one. A taken ID (an element's, a flow's, a group's, a draft's or
+a drafted part's), a reserved document name, and the command word `relation` are
 refused, and the rename is
 its own edit, separate from a combine, move or detach. The result prints
 `replaced: <old-id> -> <new-id>`; record it in the Backlog task as

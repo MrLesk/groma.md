@@ -2,7 +2,6 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hostedBacklogVersion } from '@groma/work-source-backlog'
 
-import { statusOf } from './architecture-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { backlogInitialized, initializeBacklog } from './work/backlog-cli.ts'
 import { createClackInitUi } from './init-command-ui.ts'
@@ -293,10 +292,7 @@ async function offerFirstScan(
 
 async function hasObservedComponents(repositoryRoot: string): Promise<boolean> {
   const records = await loadArchitecture(repositoryRoot)
-  return records.documents.some(document => {
-    return c4Kind(document.frontmatter.type) === 'component'
-      && statusOf(document.frontmatter, document.sourceFilename) === 'stable'
-  })
+  return records.documents.some(document => c4Kind(document.frontmatter.type) === 'component')
 }
 
 export async function runInitCommand(

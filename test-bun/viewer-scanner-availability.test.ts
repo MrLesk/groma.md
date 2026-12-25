@@ -58,7 +58,7 @@ test.concurrent('empty scanning does not write saved data or start scan callback
   try {
     await writeGromaConfig(root, { scanners: [], workSources: [] })
     const before = await snapshot(root)
-    expect(await scanRepository(root)).toEqual({ created: 0, refreshed: 0, matched: 0 })
+    expect(await scanRepository(root)).toEqual({ created: 0, refreshed: 0 })
     const watcher = await watchScan(root, { onFold() { throw new Error('empty scanner selection ran') } })
     await watcher.close()
     expect(await snapshot(root)).toEqual(before)

@@ -1,12 +1,15 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import { buildArchitectureModel, draftRecordOf } from './architecture-model.ts'
+import { buildArchitectureModel } from './architecture-model.ts'
+import { withPlannedParts } from './drafts/graph.ts'
+import { draftsIn, storedDrafts } from './drafts/stored-drafts.ts'
+import { withDirectChildren } from './element-children.ts'
 import { reviewRepositoryLinks } from './lint-drift.ts'
 import { moveBlocker } from './movable.ts'
 import { resolveFlows } from './flow-model.ts'
 import { resolveGroups } from './group-model.ts'
-import { elementOrigin, relationshipOrigin } from './origin.ts'
+import { elementOrigin } from './origin.ts'
 import type {
   AnnotatedArchitectureModel,
   AnnotatedElement,
@@ -15,22 +18,6 @@ import type {
   UnresolvedFlowStep,
   ArchitectureRelationship,
 } from './types.ts'
-
-export function withDirectChildren(elements: AnnotatedElement[]): AnnotatedElement[] {
-  const childrenByParent = new Map<string, string[]>()
-
-  for (const element of elements) {
-    if (element.parent === null) continue
-    const children = childrenByParent.get(element.parent) ?? []
-    children.push(element.representationId)
-    childrenByParent.set(element.parent, children)
-  }
-
-  return elements.map(element => ({
-    ...element,
-    children: (childrenByParent.get(element.representationId) ?? []).sort(),
-  }))
-}
 
 /** File footprint counts come from durable interactions, not a persisted analysis graph. */
 function connectionCounts(relationships: readonly ArchitectureRelationship[]): Map<string, { dependencies: number; dependents: number }> {
@@ -59,18 +46,23 @@ function optionalAnnotatedFields(element: ReturnType<typeof buildArchitectureMod
     ...(element.tags === undefined ? {} : { tags: element.tags }),
     ...(element.color === undefined ? {} : { color: element.color }),
     ...(element.icon === undefined ? {} : { icon: element.icon }),
-    ...(element.draft === undefined ? {} : { draft: element.draft }),
   }
 }
 
-/** Resolves the stored records into the elements, relationships, groups and flows a viewer reads. */
-export function annotateArchitecture(
-  records: ArchitectureRecords,
-  options: { model?: ArchitectureModel; reviewRoot?: string } = {},
-): AnnotatedArchitectureModel {
+interface AnnotateOptions {
+  model?: ArchitectureModel
+  reviewRoot?: string
+}
+
+/** Resolves the stored records into the elements, relationships, groups and flows a viewer reads, with what the drafts plan. */
+export function annotateArchitecture(records: ArchitectureRecords, options: AnnotateOptions = {}): AnnotatedArchitectureModel {
+  return withPlannedParts(annotateCurrentArchitecture(records, options))
+}
+
+/** The same without what the drafts plan. A combined map adds that once, for all its projects. */
+export function annotateCurrentArchitecture(records: ArchitectureRecords, options: AnnotateOptions = {}): AnnotatedArchitectureModel {
   const model = options.model ?? buildArchitectureModel(records.documents)
   const counts = connectionCounts(model.relationships)
-  const byId = new Map(model.elements.map(element => [element.id, element]))
   const documents = new Map(records.documents.map(document => [document.sourceFilename, document]))
   const unresolvedFlowSteps: UnresolvedFlowStep[] = []
   const staleRelationships = options.reviewRoot === undefined
@@ -102,21 +94,17 @@ export function annotateArchitecture(
     ...(unresolvedFlowSteps.length && { unresolvedFlowSteps }),
     flows,
     groups: groups.map(({ memberIds, sourceFilename, ...group }) => group),
-    drafts: records.drafts.map(document => draftRecordOf(document).id).sort(),
+    drafts: draftsIn(storedDrafts(records, model, groups)),
     elements: withDirectChildren(elements),
-    relationships: model.relationships.map((relationship, index) => {
-      const source = byId.get(relationship.sourceId)!
-      return {
-        id: `relationship:${index}`,
-        source: relationship.sourceId,
-        target: relationship.targetId,
-        connections: relationship.connections,
-        description: relationship.description,
-        technology: relationship.technology,
-        origin: relationshipOrigin(relationship.status),
-        ...(source.draft === undefined ? {} : { draft: source.draft }),
-      }
-    }),
+    relationships: model.relationships.map((relationship, index) => ({
+      id: `relationship:${index}`,
+      source: relationship.sourceId,
+      target: relationship.targetId,
+      connections: relationship.connections,
+      description: relationship.description,
+      technology: relationship.technology,
+      origin: 'observed',
+    })),
   }
 }
 

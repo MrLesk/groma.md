@@ -1,6 +1,6 @@
 import type { PluginSettings, PluginSettingsAction } from '../../plugins/settings-model.ts'
 import type { SavedAsset } from '../../assets.ts'
-import type { AcceptInput, AddInput, DraftInput, EditArchitectureInput, RemoveInput } from '../../authoring.ts'
+import type { AddInput, EditArchitectureInput, RemoveInput } from '../../authoring.ts'
 import type { WorkItemDetails } from '../../types.ts'
 import { PUBLISHED_EVENT, PUBLISHED_VERSION_EVENT } from './payload.ts'
 import type { WebBootPayload, WebDelivery, WebPayload, WebRevision, WebWorkPayload } from './payload.ts'
@@ -20,12 +20,10 @@ export interface WebDataSource {
   readTask(id: string): Promise<WorkItemDetails>
   readTaskDiff(id: string): Promise<TaskDiffPayload>
   /** The writers, absent in the published delivery, which has none. */
-  draft?(input: DraftInput): Promise<void>
   /** Resolves to the id of the record it added. */
   add?(input: AddInput): Promise<string>
   remove?(input: RemoveInput): Promise<void>
   edit?(input: EditArchitectureInput): Promise<void>
-  accept?(input: AcceptInput): Promise<void>
   uploadAsset?(file: File): Promise<SavedAsset>
   subscribe(handlers: {
     world(payload: WebPayload): void
@@ -93,12 +91,10 @@ const livePluginSettings: Pick<WebDataSource, 'readPluginSettings' | 'changePlug
 }
 
 /** The writers of a live map. Without them the map offers no write controls, as for a published one. */
-const liveWriters: Pick<WebDataSource, 'draft' | 'add' | 'remove' | 'edit' | 'accept' | 'uploadAsset'> = {
-  draft: input => send('draft', input),
+const liveWriters: Pick<WebDataSource, 'add' | 'remove' | 'edit' | 'uploadAsset'> = {
   add: input => sendForId('add', input),
   remove: input => send('remove', input),
   edit: input => send('edit', input),
-  accept: input => send('accept', input),
   async uploadAsset(file) {
     const form = new FormData()
     form.set('file', file)

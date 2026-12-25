@@ -124,7 +124,7 @@ function primaryWriteSliceKey(
 
 function localizeWriteInput(sliceKey: string, candidate: Record<string, unknown>): Record<string, unknown> {
   const localInput: Record<string, unknown> = { ...candidate }
-  for (const field of ['id', 'parent', 'relation', 'group', 'draft', 'newId'] as const) {
+  for (const field of ['id', 'parent', 'relation', 'group', 'newId'] as const) {
     if (typeof localInput[field] === 'string') {
       localInput[field] = stripEndpointSlice(sliceKey, localInput[field] as string)
     }

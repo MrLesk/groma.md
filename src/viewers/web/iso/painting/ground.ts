@@ -86,9 +86,8 @@ export function sheetSvg(scene: ProjectedScene): SvgNode[] {
 }
 
 /**
- * A zone selects what it draws when a person clicks anywhere on it. A stored group's zone carries
- * `data-group`, not `data-id`, so a gesture that needs the element under the pointer still finds the
- * container the zone lies on. The zone of the placement group carries `data-id`, as an element does.
+ * A zone selects what it draws when a person clicks anywhere on it. The zone of a group carries `data-group`, because
+ * a group is no element. The zone of the placement group carries `data-id`, as an element does.
  */
 function zoneGroup({ zone, polygon, text }: ProjectedZone, view: ProjectionView, zoom: number, still?: Still): SvgNode {
   const attributes: Record<string, string> = { 'data-zone': zone.key, ...colorAttribute(zone) }

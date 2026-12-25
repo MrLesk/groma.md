@@ -1,6 +1,7 @@
 import { changedEdit, type EditValues } from '../../../authoring-conflict.ts'
+import { removalBlocker } from '../../../removable.ts'
 import { carriedTags, knownTags } from '../../../tags.ts'
-import type { AnnotatedGroup, ArchitectureFlow, ArchitectureGraph } from '../../../types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedGroup, ArchitectureFlow, ArchitectureGraph } from '../../../types.ts'
 import { tagChanges, type TagsField } from '../tags/tags-field.ts'
 import { colorChoices } from './color-swatches.ts'
 import { iconChoices } from './icon-picker.ts'
@@ -76,11 +77,6 @@ export function addComponentEntry(add: NonNullable<PaneWrites['onAddComponent']>
   }
 }
 
-/** Accept: a matched ghost or a draft relationship becomes stable through the same accept input as the CLI. */
-export function acceptEntry(title: string, accept: () => Promise<void>): WriteEntry {
-  return { label: 'Accept', view: { approveLabel: 'Accept', fields: [], question: `Accept ${title}?`, write: accept } }
-}
-
 /**
  * Remove: takes the record out of the architecture. `whatStays` is said after the question where a person
  * could fear losing more than the record, as with the components of a group.
@@ -123,8 +119,9 @@ export function colorAndIconFields(records: readonly { color?: string; icon?: st
 }
 
 /** Edit of a group's wording, tags and appearance. Remove above the fields deletes the group and leaves its members. */
-export function groupEditEntry(group: AnnotatedGroup, world: ArchitectureGraph, writes: GroupWrites): WriteEntry {
-  const others = writes.onRemove === undefined ? [] : [removeEntry(group.title, writes.onRemove, 'Its components stay.')]
+export function groupEditEntry(group: AnnotatedGroup, world: AnnotatedArchitectureModel, writes: GroupWrites): WriteEntry {
+  const others = writes.onRemove === undefined || removalBlocker(world, group.id) !== undefined
+    ? [] : [removeEntry(group.title, writes.onRemove, 'Its components stay.')]
   const fields = [...wordingAndTagFields(group, world, { overviewRequired: false }), ...colorAndIconFields([group])]
   return editEntry(fields, writes.onEdit, others)
 }

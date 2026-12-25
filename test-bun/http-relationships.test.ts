@@ -156,7 +156,7 @@ for (const [name, endpoints, sent, label] of matches) {
   test.concurrent(`a request reaches ${name}`, () => {
     expect(derive(endpoints, [sent])).toEqual([{
       source: client, target: talks, description: `Calls HTTP endpoint: ${label}`,
-      technology: 'client, server', status: 'stable', authored: false,
+      technology: 'client, server', authored: false,
     }])
   })
 }

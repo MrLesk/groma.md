@@ -8,11 +8,12 @@ import { loadArchitecture } from '../src/architecture-reader.ts'
 import { loadAnnotatedArchitecture, reconcileScanObservations } from '../src/core.ts'
 import type { StructuralResult } from '../src/curate.ts'
 import { editArchitecture } from '../src/edit.ts'
-import { draftElement } from '../src/draft.ts'
+import { storeDraft } from '../src/drafts/store.ts'
 import { addFlow } from '../src/flow-authoring.ts'
 import { requireGromaMapping } from '../src/okf-profile.ts'
 import { addRelation } from '../src/relation.ts'
 import type { AnnotatedArchitectureModel } from '../src/types.ts'
+import { storeElement } from './helpers.ts'
 
 /** One scanned project with two components, so a rename has children and siblings to keep. */
 function observation() {
@@ -213,10 +214,10 @@ test.concurrent('Unicode IDs survive authoring, parent references, flow links, a
   try {
     const actor = await addThing(root, { thing: 'actor', name: 'Студент', overview: 'Starts a request.' })
     const external = await addThing(root, { thing: 'external', name: 'Склад', overview: 'Stores the result.' })
-    const draft = await addThing(root, { thing: 'draft', name: 'План', overview: 'Handle the request.' })
-    const system = await draftElement(root, { kind: 'system', name: 'Система', overview: '' })
-    const container = await draftElement(root, { kind: 'container', name: '应用', parent: system, overview: '' })
-    const component = await draftElement(root, { kind: 'component', name: 'परीक्षण', parent: container, draft, overview: '' })
+    const system = await storeElement(root, { kind: 'system', name: 'Система' })
+    const container = await storeElement(root, { kind: 'container', name: '应用', parent: system })
+    const component = await storeElement(root, { kind: 'component', name: 'परीक्षण', parent: container })
+    const { id: draft } = await storeDraft(root, '---\ntitle: План\n---\n\n## Parts\n\n- [परीक्षण](परीक्षण): Handle the request.\n- [应用](应用)\n  - **Вход**\n')
     expect([actor, external, draft, system, container, component]).toEqual(['студент', 'склад', 'план', 'система', '应用', 'परीक्षण'])
     await addRelation(root, { source: actor, target: component, description: 'Starts processing', technology: 'Browser' })
     const link = async (id: string) => path.posix.relative('groma/flows', (await documentOf(root, id))!)
@@ -229,7 +230,9 @@ test.concurrent('Unicode IDs survive authoring, parent references, flow links, a
     await editArchitecture(root, { id: component, newId: 'Обработка' })
 
     const after = await loadAnnotatedArchitecture(root)
-    expect(element(after, 'обработка')).toMatchObject({ parent: container, draft })
+    expect(element(after, 'обработка')).toMatchObject({ parent: container })
+    expect(element(after, 'вход')).toMatchObject({ parent: container, origin: 'draft', draft })
+    expect(after.drafts[0]?.parts).toContainEqual({ state: 'current', id: 'обработка', change: 'Handle the request.' })
     expect(element(after, container)?.parent).toBe(system)
     expect(after.flows.find(item => item.id === flow)?.steps).toEqual([
       expect.objectContaining({ source: actor, target: 'обработка' }),

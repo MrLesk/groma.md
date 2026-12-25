@@ -11,6 +11,7 @@ import {
   readFile,
   realpath,
   rename,
+  rmdir,
   stat,
   unlink,
   writeFile,
@@ -288,8 +289,12 @@ export class GromaFileSystem {
   async removeSource(sourceFilename: string): Promise<void> {
     await this.withAccess(async () => {
       const relative = this.relative(sourceFilename)
+      const topLevel = relative.split('/')[0]!
       await unlink(this.absolute(relative))
-      if (!relative.includes('/') && relative.endsWith('.md')) await this.refreshIndex()
+      // A hidden file, such as the one macOS leaves in a folder that was looked at, keeps the folder.
+      const leavesEmptyFolder = topLevel !== relative && (await readdir(this.absolute(topLevel))).length === 0
+      if (leavesEmptyFolder) await rmdir(this.absolute(topLevel))
+      if (relative.endsWith('.md') && !this.exists(topLevel)) await this.refreshIndex()
     })
   }
 

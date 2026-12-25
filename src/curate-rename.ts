@@ -1,9 +1,9 @@
 import { parseFrontmatter } from 'comark/plugins/frontmatter'
 
 import { inlineLinkTarget, markdownHref, relationshipTargetFilename } from './architecture-markdown.ts'
-import { freeId } from './architecture-model.ts'
 import { architectureElementPath } from './architecture-path.ts'
 import { readDocument, withGromaField } from './markdown-emitter.ts'
+import { freeId } from './record-ids.ts'
 import { requireElement } from './curate-rewrites.ts'
 import type { CurationContext, DocumentWrite } from './curate-rewrites.ts'
 import type { ArchitectureElement } from './types.ts'
@@ -91,12 +91,16 @@ async function repointed(
   return writes
 }
 
-/** Rebase outgoing links and repoint incoming links, preserving the same Markdown destinations. */
+/**
+ * Rebase outgoing links and repoint incoming links, preserving the same Markdown destinations. A link to an absorbed
+ * record leads to the record that took its place, by the paths of both.
+ */
 export async function linkWrites(
   context: CurationContext,
   rewrites: readonly DocumentWrite[],
+  absorbed: ReadonlyMap<string, string> = new Map(),
 ): Promise<DocumentWrite[]> {
-  const moves = movesOf(rewrites)
+  const moves = new Map([...movesOf(rewrites), ...absorbed])
   const { documents, flows, drafts, groups } = context.records
   const linked = [...documents, ...flows, ...drafts, ...groups].map(document => document.sourceFilename)
   linked.push(context.filesystem.sourceFilename('project.md'))
@@ -108,12 +112,13 @@ export async function linkWrites(
   ]
 }
 
-/** Group records name their members by link, so those links follow every member that moves. */
-export function groupLinkWrites(
+/** These records again, wherever they link a document that moves. Groups link their members, and drafts the parts they name. */
+export function movedLinkWrites(
   context: CurationContext,
+  linking: readonly { sourceFilename: string }[],
   rewrites: readonly DocumentWrite[],
 ): Promise<DocumentWrite[]> {
-  return repointed(context, context.records.groups.map(document => document.sourceFilename), movesOf(rewrites))
+  return repointed(context, linking.map(record => record.sourceFilename), movesOf(rewrites))
 }
 
 /** A renamed record keeps its meaning, Code and children, and its document moves to the path of the new id. */

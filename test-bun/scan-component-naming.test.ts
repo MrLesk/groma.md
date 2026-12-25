@@ -8,7 +8,6 @@ import { createScanObservation } from '@groma/scanner'
 import { writes } from '../src/authoring.ts'
 import { loadArchitecture } from '../src/architecture-reader.ts'
 import { editArchitecture } from '../src/edit.ts'
-import { draftElement } from '../src/draft.ts'
 import { isArchitectureId } from '../src/naming.ts'
 import { componentNames } from '../src/scan-component-naming.ts'
 import { reconcileScanObservations } from '../src/scan-reconciler.ts'
@@ -122,20 +121,6 @@ test.concurrent('file and scanner order share one owner and preserve IDs on late
     const later = await components(roots[0]!)
     expect(later.filter(item => initial.some(prior => prior.id === item.id))).toHaveLength(3)
   } finally { await Promise.all(roots.map(root => rm(root, { recursive: true, force: true }))) }
-})
-
-test.concurrent('matching a draft keeps its identity and draft status', async () => {
-  const root = await repository()
-  try {
-    await cp(path.resolve(import.meta.dir, '../test/fixtures/curation/groma/systems/shop'), path.join(root, 'groma/systems/shop'), { recursive: true })
-    await draftElement(root, { kind: 'container', name: 'Scanner', parent: 'shop', overview: '' })
-    await draftElement(root, { kind: 'component', name: 'Worker', parent: 'scanner', overview: '' })
-    const summary = await reconcileScanObservations(root, [observation(['src/worker.ts'])])
-    expect(summary).toEqual({ created: 0, refreshed: 0, matched: 1 })
-    expect(await components(root)).toEqual([expect.objectContaining({
-      id: 'worker', status: 'draft', code: [{ scanner: 'fixture', file: 'src/worker.ts' }],
-    })])
-  } finally { await rm(root, { recursive: true, force: true }) }
 })
 
 test.concurrent('a new file with a virtual component’s name gets its own component', async () => {

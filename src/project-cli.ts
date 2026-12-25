@@ -10,6 +10,7 @@ import {
   type MountedProject,
 } from './project-discovery.ts'
 import { superprojectTreeIfConfigured } from './supergraph.ts'
+import { hasDraftPage } from './drafts/store.ts'
 import { hasSuperprojectFlow } from './supergraph-flows.ts'
 
 /** Resolves the active Groma repository root from CWD (respecting `.git` boundaries) and optional `--in <project>`. */
@@ -23,7 +24,7 @@ export async function resolveCommandRoot(cwd = process.cwd(), inProject?: string
   return selected.root
 }
 
-/** Ensures CLI writes from a hub-only superproject fail closed unless `--in <project>` names a target repository or the write targets superproject relationships/flows. */
+/** Ensures CLI writes from a hub-only superproject fail closed unless `--in <project>` names a target repository or the write targets superproject relationships, flows or drafts. */
 export async function resolveWriteCommandRoot(
   cwd = process.cwd(),
   inProject?: string,
@@ -32,7 +33,8 @@ export async function resolveWriteCommandRoot(
   const target = await resolveCommandRoot(cwd, inProject)
   if (inProject !== undefined && inProject.trim() !== '') return target
   if (options.allowsSuperprojectHub) return target
-  if (options.targetId !== undefined && hasSuperprojectFlow(target, options.targetId)) return target
+  const { targetId } = options
+  if (targetId !== undefined && (hasSuperprojectFlow(target, targetId) || hasDraftPage(target, targetId))) return target
   const superTree = await superprojectTreeIfConfigured(target)
   if (superTree !== undefined && !superTree.hasBundle) {
     const keys = superTree.allProjects.map(project => project.key).join(', ')

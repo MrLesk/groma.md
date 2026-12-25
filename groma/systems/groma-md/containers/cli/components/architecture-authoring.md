@@ -16,10 +16,6 @@ groma:
     - scanner: typescript
       file: src/edit.ts
     - scanner: typescript
-      file: src/draft.ts
-    - scanner: typescript
-      file: src/accept.ts
-    - scanner: typescript
       file: src/remove.ts
     - scanner: typescript
       file: src/removable.ts
@@ -30,10 +26,11 @@ groma:
 description: Validates and applies explicit architecture write commands
 ---
 
-Applies add, edit, draft, accept, and remove actions through the shared write API. Checks each change before it writes the affected records. CLI edits replace requested fields on the current architecture. Web edits compare the original values of changed fields and report conflicts without saving part of the request. The filesystem layer protects the operation; field comparison and validation remain storage-independent.
+Applies add, edit, draft, accept, and remove actions through the shared write API, and hands draft pages and accepted parts to Drafts. Checks each change before it writes the affected records. CLI edits replace requested fields on the current architecture. Web edits compare the original values of changed fields and report conflicts without saving part of the request. The filesystem layer protects the operation; field comparison and validation remain storage-independent.
 
 ## Relationships
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
 | [src/edit.ts](../../../../../../src/edit.ts) | [src/markdown-emitter.ts](../../../../../../src/markdown-emitter.ts) | Writes architecture records | Function call |
+| [src/authoring.ts](../../../../../../src/authoring.ts) | [src/drafts/store.ts](../../../../../../src/drafts/store.ts) | Stores, approves and accepts drafts | Function call |

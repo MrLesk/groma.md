@@ -1,10 +1,9 @@
 # Viewers
 
 A viewer shows the one architecture world groma.md core already has: observed
-boxes, draft ghosts, and the relationships between them.
-People use a viewer to judge a scan and walk the architecture. Changes and
-ghost acceptance go through `groma draft`, `groma edit` and
-`groma accept`.
+boxes, the parts that drafts plan, and the relationships between them.
+People use a viewer to judge a scan, look at a plan and walk the architecture.
+Changes go through `groma draft`, `groma edit` and `groma accept`.
 
 Viewers are plugins. The TUI is one plugin, not the product. A web page or
 an MCP app would be the same kind of plugin. Core never knows which surface

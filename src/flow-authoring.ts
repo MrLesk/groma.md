@@ -1,5 +1,5 @@
 import { renderFrontmatter } from 'comark/render'
-import { buildArchitectureModel, freeId } from './architecture-model.ts'
+import { buildArchitectureModel } from './architecture-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { withElementLinksAcceptingIds } from './element-links.ts'
 import { resolveFlows } from './flow-model.ts'
@@ -7,6 +7,7 @@ import { GromaFileSystem } from './groma-filesystem.ts'
 import { parsedDocument, readDocument, replaceLeadProse, type TagChanges, withDescription, withTags, withTitle, writeDocument } from './markdown-emitter.ts'
 import { requireText } from './naming.ts'
 import { FLOW_TYPE } from './okf-profile.ts'
+import { freeId } from './record-ids.ts'
 import type { ArchitectureDocument, ArchitectureModel, ArchitectureRecords } from './types.ts'
 
 /** The wording, tags and ordered steps an author can change on a flow record. */

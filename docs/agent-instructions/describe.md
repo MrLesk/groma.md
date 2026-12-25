@@ -35,7 +35,6 @@ of writing guesses. Optional fields need content only when they add meaning.
 | `groma edit <id> <ids...>` | several element IDs | `--add-tags`, `--remove-tags`, `--color`, `--icon` |
 | `groma edit <group-id>` | a group ID | `--title`, `--description`, `--overview`, `--add-tags`, `--remove-tags`, `--color`, `--icon` |
 | `groma edit <flow-id>` | a flow ID | `--title`, `--description`, `--overview`, `--steps`, `--add-tags`, `--remove-tags` |
-| `groma edit <draft-id>` | a draft ID | `--title`, `--overview` |
 | `groma edit project` | the word `project`, meaning the project record | `--title`, `--description`, `--overview` |
 
 `--title` renames the record; its ID stays. An empty `--description` or
@@ -55,6 +54,9 @@ them when the user asks for it. Pick an icon for the area the part is about, nev
 the action it performs: Map drawing takes `map`, not `palette`. `groma view` has no `project` target: the project record is
 `<groma-root>/project.md`. Read that file, and change it only through
 `groma edit project`.
+
+A drafted part has no record yet, so its draft's page changes instead:
+`groma agent-instructions draft`.
 
 ## Description and overview
 
