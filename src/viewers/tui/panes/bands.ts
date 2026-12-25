@@ -1,4 +1,4 @@
-import { isEmptyWorld, hasComponents, noComponentsHint, noComponentsTitle } from '../../../empty-world.ts'
+import { awaitsCuration, firstScanHint, firstScanTitle, hasComponents, isEmptyWorld, noComponentsHint, noComponentsTitle } from '../../../empty-world.ts'
 import { ancestorIds } from '../../relationship-text.ts'
 import { countOf, fitted, textWidth } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
@@ -125,18 +125,31 @@ function stepLine(theme: ViewerTheme, { world, state }: BandFacts, width: number
   return [quietText(theme, place), accent(theme, ends), quietText(theme, left > 0 ? `  ${fitted(action, left)}` : '')]
 }
 
+/**
+ * With nothing lit, what the reader could do next: about a scanner that needs attention, then a first scan, then what else
+ * there is to say about the scanners, then the tasks. The key at the start of a row opens what the row tells about.
+ */
 function noticeLine(theme: ViewerTheme, world: TerminalViewModel, width: number): Line {
+  const isLive = world.revision === undefined
   const notice = world.pluginSettings?.notice
-  if (notice?.message) return [chunk(fitted(`Scanners · ${notice.message}`, width), noticeColor(theme, notice.tone))]
+  const needsAttention = notice?.tone === 'warning' || notice?.tone === 'error'
+  if (isLive && !needsAttention && awaitsCuration(world)) {
+    return [accent(theme, firstScanTitle), plain(theme, fitted(` · ${firstScanHint}`, width - textWidth(firstScanTitle)))]
+  }
+  if (notice?.message) return [bold(theme, 'S'), chunk(fitted(` Scanners · ${notice.message}`, width - 1), noticeColor(theme, notice.tone))]
   if (isEmptyWorld(world)) return []
-  if (world.revision === undefined && !hasComponents(world)) return [plain(theme, fitted(`${noComponentsTitle} · ${noComponentsHint}`, width))]
-  const groups = workGroups(world.work)
-  if (groups.length === 0) return []
-  const counts = groups.map(group => `${group.items.length} ${group.status}`).join(' · ')
-  const tasks = countOf(world.work!.items.length, 'task')
-  return [quietText(theme, `Backlog · ${textWidth(counts) + 10 <= width ? counts : tasks}`)]
+  if (isLive && !hasComponents(world)) return [plain(theme, fitted(`${noComponentsTitle} · ${noComponentsHint}`, width))]
+  return tasksLine(theme, world, width)
 }
 
-export function noticeColor(theme: ViewerTheme, tone: string): ViewerTheme['foreground'] {
+/** How many Backlog tasks have each status, or how many there are when the row is too short for that. */
+function tasksLine(theme: ViewerTheme, { work }: TerminalViewModel, width: number): Line {
+  const groups = workGroups(work)
+  if (groups.length === 0) return []
+  const counts = ` Backlog · ${groups.map(group => `${group.items.length} ${group.status}`).join(' · ')}`
+  return [bold(theme, 'w'), quietText(theme, textWidth(counts) < width ? counts : ` Backlog · ${countOf(work!.items.length, 'task')}`)]
+}
+
+function noticeColor(theme: ViewerTheme, tone: string): ViewerTheme['foreground'] {
   return tone === 'hint' ? theme.syntax.type : theme.modified
 }

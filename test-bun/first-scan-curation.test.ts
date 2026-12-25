@@ -8,9 +8,15 @@ import { initializeGroma } from '../src/initialize.ts'
 import { readRelative, writeTree } from '../test/cli-helpers.ts'
 import { firstScanAgentNote, initializeAgentInstructions } from '../src/agent-instructions.ts'
 import { firstScanHint, firstScanTitle } from '../src/empty-world.ts'
+import type { PluginSettings } from '../src/plugins/settings-model.ts'
+import { viewerTheme } from '../src/viewers/tui/atoms/theme.ts'
+import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
+import { initialState } from '../src/viewers/tui/navigation.ts'
+import { shownMap } from '../src/viewers/tui/navigation-map.ts'
+import { linksLine } from '../src/viewers/tui/panes/bands.ts'
 import { emptyState } from '../src/viewers/web/chrome/empty.ts'
 import type { WebBootPayload } from '../src/viewers/web/payload.ts'
-import { box, worldOf } from './helpers.ts'
+import { SCREEN, box, worldOf } from './helpers.ts'
 
 const unit = { x: 0, y: 0, width: 1, height: 1 }
 const cli = path.resolve(import.meta.dir, '../src/cli.ts')
@@ -39,6 +45,25 @@ test.concurrent('the browser shows the first-scan notice only on a live first sc
   assert.ok(shown.includes(`<p class="hint">${firstScanHint}</p>`))
   assert.match(notice(withProse({ description: 'Holds what a customer wants to buy' })), /<section id="empty"[^>]* hidden>/)
   assert.match(notice(firstScan(), 'a1b2c3'), /<section id="empty"[^>]* hidden>/)
+})
+
+/** The row below the terminal's map that tells what to do next while nothing is lit. */
+function terminalNotice(world: TerminalViewModel): string {
+  const state = initialState(world, SCREEN)
+  const { layout } = shownMap(world, state)
+  const row = linksLine(viewerTheme(), { world, state, lit: undefined, layout }, SCREEN.width)
+  return row.map(part => part.text).join('')
+}
+
+test.concurrent('the terminal shows the first-scan notice only on a live first scan, and a scanner that needs attention before it', () => {
+  const withScanners = (tone: PluginSettings['notice']['tone']) =>
+    terminalNotice({ ...firstScan(), pluginSettings: { notice: { tone, message: 'About the scanners' } } as PluginSettings })
+  const revision = { id: 'a1b2c3', shortId: 'a1b2c3', date: '2026-12-25', subject: 'Scan the shop', body: '' }
+  assert.ok(terminalNotice(firstScan()).includes(firstScanTitle))
+  assert.ok(!terminalNotice(withProse({ description: 'Holds what a customer wants to buy' })).includes(firstScanTitle))
+  assert.ok(!terminalNotice({ ...firstScan(), revision }).includes(firstScanTitle))
+  assert.ok(withScanners('hint').includes(firstScanTitle))
+  assert.ok(withScanners('error').includes('About the scanners'))
 })
 
 test.concurrent('setup directs agents to the plain map and keeps changes in the CLI', async () => {

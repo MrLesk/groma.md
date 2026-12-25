@@ -6,6 +6,7 @@ import {
 } from '@opentui/core'
 import type { CliRenderer, RGBA } from '@opentui/core'
 
+import { fitted } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
 import { DETAILS_PANE_WIDTH, HIERARCHY_PANE_WIDTH, ROWS_ABOVE, ROWS_BELOW, type terminalLayout } from '../layout.ts'
 import { pointerOptions, type PointerHandlers } from '../map/pointer.ts'
@@ -16,6 +17,8 @@ import { accent, plain, quietText, styledLines, type Line, type PaneLines } from
 
 /** Columns a hierarchy row may use: the pane minus its frame. */
 export const HIERARCHY_CONTENT_WIDTH = HIERARCHY_PANE_WIDTH - 2
+/** What a frame needs beside its title. It draws no title at all when that has less room. */
+const TITLE_FRAME = 6
 
 export interface DetailsView {
   title: string
@@ -200,10 +203,11 @@ export function mountScreen(renderer: CliRenderer, handlers: ScreenHandlers): Sc
   // Keep each reading view's position while a source or diff temporarily occupies the pane.
   const readingOffsets = new Map<string, number>()
   let hierarchyOffset = 0
-  const applyDetails = (theme: ViewerTheme, view: DetailsView | undefined): void => {
+  const applyDetails = ({ theme, details: view, panes: { detailsWidth } }: ScreenView): void => {
+    detailsBox.width = detailsWidth
     detailsBox.visible = view !== undefined
     if (view === undefined) return
-    detailsBox.title = ` ${view.title} `
+    detailsBox.title = ` ${fitted(view.title, detailsWidth - TITLE_FRAME)} `
     detailsBox.titleColor = view.titleColor
     tabs.visible = view.tab !== undefined
     if (view.tab !== undefined) tabs.content = styledLines([tabLine(theme, view.tab, view.tabCount)])
@@ -225,7 +229,6 @@ export function mountScreen(renderer: CliRenderer, handlers: ScreenHandlers): Sc
       bottom.backgroundColor = band.background
       rows.content = styledLines(view.rows.map(row => [plain(band, ' '), ...row]))
       map.visible = view.panes.map
-      detailsBox.width = view.panes.detailsWidth
       hierarchyBox.visible = view.hierarchy !== undefined
       hierarchyBox.borderColor = view.focus === 'hierarchy' ? theme.selected : theme.quiet
       detailsBox.borderColor = view.focus === 'details' ? theme.selected : theme.quiet
@@ -240,7 +243,7 @@ export function mountScreen(renderer: CliRenderer, handlers: ScreenHandlers): Sc
       }
       legend.visible = view.legend !== undefined
       legend.content = styledLines(view.legend ?? [])
-      applyDetails(theme, view.details)
+      applyDetails(view)
     },
   }
 }

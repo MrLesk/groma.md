@@ -134,10 +134,8 @@ function moveDetailsCursor(current: ViewerState, stops: readonly string[], step:
   if (stops.length === 0 || (index === stops.length - 1 && (step > 0 || current.detailsScroll > 0))) {
     return scrollDetails(current, step)
   }
-  const next = index < 0
-    ? (step > 0 ? 0 : stops.length - 1)
-    : Math.max(0, Math.min(stops.length - 1, index + step))
-  return { ...current, actionCursor: stops[next], detailsScroll: 0 }
+  // Up from the first stop leaves the rows: without a cursor, the pane shows the text above them again.
+  return { ...current, actionCursor: stops[index + step], detailsScroll: 0 }
 }
 
 function openDetailsCursor(

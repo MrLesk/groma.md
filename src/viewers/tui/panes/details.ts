@@ -4,11 +4,11 @@ import { copiesOfSymbol, type OperationCopies } from '../../../architecture-find
 import { pairDescriptions, type RelationshipPair } from '../../relationship-text.ts'
 import { kindLabel } from '../../atoms/kind.ts'
 import type { ProjectProfile } from '../../../project-profile.ts'
-import { wrap } from '../atoms/text.ts'
+import { textWidth, wrap } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
 import type { Choice } from '../choices.ts'
 import type { TerminalViewModel } from '../model.ts'
-import { KEYS_BOX } from '../keys.ts'
+import { KEYS_BOX, MARKS_BOX } from '../keys.ts'
 import type { DetailsTab } from '../navigation.ts'
 import { elementsById, selectionPairs } from '../navigation-selection.ts'
 import { flowsThrough } from '../../flows.ts'
@@ -38,13 +38,23 @@ function heading(theme: ViewerTheme, value: string, width: number): Line {
 
 function technologyRows(theme: ViewerTheme, element: AnnotatedElement, width: number): Line[] {
   const technology = (element.technology ?? '').split(',').map(part => part.trim()).filter(part => part.length > 0)
-  if (technology.length === 0) return []
-  return [[], heading(theme, 'Technology', width), [plain(theme, technology.join(' · '))]]
+  return prose(theme, 'Technology', technology.join(' · '), width)
 }
 
-function tagRows(theme: ViewerTheme, { tags }: Choice, width: number): Line[] {
-  if (tags === undefined) return []
-  return [[], heading(theme, 'Tags', width), [plain(theme, tags.join(' · '))]]
+/** A text behind its mark, beside which it wraps. */
+function markedLines(theme: ViewerTheme, mark: Line, text: string, width: number): Line[] {
+  const markWidth = lineWidth(mark)
+  const indent = [plain(theme, ' '.repeat(markWidth))]
+  return wrap(text, width - markWidth).map((line, index) => [...(index === 0 ? mark : indent), plain(theme, line)])
+}
+
+/** Adds a row on which the cursor can stand. All its lines come into view together. */
+function addRow(pane: PaneLines, lines: readonly Line[], atCursor: boolean): void {
+  if (atCursor) {
+    pane.cursor = pane.lines.length
+    pane.cursorHeight = lines.length
+  }
+  pane.lines.push(...lines)
 }
 
 /** A file's outline rows as the How tab lists them: each declaration, followed by a type's members. */
@@ -139,11 +149,8 @@ function howLines(
     for (const [index, symbol] of outlineSymbols(outline).entries()) {
       const selected = outlineRowKey(reference.file, index) === actionCursor
       const rows = symbolRows(theme, width, reference.file, symbol, selected, findings)
-      if (selected) {
-        pane.cursor = lines.length
-        pane.cursorHeight = rows.lines.length
-      }
-      lines.push(...rows.lines, ...rows.copies)
+      addRow(pane, rows.lines, selected)
+      lines.push(...rows.copies)
     }
   }
   return pane
@@ -159,32 +166,27 @@ function exactLines(theme: ViewerTheme, row: RelationshipPair, byId: Elements, w
   ])
 }
 
+/** The other element first, then what the relationship does: beside the name when both fit in a line, else beneath it. */
 function relationshipLines(theme: ViewerTheme, row: RelationshipPair, byId: Elements, width: number, lit: boolean, atCursor: boolean): Line[] {
-  const arrow = row.outgoing ? '→ ' : '← '
-  const peer = byId.get(row.peerId)
-  const peerTitle = peer?.title ?? row.peerId
-  const descriptions = pairDescriptions(row).join('; ')
-  const title = row.outgoing ? descriptions : peerTitle
-  const detail = row.outgoing ? peerTitle : descriptions
-  const rest = detail === '' ? '' : ` · ${detail}`
-  const peerMark: Line = row.outgoing || peer === undefined ? [] : [kindMark(theme, peer.kind, peer.external), plain(theme, ' ')]
-  const markWidth = peerMark.length === 0 ? 0 : 2
-  const ends = lit ? exactLines(theme, row, byId, width) : []
-  if (arrow.length + markWidth + title.length + rest.length <= width) {
-    return [styleRow(theme, [dim(theme, arrow), ...peerMark, plain(theme, title), dim(theme, rest)], width, lit, atCursor), ...ends]
-  }
+  const { kind, external, title } = byId.get(row.peerId)!
+  const mark = [dim(theme, row.outgoing ? '→ ' : '← '), kindMark(theme, kind, external), plain(theme, ' ')]
+  const description = pairDescriptions(row).join('; ')
+  const beside = description === '' ? '' : ` · ${description}`
+  const fitsBeside = lineWidth(mark) + textWidth(title + beside) <= width
+  const name = fitsBeside ? [[...mark, plain(theme, title), dim(theme, beside)]] : markedLines(theme, mark, title, width)
+  const beneath = fitsBeside ? [] : wrap(description, width - 2).map(line => [dim(theme, `  ${line}`)])
   return [
-    styleRow(theme, [dim(theme, arrow), ...peerMark, plain(theme, title)], width, lit, atCursor),
-    ...wrap(detail, width - arrow.length).map(line => styleRow(theme, [dim(theme, `${' '.repeat(arrow.length)}${line}`)], width, lit, false)),
-    ...ends,
+    ...name.map(line => styleRow(theme, line, width, lit, atCursor)),
+    ...beneath.map(line => styleRow(theme, line, width, lit, false)),
+    ...(lit ? exactLines(theme, row, byId, width) : []),
   ]
 }
 
 function childRows(theme: ViewerTheme, { kind, children }: Choice, byId: Elements, width: number): Line[] {
   if (children.length === 0) return []
-  return [[], heading(theme, kind === 'group' ? 'Members' : 'Children', width), ...children.map(childId => {
-    const child = byId.get(childId)
-    return child === undefined ? [plain(theme, childId)] : [kindMark(theme, child.kind, child.external), plain(theme, ` ${child.title}`)]
+  return [[], heading(theme, kind === 'group' ? 'Members' : 'Children', width), ...children.flatMap(id => {
+    const child = byId.get(id)!
+    return markedLines(theme, [kindMark(theme, child.kind, child.external), plain(theme, ' ')], child.title, width)
   })]
 }
 
@@ -196,31 +198,28 @@ function componentTaskLines(theme: ViewerTheme, element: AnnotatedElement, world
 }
 
 function flowChoiceLines(theme: ViewerTheme, title: string, width: number, active: boolean, atCursor: boolean): Line[] {
-  return wrap(title, width - 2).map((line, index) => styleRow(theme,
-    [plain(theme, `${index === 0 ? (active ? '☑ ' : '☐ ') : '  '}${line}`)], width, active, atCursor))
+  return markedLines(theme, [plain(theme, active ? '☑ ' : '☐ ')], title, width).map(line => styleRow(theme, line, width, active, atCursor))
 }
 
 function whatLines(theme: ViewerTheme, choice: Choice, world: TerminalViewModel, byId: Elements, width: number, pickedId: string | undefined, actionCursor: string | undefined): PaneLines {
   const lines: Line[] = choice.overview ? [[], ...wrap(choice.overview, width).map(row => [plain(theme, row)])] : []
-  lines.push(...tagRows(theme, choice, width))
-  let cursor: number | undefined
+  const pane: PaneLines = { lines }
+  lines.push(...prose(theme, 'Tags', (choice.tags ?? []).join(' · '), width))
   const rows = selectionPairs(world, choice.representationId)
   if (rows.length > 0) lines.push([], heading(theme, 'Relationships', width))
   for (const row of rows) {
-    const atCursor = row.relationships[0]!.id === actionCursor
-    if (atCursor) cursor = lines.length
-    const active = row.relationships[0]!.id === pickedId
-    lines.push(...relationshipLines(theme, row, byId, width, active, atCursor))
+    const { id } = row.relationships[0]!
+    const atCursor = id === actionCursor
+    addRow(pane, relationshipLines(theme, row, byId, width, id === pickedId, atCursor), atCursor)
   }
   const flows = flowsThrough(choice.representationId, world)
   if (flows.length > 0) lines.push([], heading(theme, 'Flows', width))
-  for (const flow of flows) {
-    const atCursor = flow.id === actionCursor
-    if (atCursor) cursor = lines.length
-    lines.push(...flowChoiceLines(theme, flow.title, width, flow.id === pickedId, atCursor))
+  for (const { id, title } of flows) {
+    const atCursor = id === actionCursor
+    addRow(pane, flowChoiceLines(theme, title, width, id === pickedId, atCursor), atCursor)
   }
   lines.push(...childRows(theme, choice, byId, width))
-  return { lines, cursor }
+  return pane
 }
 
 /** What it is, and whether the code or a person says so. */
@@ -281,7 +280,7 @@ export function flowLines(theme: ViewerTheme, world: TerminalViewModel, flow: Ar
 export function taskLines(theme: ViewerTheme, item: WorkItem, width: number): Line[] {
   const lines: Line[] = wrap(item.title, width).map(row => [bold(theme, row)])
   if (item.acceptanceCriteriaCount > 0) {
-    lines.push([], heading(theme, `Acceptance criteria · ${item.acceptanceCriteriaCompleted} of ${item.acceptanceCriteriaCount}`, width))
+    lines.push([], heading(theme, `Acceptance criteria · ${item.acceptanceCriteriaCompleted}/${item.acceptanceCriteriaCount}`, width))
   }
   return [...lines, ...taskExecutionLines(theme, item, width).lines]
 }
@@ -290,7 +289,8 @@ type TaskLink = { file: string } | { reference: string }
 type TaskLines = PaneLines & { links: (TaskLink | undefined)[] }
 
 function taskExecutionLines(theme: ViewerTheme, item: WorkItem, width: number, details?: WorkItemDetails, files?: TaskFileDiff[]): TaskLines {
-  const lines: Line[] = [[], heading(theme, 'Execution', width), [accent(theme, [item.status, ...item.assignees].join(' · '))]]
+  const state = [item.status, ...item.assignees].join(' · ')
+  const lines: Line[] = [[], heading(theme, 'Execution', width), ...wrap(state, width).map(row => [accent(theme, row)])]
   lines.push(...prose(theme, 'Plan', details?.implementationPlan ?? '', width))
   const links: TaskLines['links'] = lines.map(() => undefined)
   for (const [kind, title, values] of [['file', 'Modified files', item.modifiedFiles], ['reference', 'References', item.references]] as const) {
@@ -315,19 +315,27 @@ export function profileLines(theme: ViewerTheme, project: ProjectProfile, width:
   return [...description, ...(description.length === 0 ? [] : [[]]), ...wrap(project.overview, width).map(row => [plain(theme, row)])]
 }
 
-/** The keys box: every key the viewer handles, its label bold and its meaning dim beside it. */
-export function keysLines(theme: ViewerTheme, width: number): Line[] {
-  const labelWidth = Math.max(...KEYS_BOX.map(row => row.label.length)) + 2
-  return KEYS_BOX.flatMap(row => wrap(row.meaning, Math.max(1, width - labelWidth)).map((line, index) => [
+/** Each label in bold, with its meaning dim in a column beside it. */
+function labelledLines(theme: ViewerTheme, rows: typeof KEYS_BOX, width: number): Line[] {
+  const labelWidth = Math.max(...rows.map(row => row.label.length)) + 2
+  return rows.flatMap(row => wrap(row.meaning, width - labelWidth).map((line, index) => [
     bold(theme, (index === 0 ? row.label : '').padEnd(labelWidth)),
     dim(theme, line),
   ]))
 }
 
+/** The keys box: what the marks on the map say, then every key the viewer handles. */
+export function keysLines(theme: ViewerTheme, width: number): Line[] {
+  return [
+    heading(theme, 'Marks', width), ...labelledLines(theme, MARKS_BOX, width),
+    [], heading(theme, 'Keys', width), ...labelledLines(theme, KEYS_BOX, width),
+  ]
+}
+
 function checklist(theme: ViewerTheme, title: string, items: readonly WorkChecklistItem[], width: number): Line[] {
   if (items.length === 0) return []
   const done = items.filter(item => item.checked).length
-  return [[], heading(theme, `${title} · ${done} of ${items.length}`, width), ...items.flatMap(item => {
+  return [[], heading(theme, `${title} · ${done}/${items.length}`, width), ...items.flatMap(item => {
     return wrap(item.text, width - 2).map((row, index) => [plain(theme, index === 0 ? (item.checked ? '✓ ' : '○ ') : '  '), (item.checked ? dim : plain)(theme, row)])
   })]
 }

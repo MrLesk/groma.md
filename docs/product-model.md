@@ -83,7 +83,7 @@ block opts that file out until the next setup.
    A successful scan with no components invites TypeScript work in both viewers.
    Until an element has a description or an overview, the architecture is
    still its first scan: the browser map shows a dismissible First scan notice,
-   a single `groma scan` ends with the same next step, and
+   the terminal map names the same next step below it, a single `groma scan` ends with it, and
    `groma agent-instructions` opens with a note that tells agents to ask the
    user whether to curate it.
    Existing drafted architecture remains available. Adding supported source
