@@ -1,4 +1,5 @@
 import type { ScanObservation } from '@groma/scanner'
+import { kebabCase } from './naming.ts'
 import type { World, WorldRecord } from './scan-reconciler.ts'
 
 interface Entry {
@@ -52,20 +53,11 @@ function system(world: World, record: WorldRecord): WorldRecord | undefined {
   return owner?.kind === 'container' ? parent(world, owner) : owner
 }
 
-function emptyDraftContainer(
-  world: World,
-  boundary: WorldRecord,
-  name: string,
-  claimed: Set<string>,
-  findContainer?: (name: string, system: WorldRecord) => WorldRecord | undefined,
-): WorldRecord | undefined {
-  const candidate = findContainer?.(name, boundary)
-  if (candidate?.status !== 'draft' || claimed.has(candidate.id)) return undefined
-  for (const record of world.byId.values()) {
-    if (record.parent === candidate.id) return undefined
-  }
-  claimed.add(candidate.id)
-  return candidate
+function emptyDraftContainers(world: World): Set<WorldRecord> {
+  const records = [...world.byId.values()]
+  const parents = new Set(records.map(record => record.parent))
+  return new Set(records.filter(record =>
+    record.kind === 'container' && record.status === 'draft' && !parents.has(record.id)))
 }
 
 function resolveEntryContainer(
@@ -73,13 +65,18 @@ function resolveEntryContainer(
   boundary: WorldRecord,
   name: string,
   anchor: WorldRecord,
-  claimedDrafts: Set<string>,
-  findContainer?: (name: string, system: WorldRecord) => WorldRecord | undefined,
+  drafts: Set<WorldRecord>,
 ): { container?: WorldRecord; matchedDraft?: boolean } {
   const current = anchor.kind === 'container' ? anchor : parent(world, anchor)
   if (current?.kind === 'container') return { container: current }
-  const draft = emptyDraftContainer(world, boundary, name, claimedDrafts, findContainer)
-  return draft === undefined ? {} : { container: draft, matchedDraft: true }
+  // The title still names the planned application after a developer edits its ID.
+  const entryName = kebabCase(name)
+  for (const draft of drafts) {
+    if (draft.parent !== boundary.id || kebabCase(draft.title) !== entryName) continue
+    drafts.delete(draft)
+    return { container: draft, matchedDraft: true }
+  }
+  return {}
 }
 
 /**
@@ -89,11 +86,10 @@ function resolveEntryContainer(
 export function entryPointPlacements(
   world: World,
   observations: readonly ScanObservation[],
-  findContainer?: (name: string, system: WorldRecord) => WorldRecord | undefined,
 ): EntryPlacement[] {
   const entries = combinedEntries(observations)
   const membership = memberships(entries)
-  const claimedDrafts = new Set<string>()
+  const drafts = emptyDraftContainers(world)
   const placements: EntryPlacement[] = []
   for (const entry of entries) {
     const owners = [...new Set([...entry.files].flatMap(file => world.byCodeFile.get(file) ?? []))]
@@ -111,7 +107,7 @@ export function entryPointPlacements(
     placements.push({
       name,
       system: boundary,
-      ...resolveEntryContainer(world, boundary, name, anchor, claimedDrafts, findContainer),
+      ...resolveEntryContainer(world, boundary, name, anchor, drafts),
       components,
     })
   }
