@@ -15,6 +15,23 @@ async function run(command: string[], cwd: string, env = process.env): Promise<v
   expect(code, error || output).toBe(0)
 }
 
+/**
+ * GitHub's Windows machines run a program of their own, provjobd.exe, that can still have groma.exe open just after
+ * it ended, and Windows does not delete a folder with such a file in it. So a refused delete is tried again for a few
+ * seconds. rm's `maxRetries` option cannot replace this loop: Bun accepts it but ignores it.
+ */
+async function removeOnceUnlocked(folder: string): Promise<void> {
+  const deadline = performance.now() + 5000
+  while (true) {
+    try {
+      return await rm(folder, { recursive: true, force: true })
+    } catch (error) {
+      if (performance.now() >= deadline) throw error
+      await Bun.sleep(100)
+    }
+  }
+}
+
 test.concurrent('the standalone CLI loads a local scanner with its dependencies and the embedded guide', async () => {
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'groma-compiled-scanner-'))
   try {
@@ -51,6 +68,6 @@ test.concurrent('the standalone CLI loads a local scanner with its dependencies 
     expect(world.elements.some(element => element.code?.some(code => code.file === 'probe.local'))).toBe(true)
     await run([binary, 'agent-instructions'], root)
   } finally {
-    await rm(temporary, { recursive: true, force: true })
+    await removeOnceUnlocked(temporary)
   }
 }, 60000)
