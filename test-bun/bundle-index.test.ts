@@ -42,7 +42,8 @@ for (const directory of gromaDirectories) {
       if (directory !== 'groma') await rename(path.join(root, 'groma'), path.join(root, directory))
       const filesystem = GromaFileSystem.open(root)
       await writeFile(filesystem.absolute('index.md'), '---\nokf_version: "0.2"\ntitle: Field notes\nlicense: MIT\n---\n')
-      await initializeGroma(root)
+      expect((await initializeGroma(root)).status).toBe('updated')
+      expect((await initializeGroma(root)).status).toBe('unchanged')
       const source = '---\ntype: Note\n---\n\nExplains an operating decision.\n'
       await writeDocument(root, filesystem.sourceFilename('decisions.md'), source)
       await writeDocument(root, filesystem.sourceFilename('guides/operations.md'), source)
@@ -55,7 +56,7 @@ for (const directory of gromaDirectories) {
       await removeDocument(root, filesystem.sourceFilename('decisions.md'))
       await writes.remove(root, { id: actor })
       expect(await indexLinks(filesystem)).toEqual(['actors/', 'guides/', 'project.md'])
-      expect(await bundleMetadata(filesystem)).toEqual({ okf_version: '0.2', title: 'Field notes', license: 'MIT' })
+      expect(await bundleMetadata(filesystem)).toEqual({ okf_version: '0.3', title: 'Field notes', license: 'MIT' })
       expect((await loadArchitecture(root)).documents).toEqual([])
       expect(await readFile(filesystem.absolute('guides/operations.md'), 'utf8')).toBe(source)
     } finally { await rm(root, { recursive: true, force: true }) }
@@ -72,6 +73,8 @@ test.concurrent('a bundle of any OKF version loads its records and leaves out Ma
     await filesystem.write('drafts/README.md', '# How we plan\n')
     await filesystem.write('.notes/scratch.md', '---\ntype: C4 Actor\n---\n')
     expect(await loadArchitecture(root)).toEqual(records)
+    await initializeGroma(root)
+    expect(await bundleMetadata(filesystem)).toEqual({ okf_version: '9.1' })
 
     const buyer = await filesystem.read('actors/buyer.md')
     await filesystem.write('actors/buyer.md', buyer.replace(/^type: C4 Actor\r?\n/m, ''))

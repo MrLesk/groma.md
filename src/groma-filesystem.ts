@@ -314,6 +314,18 @@ export class GromaFileSystem {
     await this.write('index.md', source)
   }
 
+  /**
+   * Moves a bundle that groma 1.0 or earlier wrote from OKF 0.2 to the current version, and tells whether it did. Only
+   * the declaration changes, because groma never wrote a field that the two versions read differently.
+   */
+  async upgradeOkfVersion(): Promise<boolean> {
+    const index = await this.read('index.md')
+    const upgraded = index.replace('okf_version: "0.2"', `okf_version: "${OKF_VERSION}"`)
+    if (upgraded === index) return false
+    await this.write('index.md', upgraded)
+    return true
+  }
+
   async watch(listener: (filename: string) => void): Promise<AsyncSubscription> {
     const root = await realpath(this.absolute(''))
     return subscribe(root, (error, events) => {
