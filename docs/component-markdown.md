@@ -1,7 +1,7 @@
 # Architecture Markdown contract
 
 groma.md stores its architecture as an application profile inside an Open
-Knowledge Format (OKF) v0.2 bundle. The bundle remains ordinary Markdown:
+Knowledge Format (OKF) v0.3 bundle. The bundle remains ordinary Markdown:
 standard OKF fields describe each concept, the nested `groma` mapping carries
 groma.md-only architecture metadata, and the body explains the concept. A supporting Markdown record holds authored
 relationships.
@@ -19,7 +19,7 @@ directory's immediate contents. A newly initialized bundle starts with:
 
 ```markdown
 ---
-okf_version: "0.2"
+okf_version: "0.3"
 ---
 
 # Contents
@@ -34,6 +34,16 @@ the listing, and document writes and removals refresh it when a top-level
 entry changes. Nested documents remain behind their directory link rather
 than being repeated in the root index. Other directory indexes are optional
 and are not generated or overwritten.
+
+Regenerating the root index replaces its listing and keeps its frontmatter, so
+a `title`, `description`, or `license` added for the bundle stays. groma.md
+loads a bundle whatever `okf_version` it declares, and a new index declares 0.3.
+
+groma.md 1.0 and earlier declared 0.2. Running `groma init` in such a project
+changes the declaration to 0.3. The records stay as they are, because groma.md
+never wrote a field that the two versions read differently. No other command
+changes a declared version, and `groma init` leaves versions other than 0.2
+alone.
 
 The index is OKF navigation, not a C4 element. Ordinary Markdown readers can
 browse its links; Groma's architecture model still reads concept metadata.
@@ -57,6 +67,12 @@ and has no level-one heading copied from `title`.
 
 Any other `index.md` or `log.md` in the bundle is reserved context Markdown,
 never a concept, and the scanner never gives an element one of those names.
+
+Markdown without a `type`, such as a `README.md`, is not a concept, and files
+and folders whose names start with a dot are not part of the bundle. groma.md
+leaves both out of the architecture. It refuses a document that has `groma`
+metadata but no `type`, because that is a groma.md record missing a required
+field.
 
 ## Local updates
 
@@ -165,8 +181,8 @@ Each C4 concept has these standard top-level fields:
 | `type` | yes | Exactly `C4 Actor`, `C4 System`, `C4 Container`, or `C4 Component`. |
 | `title` | yes | The readable concept name. |
 | `description` | no | A concise standard OKF description. |
-| `tags` | no | The standard OKF list of short strings that name cross-cutting categories. |
-| `status` | yes | `draft` for a concept that does not exist yet; `stable` otherwise. |
+| `tags` | no | The standard OKF list of short strings that name cross-cutting categories. Text in place of the list is one tag. |
+| `status` | no | `draft` for a concept that does not exist yet; `stable` otherwise, also when it is missing or empty. groma.md always writes it and refuses other values, including the OKF value `deprecated`. |
 
 groma.md-only fields live together under `groma`:
 
@@ -486,6 +502,10 @@ Only a link that names a member or an end of a row is written this way. A link
 in a Description or Action cell or in prose is its author's text. So is a
 reference-style link, and an inline link whose text has brackets of its own.
 The form lives in [`src/element-links.ts`](../src/element-links.ts).
+
+A hand-written link may also start with `/`. groma.md then resolves it from the
+bundle root, so `/actors/buyer.md` names `<groma-root>/actors/buyer.md` in every
+record. Any other target resolves from the folder of its record.
 
 ## Relationships
 

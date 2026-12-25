@@ -8,7 +8,7 @@ import {
   FLOW_TYPE,
   GROUP_TYPE,
   c4Kind,
-  requireBundleIndex,
+  isConcept,
   requireConceptType,
   requireProjectMetadata,
   requireProjectOverview,
@@ -144,8 +144,8 @@ async function requireGromaPackage(
   filesystem: GromaFileSystem,
   onFilesystemAccess?: FilesystemAccessHandler,
 ): Promise<void> {
-  const index = await parseDocument(filesystem, 'index.md', onFilesystemAccess)
-  requireBundleIndex(index.frontmatter, index.sourceFilename)
+  // The index must be readable, but no version or other metadata in it stops a bundle from loading.
+  await parseDocument(filesystem, 'index.md', onFilesystemAccess)
   const project = await parseDocument(filesystem, 'project.md', onFilesystemAccess)
   requireProjectMetadata(project.frontmatter, project.sourceFilename)
   requireProjectOverview(project.nodes, project.body, project.sourceFilename)
@@ -180,6 +180,7 @@ async function readArchitecture(
     await parseDocument(filesystem, filename, onFilesystemAccess),
   ] as const))
   for (const [filename, document] of parsed) {
+    if (!isConcept(document.frontmatter)) continue
     if (filename.startsWith('drafts/')) {
       drafts.push(document)
       continue

@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hostedBacklogVersion } from '@groma/work-source-backlog'
 
+import { statusOf } from './architecture-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { backlogInitialized, initializeBacklog } from './work/backlog-cli.ts'
 import { createClackInitUi } from './init-command-ui.ts'
@@ -234,23 +235,22 @@ async function chooseBacklog(repositoryRoot: string, dependencies: InitCommandDe
   return added
 }
 
-/** The wizard's Backlog.md step: offers it to a project without a work source and reports what did not work. */
+/** Adds Backlog.md to a project without a work source, unless the person declines it, and initializes it. */
 async function offerBacklog(
   repositoryRoot: string,
   projectName: string,
-  status: RepositoryInitResult['backlog'],
   dependencies: InitCommandDependencies,
-): Promise<void> {
-  let outcome = status
-  if (status === 'unselected') {
-    if (!await chooseBacklog(repositoryRoot, dependencies)) return
-    outcome = await initializeSelectedBacklog(repositoryRoot, projectName, dependencies)
+): Promise<RepositoryInitResult['backlog']> {
+  if (!await chooseBacklog(repositoryRoot, dependencies)) return 'unselected'
+  return initializeSelectedBacklog(repositoryRoot, projectName, dependencies)
+}
+
+function reportBacklog(status: RepositoryInitResult['backlog'], ui: InitCommandUi): void {
+  if (status === 'unavailable') {
+    ui.error('Backlog.md is selected but its CLI is not installed, so it was not initialized. Groma setup will continue.')
   }
-  if (outcome === 'unavailable') {
-    dependencies.ui.error('Backlog.md is selected but its CLI is not installed, so it was not initialized. Groma setup will continue.')
-  }
-  if (outcome === 'failed') {
-    dependencies.ui.error('Could not initialize Backlog.md. Groma setup will continue.')
+  if (status === 'failed') {
+    ui.error('Could not initialize Backlog.md. Groma setup will continue.')
   }
 }
 
@@ -295,7 +295,7 @@ async function hasObservedComponents(repositoryRoot: string): Promise<boolean> {
   const records = await loadArchitecture(repositoryRoot)
   return records.documents.some(document => {
     return c4Kind(document.frontmatter.type) === 'component'
-      && document.frontmatter.status === 'stable'
+      && statusOf(document.frontmatter, document.sourceFilename) === 'stable'
   })
 }
 
@@ -323,11 +323,16 @@ export async function runInitCommand(
     }
 
     ui.note(settingsSummary(result.projectName, result.directory), 'Groma settings')
-    await offerBacklog(input.repositoryRoot, result.projectName, result.backlog, dependencies)
+    // Running init again on a finished project keeps its choices: it adds no Backlog.md, no scanner, and does not scan.
     if (result.status !== 'initialized' && await hasObservedComponents(input.repositoryRoot)) {
+      reportBacklog(result.backlog, ui)
       ui.outro(completed)
       return 'completed'
     }
+    const backlog = result.backlog === 'unselected'
+      ? await offerBacklog(input.repositoryRoot, result.projectName, dependencies)
+      : result.backlog
+    reportBacklog(backlog, ui)
     if (!await dependencies.setupScanners(input.repositoryRoot, true, ui, dependencies.output)) cancelled()
     await offerFirstScan(input, dependencies, actions, completed)
     return 'completed'

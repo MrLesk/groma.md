@@ -6,7 +6,7 @@ groma:
 description: Stores software architecture as Markdown in Git and shows it in terminal and browser maps
 ---
 
-Groma helps developers and coding agents read, curate, and review software architecture. It stores architecture in Git as an Open Knowledge Format (OKF) 0.2 Markdown bundle and renders one shared C4 world in terminal and browser maps. Language scanner plugins supply source evidence, Backlog.md supplies live task tracking, and authors curate boundaries, relationships, flows, groups, tags, themes, colors, and icons.
+Groma helps developers and coding agents read, curate, and review software architecture. It stores architecture in Git as an Open Knowledge Format (OKF) 0.3 Markdown bundle and renders one shared C4 world in terminal and browser maps. Language scanner plugins supply source evidence, Backlog.md supplies live task tracking, and authors curate boundaries, relationships, flows, groups, tags, themes, colors, and icons.
 
 ## Scan scope
 

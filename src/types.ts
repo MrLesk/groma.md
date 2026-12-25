@@ -8,7 +8,7 @@ export type C4Kind = 'actor' | 'system' | 'container' | 'component'
 export type RelationshipOrigin = 'observed' | 'draft'
 /** How the map presents an element. Only a component can be virtual; `src/origin.ts` decides. */
 export type Origin = RelationshipOrigin | 'virtual'
-/** The OKF lifecycle word every element document carries. */
+/** The OKF lifecycle word of an element. A document without one is stable. */
 export type ElementStatus = 'draft' | 'stable'
 
 export interface Point {

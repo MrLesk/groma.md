@@ -17,6 +17,9 @@ import {
 } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { parseFrontmatter } from 'comark/plugins/frontmatter'
+
+import { OKF_VERSION } from './okf-profile.ts'
 
 type AccessMode = 'read' | 'write'
 const access = new AsyncLocalStorage<ReadonlyMap<string, AccessMode>>()
@@ -117,6 +120,12 @@ async function readConsistently<T>(root: string, operation: () => Promise<T>, ti
     }
     await waitForProject(deadline, timeoutMs)
   }
+}
+
+/** An index keeps the bundle metadata it has, such as its version, title or license. A new one declares the current version. */
+function indexFrontmatter(index: string): string {
+  const { frontmatterText } = parseFrontmatter(index.replaceAll('\r\n', '\n'))
+  return frontmatterText || `okf_version: "${OKF_VERSION}"`
 }
 
 export const gromaDirectories = ['groma', '.groma'] as const
@@ -247,9 +256,10 @@ export class GromaFileSystem {
     return existsSync(this.absolute(relative))
   }
 
+  /** OKF leaves names that start with a dot out of a bundle. Groma's own lock and state folder are such names. */
   async list(relative: string): Promise<Dirent[]> {
     const entries = await readdir(this.absolute(relative), { withFileTypes: true })
-    return relative === '' ? entries.filter(entry => entry.name !== STATE_DIRECTORY) : entries
+    return entries.filter(entry => !entry.name.startsWith('.'))
   }
 
   read(relative: string): Promise<string> {
@@ -298,9 +308,22 @@ export class GromaFileSystem {
       const href = name.split('/').map(encodeURIComponent).join('/')
       return `- [${label}](<${href}>)`
     })
-    const source = `---\nokf_version: "0.2"\n---\n\n# Contents\n\n${links.join('\n')}\n`
-    if (this.exists('index.md') && await this.read('index.md') === source) return
+    const current = this.exists('index.md') ? await this.read('index.md') : ''
+    const source = `---\n${indexFrontmatter(current)}\n---\n\n# Contents\n\n${links.join('\n')}\n`
+    if (current === source) return
     await this.write('index.md', source)
+  }
+
+  /**
+   * Moves a bundle that groma 1.0 or earlier wrote from OKF 0.2 to the current version, and tells whether it did. Only
+   * the declaration changes, because groma never wrote a field that the two versions read differently.
+   */
+  async upgradeOkfVersion(): Promise<boolean> {
+    const index = await this.read('index.md')
+    const upgraded = index.replace('okf_version: "0.2"', `okf_version: "${OKF_VERSION}"`)
+    if (upgraded === index) return false
+    await this.write('index.md', upgraded)
+    return true
   }
 
   async watch(listener: (filename: string) => void): Promise<AsyncSubscription> {

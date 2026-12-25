@@ -135,7 +135,7 @@ jobs:
               problem-matcher: false
           - uses: actions/setup-java@v6.1.0
             with:
-              distribution: temurin
+              distribution: zulu
               java-version: '27'
           - uses: actions/setup-dotnet@v6.0.0
             with:
@@ -264,7 +264,7 @@ jobs:
               problem-matcher: false
           - uses: actions/setup-java@v6.1.0
             with:
-              distribution: ${{ matrix.platform == 'win32-arm64' && 'jdkfile' || 'temurin' }}
+              distribution: ${{ matrix.platform == 'win32-arm64' && 'jdkfile' || 'zulu' }}
               jdk-file: ${{ steps.microsoft-jdk.outputs.archive }}
               # Microsoft provides Windows ARM64 only on its current LTS line.
               java-version: ${{ matrix.platform == 'win32-arm64' && '25.0.4.1' || '27' }}

@@ -51,7 +51,9 @@ export function withMovedLinks(
     if (href.startsWith('assets/') || href.startsWith('./assets/')) return undefined
     const resolved = relationshipTargetFilename(sourceFilename, href)
     if (resolved === null) return undefined
-    const destination = moves.get(resolved) ?? (sourceFilename !== destinationFilename ? resolved : undefined)
+    // A link from the bundle root still leads to the same place after its own document moves.
+    const movesWithDocument = sourceFilename !== destinationFilename && !href.startsWith('/')
+    const destination = moves.get(resolved) ?? (movesWithDocument ? resolved : undefined)
     const fragment = href.includes('#') ? href.slice(href.indexOf('#')) : ''
     if (destination === undefined) return undefined
     return `${markdownHref(destinationFilename, destination)}${fragment}`

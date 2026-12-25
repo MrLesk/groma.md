@@ -21,29 +21,34 @@ test('builds a frozen, serializable C4 graph deterministically', { concurrency: 
   assert.ok(Object.isFrozen(model.relationships[0]))
 })
 
-test('resolves a relationship link to the target document stable id', { concurrency: true }, () => {
-  const source = elementDocument({
-    id: 'architect',
-    kind: 'actor',
-    sourceFilename: 'groma/actors/architect.md',
-  })
-  const connected = withRelationships(source, [{
-      sourceHref: 'architect.md',
-      href: '../systems/platform/system.md#context',
-      label: 'Readable platform name',
-      description: 'Uses the platform',
-      technology: 'Browser',
-    }])
-  const target = elementDocument({
-    id: 'stable-platform-id',
-    kind: 'system',
-    sourceFilename: 'groma/systems/platform/system.md',
-  })
+for (const { from, href } of [
+  { from: 'its own folder', href: '../systems/platform/system.md#context' },
+  { from: 'the bundle root', href: '/systems/platform/system.md#context' },
+]) {
+  test(`resolves a relationship link from ${from} to the target document stable id`, { concurrency: true }, () => {
+    const source = elementDocument({
+      id: 'architect',
+      kind: 'actor',
+      sourceFilename: 'groma/actors/architect.md',
+    })
+    const connected = withRelationships(source, [{
+        sourceHref: 'architect.md',
+        href,
+        label: 'Readable platform name',
+        description: 'Uses the platform',
+        technology: 'Browser',
+      }])
+    const target = elementDocument({
+      id: 'stable-platform-id',
+      kind: 'system',
+      sourceFilename: 'groma/systems/platform/system.md',
+    })
 
-  const model = buildArchitectureModel([target, connected])
+    const model = buildArchitectureModel([target, connected])
 
-  assert.deepEqual(model.relationships.map(row => [row.sourceId, row.targetId]), [['architect', 'stable-platform-id']])
-})
+    assert.deepEqual(model.relationships.map(row => [row.sourceId, row.targetId]), [['architect', 'stable-platform-id']])
+  })
+}
 
 test('reads OKF tags from the top-level list and leaves an untagged element without the field', { concurrency: true }, () => {
   const tagged = elementDocument({
@@ -58,6 +63,23 @@ test('reads OKF tags from the top-level list and leaves an untagged element with
 
   assert.deepEqual(elements.find(element => element.id === 'orders')!.tags, ['payments', 'legacy'])
   assert.equal('tags' in elements.find(element => element.id === 'buyer')!, false)
+})
+
+test('reads OKF fields that are empty, absent or a single value', { concurrency: true }, () => {
+  const actor = (id: string, fields: { tags?: unknown; status?: unknown }) => {
+    return elementDocument({ id, kind: 'actor', sourceFilename: `groma/actors/${id}.md`, ...fields })
+  }
+
+  const elements = buildArchitectureModel([
+    actor('one-tag', { tags: 'late, unpaid' }),
+    actor('empty-fields', { tags: '', status: '' }),
+    actor('no-status', { status: null }),
+  ]).elements
+
+  const read = (id: string) => elements.find(element => element.id === id)!
+  assert.deepEqual(read('one-tag').tags, ['late, unpaid'])
+  assert.equal('tags' in read('empty-fields'), false)
+  assert.deepEqual(['empty-fields', 'no-status'].map(id => read(id).status), ['stable', 'stable'])
 })
 
 test('orders equivalent unchanged trees deterministically', { concurrency: true }, () => {
