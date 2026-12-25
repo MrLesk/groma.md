@@ -10,13 +10,11 @@ groma:
   parent: cli
   code:
     - scanner: typescript
-      file: src/viewers/tui/flow.ts
-    - scanner: typescript
       file: src/viewers/tui/flow-navigation.ts
       symbol: reduceFlowReading
   color: yellow
   icon: workflow
-description: Highlights the selected flow step on the terminal map
+description: Opens a flow in the terminal and steps through it
 ---
 
-Selects a flow step and highlights its endpoints on the terminal map.
+Opens one authored flow at a time, steps through it, and leads to the element at either end of a step. The map lights the routes of the flow or of its step.

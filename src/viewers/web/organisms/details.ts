@@ -17,7 +17,7 @@ import { removalBlocker } from '../../../removable.ts'
 import { carriedTags, knownTags } from '../../../tags.ts'
 import { flowsThrough } from '../../flows.ts'
 import type { FlowRef } from '../../flows.ts'
-import { kindGlyph, kindLabel } from '../../atoms/kind.ts'
+import { kindGlyph, kindLabel, unidentifiedContainerOverview } from '../../atoms/kind.ts'
 import type { FlowRowData } from '../flow/row.ts'
 import { createFlowList } from '../flow/list.ts'
 import type { CodeFile } from '../../source/structure.ts'
@@ -205,7 +205,7 @@ export function inspectUnidentifiedContainer(zone: Zone, world: ArchitectureGrap
   const members = new Set(zone.members)
   return {
     id: zone.key, title: zone.name, description: '', kindLabel: 'Placement group', external: false, origin: 'observed',
-    overview: 'Groma.md could not determine which container these components belong to. This group keeps them visible within their system; it does not represent an application or data store.',
+    overview: unidentifiedContainerOverview,
     project: '',
     children: world.elements.filter(element => members.has(element.representationId)).map(element => ({
       id: element.representationId, title: element.title, kind: element.kind, external: element.external,

@@ -1,12 +1,11 @@
 /** Which card an arrow key, a click, or opening a container selects. */
-import { nearestInDirection } from '../../../src/viewers/tui/navigation-spatial.ts'
-import type { MapDirection } from '../../../src/viewers/tui/navigation.ts'
+import { nearestInDirection, type MapDirection } from '../../../src/viewers/tui/map/stops.ts'
 import type { Card, CardMapDepth } from '../types.ts'
 
 /** The card an arrow moves to from `from`: the nearest one that way, by the rule `groma view` uses for its boxes. */
 export function cardInDirection(depth: CardMapDepth, from: Card, direction: MapDirection): Card | undefined {
   const bounds = new Map(depth.cards.map(card => [card.key, card.bounds]))
-  const key = nearestInDirection(bounds, from.key, from.bounds, direction)
+  const key = nearestInDirection(bounds, from.bounds, direction)
   return depth.cards.find(card => card.key === key)
 }
 

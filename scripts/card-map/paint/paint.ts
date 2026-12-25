@@ -4,9 +4,9 @@
  * Frames and wires are drawn as lines first: every cell collects the directions its lines leave it in, and the
  * box-drawing glyph that joins those directions is chosen at the end. Text is written over the lines.
  *
- * The line drawing follows `LineCanvas` in src/viewers/tui/atoms/lines.ts, which `groma view` uses. That class
- * paints the terminal toolkit's colours into the viewer's buffer over one background. This painter keeps an ink
- * and a fill for every cell and also feeds the SVG picture, so it holds its own copy of the idea.
+ * `groma view` draws its lines in src/viewers/tui/map/drawing/routes.ts. There a frame never joins a route, and
+ * routes that have nothing to do with each other cross without joining. Here every line joins what it meets, so
+ * the two do not share code.
  */
 import { fitted } from '../../../src/viewers/tui/atoms/text.ts'
 import type { Bounds, Point } from '../../../src/types.ts'

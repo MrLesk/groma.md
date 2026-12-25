@@ -1,6 +1,7 @@
 import { COLOR_NAMES } from '../../../../colors.ts'
 import type { Palette } from '../../../../themes/definition.ts'
-import { mixColour, webFontFamily } from '../../atoms/theme.ts'
+import { mixColour } from '../../../../themes/mix.ts'
+import { webFontFamily } from '../../atoms/theme.ts'
 import { layerCss } from './layer-planes.ts'
 import { glowCss } from './glow.ts'
 import { DEFAULT_PROJECTION, planeMatrix } from '../projection/project.ts'

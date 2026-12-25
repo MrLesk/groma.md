@@ -10,7 +10,6 @@ export type RelationshipOrigin = 'observed' | 'draft'
 export type Origin = RelationshipOrigin | 'virtual'
 /** The OKF lifecycle word of an element. A document without one is stable. */
 export type ElementStatus = 'draft' | 'stable'
-export type TerminalLevel = 'context' | 'components'
 
 export interface Point {
   x: number

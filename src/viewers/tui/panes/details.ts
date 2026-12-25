@@ -4,7 +4,9 @@ import { copiesOfSymbol, type OperationCopies } from '../../../architecture-find
 import { pairDescriptions, type RelationshipPair } from '../../relationship-text.ts'
 import { kindLabel } from '../../atoms/kind.ts'
 import type { ProjectProfile } from '../../../project-profile.ts'
+import { wrap } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
+import type { Choice } from '../choices.ts'
 import type { TerminalViewModel } from '../model.ts'
 import { KEYS_BOX } from '../keys.ts'
 import type { DetailsTab } from '../navigation.ts'
@@ -23,7 +25,7 @@ import type {
 } from '../../../types.ts'
 import type { TaskFileDiff } from '../../source/diff.ts'
 import type { CodeDeclaration, CodeFile, CodeSymbol } from '../../source/structure.ts'
-import { accent, bold, chunk, dim, kindMark, lineWidth, plain, styleRow, wrap, type Line, type PaneLines } from './text.ts'
+import { accent, bold, chunk, dim, kindMark, lineWidth, plain, styleRow, type Line, type PaneLines } from './text.ts'
 
 export const DETAILS_TABS: readonly DetailsTab[] = ['what', 'how', 'tasks']
 export const DETAILS_TAB_NAMES: Record<DetailsTab, string> = { what: 'What', how: 'How', tasks: 'Tasks' }
@@ -40,9 +42,9 @@ function technologyRows(theme: ViewerTheme, element: AnnotatedElement, width: nu
   return [[], heading(theme, 'Technology', width), [plain(theme, technology.join(' · '))]]
 }
 
-function tagRows(theme: ViewerTheme, element: AnnotatedElement, width: number): Line[] {
-  if (element.tags === undefined) return []
-  return [[], heading(theme, 'Tags', width), [plain(theme, element.tags.join(' · '))]]
+function tagRows(theme: ViewerTheme, { tags }: Choice, width: number): Line[] {
+  if (tags === undefined) return []
+  return [[], heading(theme, 'Tags', width), [plain(theme, tags.join(' · '))]]
 }
 
 /** A file's outline rows as the How tab lists them: each declaration, followed by a type's members. */
@@ -178,9 +180,9 @@ function relationshipLines(theme: ViewerTheme, row: RelationshipPair, byId: Elem
   ]
 }
 
-function childRows(theme: ViewerTheme, element: AnnotatedElement, byId: Elements, width: number): Line[] {
-  if (element.children.length === 0) return []
-  return [[], heading(theme, 'Children', width), ...element.children.map(childId => {
+function childRows(theme: ViewerTheme, { kind, children }: Choice, byId: Elements, width: number): Line[] {
+  if (children.length === 0) return []
+  return [[], heading(theme, kind === 'group' ? 'Members' : 'Children', width), ...children.map(childId => {
     const child = byId.get(childId)
     return child === undefined ? [plain(theme, childId)] : [kindMark(theme, child.kind, child.external), plain(theme, ` ${child.title}`)]
   })]
@@ -198,11 +200,11 @@ function flowChoiceLines(theme: ViewerTheme, title: string, width: number, activ
     [plain(theme, `${index === 0 ? (active ? '☑ ' : '☐ ') : '  '}${line}`)], width, active, atCursor))
 }
 
-function whatLines(theme: ViewerTheme, element: AnnotatedElement, world: TerminalViewModel, byId: Elements, width: number, pickedId: string | undefined, actionCursor: string | undefined): PaneLines {
-  const lines: Line[] = element.overview ? [[], ...wrap(element.overview, width).map(row => [plain(theme, row)])] : []
-  lines.push(...tagRows(theme, element, width))
+function whatLines(theme: ViewerTheme, choice: Choice, world: TerminalViewModel, byId: Elements, width: number, pickedId: string | undefined, actionCursor: string | undefined): PaneLines {
+  const lines: Line[] = choice.overview ? [[], ...wrap(choice.overview, width).map(row => [plain(theme, row)])] : []
+  lines.push(...tagRows(theme, choice, width))
   let cursor: number | undefined
-  const rows = selectionPairs(world, element.representationId)
+  const rows = selectionPairs(world, choice.representationId)
   if (rows.length > 0) lines.push([], heading(theme, 'Relationships', width))
   for (const row of rows) {
     const atCursor = row.relationships[0]!.id === actionCursor
@@ -210,21 +212,33 @@ function whatLines(theme: ViewerTheme, element: AnnotatedElement, world: Termina
     const active = row.relationships[0]!.id === pickedId
     lines.push(...relationshipLines(theme, row, byId, width, active, atCursor))
   }
-  const flows = flowsThrough(element.representationId, world)
+  const flows = flowsThrough(choice.representationId, world)
   if (flows.length > 0) lines.push([], heading(theme, 'Flows', width))
   for (const flow of flows) {
     const atCursor = flow.id === actionCursor
     if (atCursor) cursor = lines.length
     lines.push(...flowChoiceLines(theme, flow.title, width, flow.id === pickedId, atCursor))
   }
-  lines.push(...childRows(theme, element, byId, width))
+  lines.push(...childRows(theme, choice, byId, width))
   return { lines, cursor }
 }
 
-/** The selected element under one tab: its kind line, then meaning or evidence. */
+/** What it is, and whether the code or a person says so. */
+function kindLine(theme: ViewerTheme, choice: Choice): Line {
+  if (choice.kind === 'group') return [plain(theme, 'Group')]
+  const { kind, external, origin } = choice
+  return [
+    kindMark(theme, kind, external),
+    chunk(` ${kindLabel(kind, external)}`, theme.foreground, external ? TextAttributes.DIM : 0),
+    dim(theme, ' · '),
+    chunk(origin, theme[origin], TextAttributes.BOLD),
+  ]
+}
+
+/** The chosen element under one tab, or the chosen group, which has only the first: its kind line, then meaning or evidence. */
 export function detailsLines(
   theme: ViewerTheme,
-  element: AnnotatedElement,
+  choice: Choice,
   world: TerminalViewModel,
   width: number,
   tab: DetailsTab,
@@ -234,21 +248,14 @@ export function detailsLines(
   structure: readonly CodeFile[] | undefined,
   workList?: WorkListSettings,
 ): PaneLines {
-  const byId = elementsById(world)
-  const head: Line = [
-    kindMark(theme, element.kind, element.external),
-    chunk(` ${kindLabel(element.kind, element.external)}`, theme.foreground, element.external ? TextAttributes.DIM : 0),
-    dim(theme, ' · '),
-    chunk(element.origin, theme[element.origin], TextAttributes.BOLD),
-  ]
-  const body = tab === 'tasks'
-    ? componentTaskLines(theme, element, world, width, actionCursor, workList)
+  const body = choice.kind === 'group' || tab === 'what'
+    ? whatLines(theme, choice, world, elementsById(world), width, pickedId, actionCursor)
     : tab === 'how'
-    ? howLines(theme, element, world, width, actionCursor, structure)
-    : whatLines(theme, element, world, byId, width, pickedId, actionCursor)
+    ? howLines(theme, choice, world, width, actionCursor, structure)
+    : componentTaskLines(theme, choice, world, width, actionCursor, workList)
   return {
     ...body,
-    lines: [head, ...body.lines],
+    lines: [kindLine(theme, choice), ...body.lines],
     ...(body.cursor === undefined ? {} : { cursor: body.cursor + 1 }),
   }
 }

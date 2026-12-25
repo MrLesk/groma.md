@@ -3,8 +3,9 @@ import { TextAttributes } from '@opentui/core'
 import { codeTokens } from '../../source/highlight.ts'
 import type { DiffLine } from '../../source/diff-lines.ts'
 import type { TaskFileDiff } from '../../source/diff.ts'
+import { wrap } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
-import { chunk, dim, plain, wrap, type Line } from './text.ts'
+import { chunk, dim, plain, type Line } from './text.ts'
 
 /** Syntax colors remain palette references, so the terminal owns light and dark themes. */
 function codeLine(theme: ViewerTheme, source: string): Line {

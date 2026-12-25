@@ -16,11 +16,10 @@ ArchitectureWorld → sheetScene (blueprint sheet) → TUI plugin
 ```
 
 The sheet supplies architectural meaning, placement order, and source-file floors.
-The TUI fits a terminal layout at one fixed readable scale: root islands contain
-container rows and miniature component blocks; an open container contains groups
-and component cards. Hidden relationship endpoints promote to visible rows or
-boundaries. Available width may change wrapping; selection does not change world
-geometry. The TUI routes connections around its own card rectangles.
+The TUI sets it out again in terminal cells at four zooms, each at the places the
+sheet has. The first three open one C4 level each, with as much text as the terminal has
+room for; the last one draws the components as the web map does. A relationship whose end a zoom does
+not draw joins the box around that end. The TUI finds its own routes between these boxes.
 
 The web map paints the whole world at once as one isometric blueprint
 sheet: flat islands for actors, external systems and each internal system,
@@ -30,13 +29,13 @@ systems), and one route per authored relationship.
 
 A viewer never reads architecture Markdown or walks `groma/` directories.
 Core composes the blueprint sheet before either viewer receives it. The web uses
-its whole-cell geometry; the TUI derives the fitted layout described above.
+its whole-cell geometry; the TUI derives the layouts described above.
 A live host starts the same watch as `groma scan --watch`
 in-process and reloads the architecture and sheet after each fold. It also
 reloads them when architecture Markdown changes. `groma view` and `groma web` run one scan before opening.
 A live host asks the work source that `config.json` lists for active tasks and
 refreshes them when a task file
-changes: the TUI marks In Progress work on referenced elements, while the web
+changes: the TUI marks tasks on every element they touch, while the web
 stands each task's pins on the element it touched last. A work refresh projects
 onto the cached map instead of composing another sheet. A failed Backlog read
 leaves the map available. A project whose `config.json` lists no work source, or
@@ -47,14 +46,12 @@ Standalone Groma needs a Backlog CLI that supports
 If the CLI rejects a required option, Groma suggests running
 `npm install -g backlog.md` in the terminal. It does not install updates or read Backlog storage.
 Selection never changes world geometry. The web starts fitted to the whole map;
-the TUI starts on a readable root island. Routes stay on the map. One authored
-relationship is one route; on the TUI, relationships that promote to the
-same pair of items at a level share one route. Parents
+the TUI starts at the closest zoom that shows all of it. Routes stay on the map. One authored
+relationship is one route; on the TUI, all relationships from one box of a zoom
+to another share one route. Parents
 are connected because a child is; viewers do not need a second row.
-On the TUI the first word of a relationship description (the first two at
-Components) is drawn on its route while the selection is an endpoint or an
-ancestor of exactly one endpoint, or while the route is on the lit walk;
-on the web the whole description is the route's tooltip.
+A relationship's description is the tooltip of its route on the web. On the TUI
+it stands in the details.
 
 The Web renderer boundary is deliberately narrow. Projection, camera,
 paint, hit testing, selection and the lit flow belong to the Web surface.
