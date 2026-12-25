@@ -8,8 +8,8 @@ Surface facts stay in the plugin: terminal cells, browser pixels, MCP app
 chrome. Nothing in core or architecture Markdown depends on them.
 
 ```text
-ArchitectureWorld → sheetScene (blueprint sheet) → TUI plugin
-                                             └──→ Web plugin
+ArchitectureWorld → placeMap (blueprint sheet) → TUI plugin
+                            └──→ measuredSheetScene (adds its routes) → Web plugin
 ```
 
 ## What every viewer does
@@ -29,10 +29,11 @@ project profile; the viewer still cannot write architecture records.
 ## The world
 
 Core returns the one architecture with its origin annotations, observed or
-draft, then composes one `SheetScene`: islands, slabs, buildings, zones,
-and routes. Both hosts give that fixed scene to their
-viewer. Keys, pointers, projection, camera, paint, and widgets are plugin
-concerns.
+draft, then composes one sheet. A `Placement` is its islands, slabs, buildings
+and zones; a `SheetScene` adds its routes. The web host gives its viewer the
+scene. The terminal host gives its viewer the placement, because that viewer
+finds its own routes, and computing both would hold up its keys. Keys, pointers,
+projection, camera, paint, and widgets are plugin concerns.
 
 A live host reloads the architecture and composes a new sheet after a
 `groma scan --watch` fold, an architecture Markdown change, or a manual

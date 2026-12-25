@@ -8,9 +8,11 @@ import { architectureElementPath } from '../src/architecture-path.ts'
 import { loadArchitecture } from '../src/architecture-reader.ts'
 import { renderArchitectureDocument, writeDocument } from '../src/markdown-emitter.ts'
 import { kebabCase } from '../src/naming.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
+import { measuredSheetScene } from '../src/sheet/scene.ts'
+import type { SheetScene } from '../src/sheet/types.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
 import type {
+  AnnotatedArchitectureModel,
   AnnotatedGroup,
   ArchitectureWorld,
   ArchitectureFlow,
@@ -154,17 +156,22 @@ export function navigationWorld(): ArchitectureWorld & TerminalViewModel {
   return { ...world, sheet: sheetScene(world) }
 }
 
+/** The shared sheet of a world with its routes, as the web map draws it. */
+export function sheetScene(world: AnnotatedArchitectureModel): SheetScene {
+  return measuredSheetScene(world).scene
+}
+
 /** One group for every group id the boxes name, titled by that id. */
 function groupsNamedBy(elements: readonly { group?: string }[]): AnnotatedGroup[] {
   return [...new Set(elements.flatMap(element => element.group ?? []))].map(id => ({ id, title: id, overview: '' }))
 }
 
-/** A world of hand-built boxes with no layout bounds of its own. */
+/** A world of hand-built boxes with no layout bounds of its own, for either viewer: its sheet has the web map's routes. */
 export function worldOf(
   elements: WorldElement[],
   relationships: WorldRelationship[] = [],
   flows: ArchitectureFlow[] = [],
-): ArchitectureWorld & TerminalViewModel {
+): ArchitectureWorld & TerminalViewModel & { sheet: SheetScene } {
   const world = {
     bounds: { x: 0, y: 0, width: 1, height: 1 },
     drafts: [],

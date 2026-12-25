@@ -56,7 +56,3 @@ export function measuredSheetScene(world: AnnotatedArchitectureModel): MeasuredS
     },
   }
 }
-
-export function sheetScene(world: AnnotatedArchitectureModel): SheetScene {
-  return measuredSheetScene(world).scene
-}

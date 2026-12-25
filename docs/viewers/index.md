@@ -10,15 +10,16 @@ an MCP app would be the same kind of plugin. Core never knows which surface
 is showing the world.
 
 ```text
-ArchitectureWorld → sheetScene (blueprint sheet) → TUI plugin
-                                             └──→ Web plugin
+ArchitectureWorld → placeMap (blueprint sheet) → TUI plugin
+                            └──→ measuredSheetScene (adds its routes) → Web plugin
 ```
 
 The sheet supplies architectural meaning, placement order, and source-file floors.
 The TUI sets it out again in terminal cells at four zooms, each at the places the
 sheet has. The first three open one C4 level each, with as much text as the terminal has
 room for; the last one draws the components as the web map does. A relationship whose end a zoom does
-not draw joins the box around that end. The TUI finds its own routes between these boxes.
+not draw joins the box around that end. The TUI finds its own routes between these boxes,
+so its host does not compute those of the sheet.
 
 The web map paints the whole world at once as one isometric blueprint
 sheet: flat islands for actors, external systems and each internal system,
@@ -31,7 +32,8 @@ Core composes the blueprint sheet before either viewer receives it. The web uses
 its whole-cell geometry; the TUI derives the layouts described above.
 A live host starts the same watch as `groma scan --watch`
 in-process and reloads the architecture and sheet after each fold. It also
-reloads them when architecture Markdown changes. `groma view` and `groma web` run one scan before opening.
+reloads them when architecture Markdown changes. `groma web` runs one scan before it opens the map;
+`groma view` opens the map first and runs that scan behind it.
 A live host asks the work source that `config.json` lists for active tasks and
 refreshes them when a task file
 changes: the TUI marks tasks on every element they touch, while the web

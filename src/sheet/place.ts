@@ -12,12 +12,10 @@ import { flowRanks } from './rank.ts'
 import { mapRelationships } from './route/relationships.ts'
 import { connectionCounts, portSideCells, routeReach } from './route/space.ts'
 import type {
-  Building,
   CellRect,
-  Island,
   IslandKind,
+  Placement,
   SheetItem,
-  Slab,
   Zone,
 } from './types.ts'
 
@@ -40,14 +38,6 @@ interface Node {
   connections: number
   children: { node: Node; gx: number; gy: number }[]
   paint: SurfacePaint | { kind: 'building'; element: AnnotatedElement } & Omit<MeasuredBuilding, 'w' | 'd'>
-}
-
-export interface Placement {
-  sheet: CellRect
-  islands: Island[]
-  zones: Zone[]
-  slabs: Slab[]
-  buildings: Building[]
 }
 
 function item(element: AnnotatedElement): SheetItem {

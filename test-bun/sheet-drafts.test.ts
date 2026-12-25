@@ -5,10 +5,9 @@ import { withPlannedParts } from '../src/drafts/graph.ts'
 import { withDirectChildren } from '../src/element-children.ts'
 import { overlaps, shadeOf } from '../src/sheet/grid.ts'
 import { placeWorld } from '../src/sheet/place.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { CellRect, SheetScene } from '../src/sheet/types.ts'
 import type { AnnotatedArchitectureModel, AnnotatedElement, ArchitectureDraft, C4Kind, PlannedPart } from '../src/types.ts'
-import { box } from './helpers.ts'
+import { box, sheetScene } from './helpers.ts'
 
 type Ends = [source: string, target: string]
 

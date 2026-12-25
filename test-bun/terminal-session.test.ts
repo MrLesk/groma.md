@@ -4,12 +4,11 @@ import { test } from 'bun:test'
 import { createTestRenderer } from '@opentui/core/testing'
 
 import { noComponentsTitle } from '../src/empty-world.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { Point, WorldElement } from '../src/types.ts'
 import { ZOOMS, ZOOM_NAMES, type Zoom } from '../src/viewers/tui/map/zoom.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
 import { mountTerminalViewer, type TerminalViewer } from '../src/viewers/tui/terminal-viewer.ts'
-import { SCREEN, navigationWorld, repositoryRoot, terminalModel, worldOf } from './helpers.ts'
+import { SCREEN, navigationWorld, repositoryRoot, sheetScene, terminalModel, worldOf } from './helpers.ts'
 
 /** What reads the project for the viewer. */
 type Host = NonNullable<Parameters<typeof mountTerminalViewer>[2]>

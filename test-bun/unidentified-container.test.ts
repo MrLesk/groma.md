@@ -3,7 +3,6 @@ import path from 'node:path'
 
 import { loadAnnotatedArchitecture } from '../src/core.ts'
 import { contains, overlaps } from '../src/sheet/grid.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import { islandsSvg } from '../src/viewers/web/iso/painting/ground.ts'
 import { projectScene } from '../src/viewers/web/iso/projection/project.ts'
 import { markup } from '../src/viewers/web/iso/painting/svg.ts'
@@ -11,7 +10,7 @@ import { inspectSelection } from '../src/viewers/web/organisms/details.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
 import { initialState, reduceViewer, type ViewerState } from '../src/viewers/tui/navigation.ts'
 import { shownMap } from '../src/viewers/tui/navigation-map.ts'
-import { SCREEN } from './helpers.ts'
+import { SCREEN, sheetScene } from './helpers.ts'
 
 const fixture = path.resolve(import.meta.dir, '../test/fixtures/unidentified-container')
 
