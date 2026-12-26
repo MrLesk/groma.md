@@ -77,9 +77,16 @@ async function withNewRecords(repositoryRoot: string, draft: ArchitectureDraft, 
   return { context: { ...groupContext(repositoryRoot, records, model), filesystem, byId }, created }
 }
 
+/** A scan finds code. A system or container has the code of what stands on it. */
+function hasCode(elements: readonly ArchitectureElement[], { id, code }: ArchitectureElement): boolean {
+  return code.length > 0 || elements.some(element => element.parentId === id && hasCode(elements, element))
+}
+
 /** A found system or container gives what stands on it to the planned one. Any other found part moves there itself. */
 async function takenParts(context: CurationContext, part: ArchitectureElement, found: readonly string[]): Promise<TakenOver> {
   const named = [...new Set(found.map(name => context.byId.get(name) ?? componentOf(context, name)))]
+  const withoutCode = named.find(element => !hasCode(context.model.elements, element))
+  if (withoutCode !== undefined) throw new Error(`"${withoutCode.id}" has no code, so it is not what the scan found for ${part.title}`)
   const absorbed = named.filter(element => element.kind === part.kind)
   for (const element of absorbed) await requireUncurated(context, element)
   const moving = named.filter(element => element.kind !== part.kind)
