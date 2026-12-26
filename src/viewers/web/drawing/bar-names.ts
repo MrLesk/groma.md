@@ -37,7 +37,10 @@ export function bindBarNames(bar: HTMLElement): { close(): void } {
     if (isClosed) {
       bar.style.setProperty('--aside', `${stepAside(tool)}px`)
       // The names come in a wave that starts at this icon.
-      for (const [index, each] of tools.entries()) each.style.setProperty('--far', String(Math.abs(index - tools.indexOf(tool))))
+      const start = tools.indexOf(tool)
+      for (const [index, each] of tools.entries()) {
+        each.style.setProperty('--far', String(Math.abs(index - start)))
+      }
     }
     bar.toggleAttribute('data-names', true)
   }

@@ -29,7 +29,8 @@ function stepsFor(box: Box, others: readonly Box[], surface: Box): Step[] {
   const room = ROOM[surface.kind]
   return axesOf(surface).flatMap(axis => {
     const cells = (inner: CellRect, start: number): number => Math.ceil(end(inner, axis) + room - start - EPSILON)
-    const [loose, firm] = [true, false].map(gives => others.filter(other => givesWay(other, ground, axis) === gives)) as [Box[], Box[]]
+    const loose = others.filter(other => givesWay(other, ground, axis))
+    const firm = others.filter(other => !givesWay(other, ground, axis))
     const seam = loose.length === 0 ? [] : [{ axis, by: cells(ground, Math.min(...loose.map(other => groundOf(other)[axis]))) }]
     return [...seam, ...firm.map((other): Step => {
       const reached = groundOf(other)

@@ -117,11 +117,11 @@ export function withPlannedParts(current: AnnotatedArchitectureModel): Annotated
 /** The map with this version of a draft in place of the one it has. A draft that the map does not know comes last. */
 export function withDraft(map: AnnotatedArchitectureModel, draft: ArchitectureDraft): AnnotatedArchitectureModel {
   const exists = (item: { draft?: string }): boolean => item.draft === undefined
-  const isKnown = map.drafts.some(({ id }) => id === draft.id)
+  const known = map.drafts.findIndex(({ id }) => id === draft.id)
   return withPlannedParts({
     ...map,
     elements: map.elements.filter(exists), groups: map.groups.filter(exists),
     relationships: map.relationships.filter(exists), flows: map.flows.filter(exists),
-    drafts: isKnown ? map.drafts.map(other => other.id === draft.id ? draft : other) : [...map.drafts, draft],
+    drafts: known === -1 ? [...map.drafts, draft] : map.drafts.with(known, draft),
   })
 }

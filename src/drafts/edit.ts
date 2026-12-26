@@ -108,10 +108,11 @@ export function connectionBetween(draft: ArchitectureDraft, ends: Ends): DraftCo
 }
 
 export function withConnection(draft: ArchitectureDraft, ends: Ends, facts: Partial<Omit<DraftConnection, keyof Ends>>): ArchitectureDraft {
-  const before = connectionBetween(draft, ends) ?? { ...ends, description: '', technology: '' }
-  const next = { ...before, ...facts }
-  const isNew = connectionBetween(draft, ends) === undefined
-  return { ...draft, connections: isNew ? [...draft.connections, next] : draft.connections.map(other => other === before ? next : other) }
+  const known = connectionBetween(draft, ends)
+  if (known === undefined) {
+    return { ...draft, connections: [...draft.connections, { ...ends, description: '', technology: '', ...facts }] }
+  }
+  return { ...draft, connections: draft.connections.map(other => other === known ? { ...known, ...facts } : other) }
 }
 
 /** Takes a connection away, with the flows that step along it. */

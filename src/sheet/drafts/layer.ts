@@ -28,7 +28,9 @@ export interface Arrival {
 const isDrafted = ({ origin }: AnnotatedElement | AnnotatedRelationship): boolean => origin === 'draft'
 
 export function hasDraftedParts({ elements, relationships, drafts }: AnnotatedArchitectureModel): boolean {
-  return drafts.some(draft => askedParts(draft.parts).length > 0) || elements.some(isDrafted) || relationships.some(isDrafted)
+  return drafts.some(draft => askedParts(draft.parts).length > 0)
+    || elements.some(isDrafted)
+    || relationships.some(isDrafted)
 }
 
 /** The parts of a layer alone, with the surfaces they stand on and the connections among them. */
@@ -70,11 +72,12 @@ function draftLayer({ id: draft, parts, connections, places, project }: Architec
     ids.has(element.representationId) && element.kind === 'component' ? { ...element, origin: 'draft' as const, code: [] } : element)
   const relationships = connections.map((connection, index): AnnotatedRelationship =>
     ({ ...connection, id: `${draft}:${index}`, connections: [], origin: 'draft' }))
+  const islands = new Set(world.elements.filter(element => element.parent === null).map(element => element.id))
   // The islands of a project stand elsewhere on a combined map, so there only the places on them count.
-  const islands = new Set(project === undefined ? [] : world.elements.filter(element => element.parent === null).map(element => element.id))
+  const isUsed = ([id]: [string, unknown]): boolean => project === undefined || !islands.has(id)
   return {
     ids, world: { ...world, elements, relationships },
-    places: Object.fromEntries(Object.entries(places).filter(([id]) => !islands.has(id))),
+    places: Object.fromEntries(Object.entries(places).filter(isUsed)),
     ...(arrival?.draft === draft ? { arrival: arrival.part } : {}),
   }
 }
