@@ -1,0 +1,36 @@
+--- a/grammar.js
++++ b/grammar.js
+@@ -136,7 +136,7 @@
+     ),
+
+     manifest_item: $ => seq(
+-      choice('Package', 'Workspace'),
++      choice('Package', 'Workspace', 'Migration'),
+       '{',
+       repeat(seq($.field_initializer, optional(','))),
+       '}',
+@@ -834,6 +834,7 @@
+
+     primary: $ => choice(
+       $.path,
++      $.tagged_string,
+       $.implicit_variant,
+       $.self,
+       $.self_type,
+@@ -1224,8 +1225,14 @@
+       /[0-9]([0-9_]*[0-9])?(_?(f32|f64)|u8|u16|u32|u64|i8|i16|i32|i64)?/,
+     )),
+
+-    string: $ => seq(
+-      '"',
++    tagged_string: $ => seq($.path, choice(
++      seq(token.immediate('"'), $._string_tail),
++      token.immediate(/"""([^"]|"[^"]|""[^"])*"""/),
++    )),
++
++    string: $ => seq('"', $._string_tail),
++
++    _string_tail: $ => seq(
+       repeat(choice(
+         $.interpolation_name,
+         $.interpolation_expression,

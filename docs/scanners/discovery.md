@@ -55,6 +55,7 @@ depth. These rules are declared by the current official plugins:
 | `*.dart` | Dart source; Flutter, Serverpod, and build configuration are unverified |
 | `*.mq5` | MQL5 source; preprocessor configuration is unverified |
 | `*.mojo`, `*.🔥` | Mojo source files |
+| `*.blood` | Blood source and package files |
 | `*.cbl`, `*.cob` (case-insensitive) | COBOL source files; dialect and runtime configuration are unverified |
 | `*.asm` | Assembly source; NASM x86-64 compatibility and assembly entry must be confirmed |
 | `*.R`, `*.r` | R source; syntax analysis without executing R |

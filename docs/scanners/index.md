@@ -235,6 +235,7 @@ authored relationships remain intact.
 - [Dart (experimental)](dart/index.md)
 - [MQL5 (experimental)](mql5/index.md)
 - [Mojo (experimental)](mojo/index.md)
+- [Blood (experimental)](blood/index.md)
 - [COBOL (experimental)](cobol/index.md)
 - [NASM assembly (experimental)](nasm/index.md)
 - [R (experimental)](r/index.md)

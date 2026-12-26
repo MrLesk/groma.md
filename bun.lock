@@ -63,6 +63,14 @@
         "@angular/core": "22.3.3",
       },
     },
+    "plugins/scanners/blood": {
+      "name": "@groma/scanner-blood",
+      "version": "0.1.0",
+      "dependencies": {
+        "@groma/scanner": "workspace:*",
+        "web-tree-sitter": "0.27.3",
+      },
+    },
     "plugins/scanners/c": {
       "name": "@groma/scanner-c",
       "version": "0.1.2",
@@ -399,6 +407,8 @@
     "@groma/scanner-ada": ["@groma/scanner-ada@workspace:plugins/scanners/ada"],
 
     "@groma/scanner-angular": ["@groma/scanner-angular@workspace:plugins/scanners/angular"],
+
+    "@groma/scanner-blood": ["@groma/scanner-blood@workspace:plugins/scanners/blood"],
 
     "@groma/scanner-c": ["@groma/scanner-c@workspace:plugins/scanners/c"],
 
