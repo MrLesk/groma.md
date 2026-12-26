@@ -253,6 +253,11 @@ export async function upgradeDraftFiles(repositoryRoot: string, records: Archite
   const groups = await remainingGroups(old, emptiedGroups)
 
   if (persist) {
+    const filesystem = GromaFileSystem.open(repositoryRoot)
+    for (const page of pages) {
+      const exists = records.drafts.some(record => record.sourceFilename === page.sourceFilename)
+      if (!exists) filesystem.requireVacant(page.sourceFilename)
+    }
     const write = async (written: readonly { sourceFilename: string; markdown?: string }[]): Promise<void> => {
       for (const { sourceFilename, markdown } of written) {
         if (markdown !== undefined) await writeDocument(repositoryRoot, sourceFilename, markdown)

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { writes } from '../src/authoring.ts'
 import { loadAnnotatedArchitecture } from '../src/core.ts'
 import type { AnnotatedArchitectureModel } from '../src/types.ts'
-import { mountProjects, repositoryRoot, withFixture } from './helpers.ts'
+import { mountProjects, okfFixtureRoot, repositoryRoot, withFixture } from './helpers.ts'
 
 const fixture = path.join(repositoryRoot, 'test/fixtures/drafts-1.0.0')
 
@@ -28,6 +28,49 @@ function withoutColors(world: AnnotatedArchitectureModel) {
 function plannedEnds(world: AnnotatedArchitectureModel): string[] {
   return world.relationships.filter(row => row.origin === 'draft').map(row => `${row.source}>${row.target} ${row.draft}`).sort()
 }
+
+test.concurrent('rejecting a draft leaves the original 1.0.0 files exactly as they were', async () => {
+  await withFixture(fixture, async root => {
+    const before = await records(root)
+    await expect(writes.draft(root, '---\ntitle: Invalid\n---\n## Parts\n- **Invalid** (component)\n')).rejects.toThrow('container')
+    expect(await records(root)).toEqual(before)
+
+    await writes.draft(root, '---\ntitle: New draft\n---\nPublish reviews.\n')
+    const after = await records(root)
+    expect(after.get('drafts/new-draft.md')).toContain('Publish reviews.')
+    expect(after.get('drafts/drafted-parts.md')).toContain('Wish list')
+  })
+})
+
+test.concurrent('conversion refuses an ordinary note where the new page would go', async () => {
+  await withFixture(fixture, async root => {
+    await writeFile(path.join(root, 'groma/drafts/drafted-parts.md'), '# My note\n')
+    const before = await records(root)
+    await expect(writes.edit(root, { id: 'stock', color: 'blue' })).rejects.toThrow('drafted-parts.md')
+    expect(await records(root)).toEqual(before)
+  })
+})
+
+test.concurrent('creating and removing a draft leave an ordinary note alone', async () => {
+  await withFixture(okfFixtureRoot, async root => {
+    await writeFile(path.join(root, 'groma/drafts/notes.md'), '# My note\n')
+    const before = await records(root)
+    await expect(writes.draft(root, '---\ntitle: Notes\n---\nPublish reviews.\n')).rejects.toThrow('notes.md')
+    await expect(writes.remove(root, { id: 'notes' })).rejects.toThrow('notes')
+    expect(await records(root)).toEqual(before)
+  })
+})
+
+test.concurrent('accepting a planned part refuses an occupied record path before changing the plan', async () => {
+  await withFixture(okfFixtureRoot, async root => {
+    await writeFile(path.join(root, 'groma/externals/pay.md'), '# My note\n')
+    await writes.draft(root, '---\ntitle: Payment plan\n---\n## Parts\n- **Pay** (external system)\n')
+    await writes.approve(root, { id: 'payment-plan' })
+    const before = await records(root)
+    await expect(writes.accept(root, { id: 'pay' })).rejects.toThrow('pay.md')
+    expect(await records(root)).toEqual(before)
+  })
+})
 
 test.concurrent('drafts that groma 1.0.0 stored load as pages, and the next write stores them so without losing text', async () => {
   await withFixture(fixture, async root => {

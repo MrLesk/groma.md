@@ -1,6 +1,6 @@
 import { buildArchitectureModel } from '../architecture-model.ts'
 import { draftRecordPath } from '../architecture-path.ts'
-import { loadArchitecture } from '../architecture-reader.ts'
+import { loadArchitecture, readDraftRecords } from '../architecture-reader.ts'
 import type { StructuralResult } from '../curate.ts'
 import { GromaFileSystem } from '../groma-filesystem.ts'
 import { writeDocument } from '../markdown-emitter.ts'
@@ -18,11 +18,22 @@ import { draftsIn, idsInUse, problemText, resolvePages, storedDrafts, type Store
 import { draftPageText, draftPlanText } from './write-page.ts'
 
 /** The drafts stored in this folder. A superproject's drafts name parts of all its projects. */
-export async function openDrafts(repositoryRoot: string): Promise<StoredDrafts> {
+export async function openDrafts(repositoryRoot: string, pendingUpgrades?: Array<() => Promise<void>>): Promise<StoredDrafts> {
   const tree = await superprojectTreeIfConfigured(repositoryRoot)
-  if (tree !== undefined) return (await composeSupergraph(tree, { skipBrokenFlows: true })).rootDrafts
-  const records = await loadArchitecture(repositoryRoot)
+  if (tree !== undefined) return (await composeSupergraph(tree, { skipBrokenFlows: true, pendingUpgrades })).rootDrafts
+  const records = await loadArchitecture(repositoryRoot, { pendingUpgrades })
   return storedDrafts(records, buildArchitectureModel(records.documents))
+}
+
+async function draftsForWrite(repositoryRoot: string) {
+  const pendingUpgrades: Array<() => Promise<void>> = []
+  const stored = await openDrafts(repositoryRoot, pendingUpgrades)
+  return {
+    ...stored,
+    async saveUpgrades() {
+      for (const save of pendingUpgrades) await save()
+    },
+  }
 }
 
 export function hasDraftPage(repositoryRoot: string, id: string): boolean {
@@ -32,9 +43,12 @@ export function hasDraftPage(repositoryRoot: string, id: string): boolean {
 /** Drops a plan. Its page is all there is of it. */
 export async function removeDraft(repositoryRoot: string, id: string): Promise<string> {
   const filesystem = GromaFileSystem.open(repositoryRoot)
+  const sourceFilename = pagePath(repositoryRoot, id)
+  const pages = await readDraftRecords(filesystem)
+  if (!pages.some(page => page.sourceFilename === sourceFilename)) throw new Error(`unknown draft "${id}"`)
   // The parts that groma 1.0.0 drafted have records of their own. Loading puts them on the page, so they go with it.
   if (hasArchitectureBundle(filesystem)) await loadArchitecture(repositoryRoot)
-  await filesystem.removeSource(draftRecordPath(filesystem.sourceFilename(), id))
+  await filesystem.removeSource(sourceFilename)
   return id
 }
 
@@ -58,8 +72,10 @@ function newDraftId(title: string, partIds: readonly string[], inUse: ReadonlyMa
  * are stored, so a page that only spaces its lines in another way stays approved.
  */
 async function writePage(
-  repositoryRoot: string, { records, current }: StoredDrafts, draft: ArchitectureDraft, previous: ArchitectureDraft | undefined,
+  repositoryRoot: string, stored: Awaited<ReturnType<typeof draftsForWrite>>,
+  draft: ArchitectureDraft, previous: ArchitectureDraft | undefined,
 ): Promise<StructuralResult> {
+  const { records, current } = stored
   const { id, sourceFilename } = draft
   const planned = draft.parts.flatMap(part => part.state === 'planned' ? part.id : [])
   if (planned.length > 0 && !hasArchitectureBundle(GromaFileSystem.open(repositoryRoot))) {
@@ -68,6 +84,8 @@ async function writePage(
   const approved = previous?.approved === true && draftPlanText(previous, current) === draftPlanText(draft, current)
   const text = draftPageText({ ...draft, approved }, current)
   const before = records.find(record => record.sourceFilename === sourceFilename)?.markdown
+  if (before === undefined) GromaFileSystem.open(repositoryRoot).requireVacant(sourceFilename)
+  await stored.saveUpgrades()
   if (text !== before) await writeDocument(repositoryRoot, sourceFilename, text)
   return {
     id, affectedIds: planned, removed: [], replacements: [],
@@ -84,7 +102,7 @@ function pagePath(repositoryRoot: string, id: string): string {
  * cannot be read. Whether the page says it is approved does not count.
  */
 export async function storeDraft(repositoryRoot: string, markdown: string): Promise<StructuralResult> {
-  const stored = await openDrafts(repositoryRoot)
+  const stored = await draftsForWrite(repositoryRoot)
   const { current } = stored
   const drafts = resolvePages(stored).map(resolved => resolved.draft)
   const { page } = readDraftPage(markdown)
@@ -124,7 +142,7 @@ function drawingText(draft: ArchitectureDraft, current: CurrentParts): string {
 
 /** Stores what a person drew on the map: a new draft, or the next version of the one that was opened for it. */
 export async function storeDrawing(repositoryRoot: string, { draft: drawn, opened }: StoreDrawingInput): Promise<StructuralResult> {
-  const stored = await openDrafts(repositoryRoot)
+  const stored = await draftsForWrite(repositoryRoot)
   const { current } = stored
   const previous = opened === undefined ? undefined : storedVersion(opened, stored)
   const others = resolvePages(stored).map(({ draft }) => draft).filter(draft => draft.id !== previous?.id)
@@ -152,11 +170,12 @@ export interface ApproveDraftInput {
 
 /** A person's yes to the whole page. */
 export async function approveDraft(repositoryRoot: string, { id, plan }: ApproveDraftInput): Promise<StructuralResult> {
-  const stored = await openDrafts(repositoryRoot)
+  const stored = await draftsForWrite(repositoryRoot)
   const draft = draftsIn(stored).find(candidate => candidate.id === id)
   if (draft === undefined) throw new Error(`unknown draft "${id}"`)
   if (draft.problem !== undefined) throw new Error(`the page of ${id} does not fit the architecture; correct it first\n${draft.problem}`)
   if (plan !== undefined && plan !== draft.plan) throw new Error('This draft changed after you opened it. Cancel, read it again, then approve it.')
+  await stored.saveUpgrades()
   await writeDraft(repositoryRoot, { ...draft, approved: true }, stored.current)
   return { id, created: [], changed: [draft.sourceFilename], removed: [], affectedIds: [], replacements: [] }
 }

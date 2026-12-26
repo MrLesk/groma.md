@@ -62,6 +62,7 @@ async function withNewRecords(repositoryRoot: string, draft: ArchitectureDraft, 
   const filenames = new Map(buildArchitectureModel(stored.documents).elements.map(element => [element.id, element.sourceFilename]))
   const created = parts.map(part => {
     const record = plannedRecord(filesystem.sourceFilename(), draft.sourceFilename, part, filenames.get(part.parentId ?? ''))
+    filesystem.requireVacant(record.destinationFilename)
     filenames.set(part.id, record.destinationFilename)
     return record
   })

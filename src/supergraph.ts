@@ -323,6 +323,7 @@ function composeSliceFlowsAndGroups(
 }
 
 interface MapLoadOptions {
+  pendingUpgrades?: Array<() => Promise<void>>
   onFilesystemAccess?: FilesystemAccessHandler
   reviewLinks?: boolean
 }
@@ -379,7 +380,7 @@ export async function composeSupergraph(
   ] : []
   const records = await Promise.all(superprojects.map(superproject => superprojectRecords(superproject, slices, onFilesystemAccess)))
   const stored = await Promise.all(superprojects.map((superproject, index) =>
-    withOldRowsOnPage(superproject, superprojectStoredDrafts(superproject, records[index]!, slices, relationships))))
+    withOldRowsOnPage(superproject, superprojectStoredDrafts(superproject, records[index]!, slices, relationships), options.pendingUpgrades)))
   const drafts = [
     ...superprojects.flatMap((superproject, index) => superprojectDrafts(superproject, slices, stored[index]!)),
     ...slices.flatMap(sliceDrafts),
