@@ -129,6 +129,20 @@ test.concurrent('a page with the title of a stored draft replaces it, and a rena
   })
 })
 
+test.concurrent('accepting a part preserves an explicit connection to another planned part with the same title', async () => {
+  await withFixture(okfFixtureRoot, async root => {
+    const { id } = await store(root, '---\ntitle: Twin plans\n---\n## Parts\n- **Pay** (external system)\n- **Pay** `other-pay` (external system)\n## Connections\n- [Orders](orders) -> `other-pay` (HTTP): Requests\n')
+    await writes.approve(root, { id })
+    await writes.accept(root, { id: 'pay' })
+    const world = await loadAnnotatedArchitecture(root)
+    const draft = world.drafts.find(page => page.id === id)
+    expect(draft?.approved).toBe(true)
+    expect(draft?.problem).toBeUndefined()
+    expect(world.relationships.some(row => row.source === 'orders' && row.target === 'other-pay')).toBe(true)
+    await writes.accept(root, { id: 'other-pay' })
+  })
+})
+
 test.concurrent('two pages that plan a part of the same name keep the ids the map shows when they are stored and approved again', async () => {
   await withFixture(okfFixtureRoot, async root => {
     // Two branches planned the same part without seeing each other, and Git merged them.
