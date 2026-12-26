@@ -201,7 +201,7 @@ test.concurrent('an approval holds for the plan a person saw: a moved part keeps
     await writes.approve(root, { id, plan: read.plan })
     expect((await loaded()).approved).toBe(true)
     const approved = await draftPage(root, id)
-    await store(root, approved.replace('groma:\n', 'groma:\n  places: {reviews: [4, 2]}\n'))
+    await store(root, approved.replace('groma:\n', 'groma:\n  places: {reviews: [4, 2]}\n').replace('Reads the reviews', 'Reads  the reviews'))
     expect((await loaded()).approved).toBe(true)
     expect(await draftPage(root, id)).toContain('reviews: [4, 2]')
 

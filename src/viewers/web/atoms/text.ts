@@ -1,3 +1,4 @@
+import { isDrawnId } from '../../../drafts/edit.ts'
 import type { IconName } from '../../../icons.ts'
 import { glyphElement } from '../icons/glyph-element.ts'
 
@@ -16,10 +17,11 @@ export function paintPaneTitle(titleHost: HTMLHeadingElement, title: string, ico
 
 /**
  * A name that stands for an element or a group in a list shows that record's id while the pointer rests on
- * it, as a link to an element does in the stored records. The id is what commands take.
+ * it, as a link to an element does in the stored records. The id is what commands take, so a part that a
+ * person is still drawing shows none.
  */
 export function showIdOnHover(name: HTMLElement, id: string): void {
-  name.title = id
+  name.title = isDrawnId(id) ? '' : id
 }
 
 export function heading(label: string): HTMLElement {

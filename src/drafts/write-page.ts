@@ -1,6 +1,7 @@
 import { renderFrontmatter } from 'comark/render'
 
 import { elementLink, escapedTitle } from '../element-links.ts'
+import { oneLine } from '../naming.ts'
 import { DRAFT_TYPE } from '../okf-profile.ts'
 import type { ArchitectureDraft, DraftConnection, DraftPart, ExistingPart, PlannedPart } from '../types.ts'
 import { isOnlySurface, sameName, type CurrentParts } from './names.ts'
@@ -10,10 +11,6 @@ import { idFromName, kindWord } from './new-parts.ts'
  * The one form in which Groma stores a draft. The same draft always gives the same text, and page.ts and
  * resolve.ts read that text back as the same draft.
  */
-
-function oneLine(text: string): string {
-  return text.trim().replace(/\s+/g, ' ')
-}
 
 function textAfterColon(text: string | undefined): string {
   return text === undefined || text.trim() === '' ? '' : `: ${oneLine(text)}`

@@ -4,6 +4,11 @@ export function kebabCase(name: string): string {
   return name.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)?.join('-') ?? ''
 }
 
+/** A part gets its id from its name, so a name needs a letter or a digit. */
+export function givesId(name: string): boolean {
+  return kebabCase(name) !== ''
+}
+
 /** Architecture identities use the same Unicode word format that new names receive. */
 export function isArchitectureId(id: string): boolean {
   return id !== '' && id === kebabCase(id)
@@ -14,6 +19,10 @@ export function displayName(kebab: string): string {
   if (words.length === 0) return kebab
   const [first, ...rest] = words
   return [first[0].toUpperCase() + first.slice(1), ...rest].join(' ')
+}
+
+export function oneLine(text: string): string {
+  return text.trim().replace(/\s+/g, ' ')
 }
 
 /** The text a flag must carry; a missing or blank value names the flag. */

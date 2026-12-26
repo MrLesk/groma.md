@@ -68,14 +68,16 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
     return [node('path', { d: `M${round(from.x)} ${round(from.y)}L${round(to.x)} ${round(to.y)}` }, target === undefined ? 'line-in-hand' : 'line-in-hand lands')]
   }
 
+  /** What the pointer holds as the map draws it, and what lights up because it would take it. */
+  function heldAt(at: Point): { drawn: SvgNode[]; takes?: string } {
+    if (held === undefined) return { drawn: [] }
+    if ('source' in held) return { drawn: lineSvg(held, at), takes: held.target }
+    const landing = held.hand.over(cellUnder(at))
+    return { drawn: partSvg(landing), takes: landing.takes }
+  }
+
   function draw(): void {
-    let drawn: SvgNode[] = []
-    let takes: string | undefined
-    if (held !== undefined && pointer !== undefined) {
-      const landing = 'hand' in held ? held.hand.over(cellUnder(pointer)) : undefined
-      drawn = landing === undefined ? lineSvg(held as { source: string }, pointer) : partSvg(landing)
-      takes = landing === undefined ? (held as { target?: string }).target : landing.takes
-    }
+    const { drawn, takes } = pointer === undefined ? { drawn: [] } : heldAt(pointer)
     patch(map.overlay, drawn)
     map.lightTaking(takes)
   }

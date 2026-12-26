@@ -53,7 +53,10 @@ function newDraftId(title: string, partIds: readonly string[], inUse: ReadonlyMa
   return firstFreeId(names, id => id !== '' && !inUse.has(id) && !partIds.includes(id) && !isReservedId(id))
 }
 
-/** Writes the page of a draft. An approval holds only for the plan that was approved. */
+/**
+ * Writes the page of a draft. An approval holds only for the plan that was approved. The two plans are compared as they
+ * are stored, so a page that only spaces its lines in another way stays approved.
+ */
 async function writePage(
   repositoryRoot: string, { records, current }: StoredDrafts, draft: ArchitectureDraft, previous: ArchitectureDraft | undefined,
 ): Promise<StructuralResult> {

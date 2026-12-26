@@ -125,8 +125,15 @@ export function withoutConnection(draft: ArchitectureDraft, ends: Ends): Archite
   }
 }
 
+/** The facts of a part in one fixed order, whatever the order of the steps that gave it those facts. */
+function inOrder(_key: string, value: unknown): unknown {
+  const isRecord = typeof value === 'object' && value !== null && !Array.isArray(value)
+  return isRecord ? Object.fromEntries(Object.entries(value).sort()) : value
+}
+
 /** True when two versions of a draft ask for the same. Where the parts stand is no part of the plan. */
 export function isSamePlan(one: ArchitectureDraft, other: ArchitectureDraft): boolean {
-  const planOf = ({ title, outcome, parts, connections, flows }: ArchitectureDraft): string => JSON.stringify([title, outcome, parts, connections, flows])
+  const planOf = ({ title, outcome, parts, connections, flows }: ArchitectureDraft): string =>
+    JSON.stringify([title, outcome, parts, connections, flows], inOrder)
   return planOf(one) === planOf(other)
 }

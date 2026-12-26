@@ -386,9 +386,11 @@ closes on it.
   one connects them. If they are connected already, that connection is selected.
 - **Changing:** A drag moves a part of this draft with everything on it. The pane
   shows the facts of the selected part, connection or draft as fields. Such a
-  field stores nothing: it is a step of the drawing, which undo takes back.
-  Everything that this draft does not plan is only read, also the parts of other
-  drafts.
+  field stores nothing: it is a step of the drawing, which undo takes back. A new
+  name in **Group** puts a new group around a component, which stays in place.
+  **Delete** takes a part away with everything on it, its connections and the
+  flows through it. Everything that this draft does not plan is only read, also
+  the parts of other drafts.
 - **Places:** A part stays where it was put, and the map
   [makes room for it](../../product-model.md#one-world). Save
   stores the [place](../../component-markdown.md#drafts) of every part.
@@ -397,9 +399,10 @@ closes on it.
   says so in the bar, and leaves the drawing open.
 - **Escape** closes the name field, then lets go of a tool or a drag, then of the
   selection. It never ends a drawing.
-- **What waits:** The revision picker, the list of drafts, **Add** and **Layers**
-  are dimmed until the drawing ends. Task pins, the tasks bar and the C4 filter
-  are hidden. What a scan or an agent stores meanwhile appears after the drawing.
+- **What waits:** The revision picker, the list of drafts, **Tags**, **Add** and
+  **Layers** are dimmed until the drawing ends. Task pins, the tasks bar and the
+  C4 filter are hidden, and no tag focus dims the map. What a scan or an agent
+  stores meanwhile appears after the drawing.
 
 A drawing is a list of drafts, one after each step. A step is a function of
 [`src/drafts/edit.ts`](../../../src/drafts/edit.ts): it takes a draft, answers
@@ -417,7 +420,8 @@ ends a drawing and connects its parts:
 | where a part in hand would stand, and what comes along | [`drawing/hand.ts`](../../../src/viewers/web/drawing/hand.ts) |
 | how the rest of the map makes room | [`src/sheet/drafts/`](../../../src/sheet/drafts) |
 | the field on the map that asks for a name | [`drawing/name-tag.ts`](../../../src/viewers/web/drawing/name-tag.ts) |
-| the fields in the pane | [`drawing/pane.ts`](../../../src/viewers/web/drawing/pane.ts) |
+| the fields in the pane | [`drawing/pane.ts`](../../../src/viewers/web/drawing/pane.ts), and [`drawing/grouping.ts`](../../../src/viewers/web/drawing/grouping.ts) for **Group** |
+| what waits while a person draws | `WAITING` in [`drawing/control.ts`](../../../src/viewers/web/drawing/control.ts) |
 | what Save writes | `storeDrawing` in [`src/drafts/store.ts`](../../../src/drafts/store.ts) |
 
 ### Header, search, and controls

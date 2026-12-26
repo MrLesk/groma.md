@@ -22,8 +22,8 @@ export function intoGroup(part: PlannedPart, name: string, version: Version, nex
   const known = groupsBeside(part, version).find(({ title }) => kebabCase(title) === kebabCase(name))
   if (known !== undefined) return draft => withoutPlace(withSurface(draft, part.id, { parentId, group: known.id }), part.id)
 
-  const system = newPart('system', NEW_PARTS.system, null)
-  const container = newPart('container', NEW_PARTS.container, system.id)
+  const system = newPart(nextId(), NEW_PARTS.system, null)
+  const container = newPart(nextId(), NEW_PARTS.container, system.id)
   const group = newPart(nextId(), { kind: 'group', external: false, title: name }, container.id)
   const alone = mapOfAlone(version, part, [system, container, group], { parentId: container.id, group: group.id })
   const inside = difference(rectOf(alone, part.id), rectOf(alone, group.id))

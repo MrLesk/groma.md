@@ -1,3 +1,4 @@
+import { oneLine } from '../../../naming.ts'
 import { chromeButton } from '../atoms/button.ts'
 import { node } from '../atoms/text.ts'
 
@@ -6,7 +7,8 @@ export interface Fact {
   name: string
   label: string
   value: string
-  isLong?: boolean
+  /** A sentence gets a high field and stays one line. A text also keeps its line breaks. Without a size it is a few words. */
+  size?: 'sentence' | 'text'
   /** Names the field offers. Another one can be written too. */
   known?: readonly string[]
   /** Takes what the person wrote, once they leave the field. */
@@ -15,9 +17,9 @@ export interface Fact {
 
 type Control = HTMLInputElement | HTMLTextAreaElement
 
-function fieldOf({ name, label, isLong, known }: Fact): { row: HTMLElement; control: Control } {
+function fieldOf({ name, label, size, known }: Fact): { row: HTMLElement; control: Control } {
   const row = node('label', label)
-  const control = node(isLong === true ? 'textarea' : 'input')
+  const control = node(size === undefined ? 'input' : 'textarea')
   control.name = name
   row.append(control)
   if (known !== undefined) {
@@ -51,7 +53,8 @@ export function createFactsForm() {
   form.addEventListener('change', event => {
     const control = controls.find(other => other === event.target)
     if (control === undefined) return
-    factOf(control)?.store(control.value.trim())
+    const { size, store } = factOf(control)!
+    store(size === 'text' ? control.value.trim() : oneLine(control.value))
     // The drawing may have refused it, such as a name without a letter.
     control.value = factOf(control)?.value ?? ''
   })

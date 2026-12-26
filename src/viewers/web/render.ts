@@ -89,9 +89,9 @@ const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, 'pin'
 const island = createWorkIsland(host, { toggleTask: pin => toggleTask(pin.taskId, { chip: pin }), showStatuses: pins.show, paintTaskHighlights: paintMapState }, tip)
 const hierarchy = createHierarchy(treeHost, select)
 const draftList = bindDraftList(document.getElementById('draft-control')!, { open: openDraft, draw })
-/** Tags in focus decide what stays clear on the map. Without them it is the open draft, unless it is being drawn. */
+/** Tags in focus decide what stays clear on the map, and without them the open draft. While a person draws everything does. */
 function paintFocus(tags: MapFocus | undefined): void {
-  const focus = tags ?? (drawing?.isOpen ? undefined : draftFocus(selection, world))
+  const focus = drawing?.isOpen ? undefined : tags ?? draftFocus(selection, world)
   map.focusOn(focus)
   pins.focusOn(focus)
 }
@@ -421,7 +421,7 @@ if (authoring.storeDrawing !== undefined) drawing = createDrawing({
 })
 
 bindChromeActions({
-  tags: () => { if (hudVisible) tagFocus.open() },
+  tags: () => { if (hudVisible && !drawing?.isOpen) tagFocus.open() },
   hud: toggleHud,
   layers: () => { if (!drawing?.isOpen) { mapAnimator.toggleLayers(); rememberMapControls() } },
   debug: debug.toggle,

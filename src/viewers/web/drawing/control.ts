@@ -1,6 +1,6 @@
 import { connectionBetween, plannedPart, withConnection, withFacts, withoutConnection, withoutPart, type Ends } from '../../../drafts/edit.ts'
 import type { StoreDrawingInput } from '../../../drafts/store.ts'
-import { kebabCase } from '../../../naming.ts'
+import { givesId } from '../../../naming.ts'
 import type { AnnotatedArchitectureModel, AnnotatedRelationship, ArchitectureDraft, Point } from '../../../types.ts'
 import { isTextField } from '../chrome/shortcuts.ts'
 import type { DraftReading } from '../draft/pane.ts'
@@ -43,8 +43,8 @@ export interface DrawingPage extends Canvas {
 
 export type Drawing = ReturnType<typeof createDrawing>
 
-/** What waits while a person draws: other revisions, other drafts, and writes that would change the map below them. */
-const WAITING = '#revision, #draft-control, #add, #map-view [data-view="layers"]'
+/** What waits while a person draws: other revisions, other drafts, views that hide parts, and writes that would change the map. */
+const WAITING = '#revision, #draft-control, #tag-control, #add, #map-view [data-view="layers"]'
 
 function isBetween({ source, target }: Ends): (other: Ends) => boolean {
   return other => other.source === source && other.target === target
@@ -59,7 +59,7 @@ export function createDrawing(page: DrawingPage) {
   /** The button that began the drawing, when the keyboard was on it. */
   let opener: HTMLElement | null = null
   const nameTag = createNameTag(page.host)
-  const pane = createDrawingPane(page.detailsHost, { take, rename, removeSelected })
+  const pane = createDrawingPane(page.detailsHost, { take, rename })
   const bar = createDrawBar(page.host.parentElement!, {
     choose: tool => open?.gestures.choose(tool),
     undo: () => goTo(session => session.undo()),
@@ -67,6 +67,7 @@ export function createDrawing(page: DrawingPage) {
     rename: title => take(draft => ({ ...draft, title })),
     cancel,
     save,
+    onSaving: pane.wait,
   })
 
   function toggle(next: typeof open): void {
@@ -118,9 +119,11 @@ export function createDrawing(page: DrawingPage) {
   function paintBar(): void {
     const { session, gestures } = open!
     const { draft } = session.now
+    // A new draft asks for something. One that was opened can also lose its last part.
+    const canBeStored = session.opened !== undefined || draft.parts.length + draft.connections.length > 0
     bar.paint({
       tool: gestures.tool, title: draft.title, canUndo: session.canUndo, canRedo: session.canRedo,
-      canSave: session.canUndo && draft.parts.length + draft.connections.length > 0,
+      canSave: session.canUndo && canBeStored,
     })
   }
 
@@ -167,8 +170,7 @@ export function createDrawing(page: DrawingPage) {
   }
 
   function rename(id: string, title: string): void {
-    // The id of a part comes from its name, so a name needs a letter or a digit.
-    if (kebabCase(title) !== '') take(draft => withFacts(draft, id, { title }))
+    if (givesId(title)) take(draft => withFacts(draft, id, { title }))
   }
 
   /** Asks for a few words about a thing on the map, beside it. The thing may still move until it is at `settled`. */
@@ -228,9 +230,9 @@ export function createDrawing(page: DrawingPage) {
     return true
   }
 
-  // Caught before the page gets it: there Escape would also close the pane.
+  // Caught before the page gets it: there Escape would also close the pane. An open dialog keeps its keys.
   document.addEventListener('keydown', event => {
-    if (open === undefined || bar.isSaving) return
+    if (open === undefined || bar.isSaving || document.querySelector('dialog:modal') !== null) return
     const action = keyAction(event)
     if (action === undefined || (action === 'escape' && !letGo(event, open))) return
     if (action === 'undo') goTo(session => session.undo())

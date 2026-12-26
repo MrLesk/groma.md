@@ -38,7 +38,8 @@ export function partsOf({ ids, world }: Pick<Layer, 'ids' | 'world'>): Architect
   const parentOf = new Map(world.elements.map(element => [element.representationId, element.parent]))
   const kept = new Set<string>()
   for (const id of ids) {
-    for (let part: string | null | undefined = id; part && parentOf.has(part); part = parentOf.get(part)) kept.add(part)
+    // Whatever is kept already came with its surfaces.
+    for (let part: string | null | undefined = id; part && parentOf.has(part) && !kept.has(part); part = parentOf.get(part)) kept.add(part)
   }
   return {
     ...world,

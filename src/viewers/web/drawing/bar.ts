@@ -11,6 +11,8 @@ export interface BarActions {
   cancel(): void
   /** Stores the drawing. A refusal shows its message in the bar and leaves the drawing open. */
   save(): Promise<void>
+  /** The drawing is on its way to being stored, or that has ended. The bar itself waits meanwhile. */
+  onSaving(isSaving: boolean): void
 }
 
 export interface BarState {
@@ -59,7 +61,7 @@ export function createDrawBar(page: HTMLElement, actions: BarActions) {
   const title = node('input', '', 'title')
   title.placeholder = 'Name this draft'
   title.setAttribute('aria-label', 'Draft name')
-  const approval = approvalBar('Save')
+  const approval = approvalBar('Save', actions.onSaving)
   const rule = (): HTMLElement => node('span', '', 'rule')
   const toolRow = node('div', '', 'tools')
   toolRow.append(select!, rule(), ...others, rule(), connect)
