@@ -168,6 +168,22 @@ test.concurrent('the parts that people placed stand in the same places in whiche
   assert.deepEqual(rectsOf(sceneOf(shop(), money, staff)), rectsOf(sceneOf(shop(), staff, money)))
 })
 
+test.concurrent('a component in another draft leaves its container at the saved place in either page order', () => {
+  const built = draftOf([{ state: 'built', id: 'api' }, { state: 'built', id: 'orders' }], [], {
+    id: 'built', places: { api: [118, 18] },
+  })
+  const pricing = draftOf([planned('pricing', 'component', 'api')], [], { id: 'pricing' })
+  for (const drafts of [[pricing, built], [built, pricing]]) {
+    const scene = sceneOf(shop(), ...drafts)
+    const rects = rectsOf(scene)
+    const corner = rects.get('shop')!
+    const api = rects.get('api')!
+    assert.deepEqual([api.gx - corner.gx, api.gy - corner.gy], [118, 18])
+    assert.ok(inside(rects.get('pricing')!, api))
+    checkStanding(scene)
+  }
+})
+
 test.concurrent('a part without a place makes no placed part move', () => {
   const rows = [0, 1, 2, 3]
   const grid = rows.flatMap(row => rows.map(column => [`part-${row}-${column}`, [4 + 9 * column, 4 + 7 * row]] as const))
