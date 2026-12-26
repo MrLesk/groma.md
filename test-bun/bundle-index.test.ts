@@ -35,6 +35,23 @@ for (const directory of gromaDirectories) {
     } finally { await rm(root, { recursive: true, force: true }) }
   })
 
+  test.concurrent(`${directory} init changes only the version field, even when prose quotes the old declaration`, async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'bundle-index-'))
+    try {
+      await initializeGroma(root, { directory, projectName: 'Field notes' })
+      const filesystem = GromaFileSystem.open(root)
+      const original = await filesystem.read('index.md')
+      const index = original.replace('okf_version: "0.3"', `description: 'Read okf_version: "0.2" before upgrading'
+okf_version: '0.2'`)
+      await writeFile(filesystem.absolute('index.md'), index)
+      expect((await initializeGroma(root)).status).toBe('updated')
+      const updated = await filesystem.read('index.md')
+      expect(updated).toBe(index.replace("okf_version: '0.2'", "okf_version: '0.3'"))
+      expect((await initializeGroma(root)).status).toBe('unchanged')
+      expect(await filesystem.read('index.md')).toBe(updated)
+    } finally { await rm(root, { recursive: true, force: true }) }
+  })
+
   test.concurrent(`${directory} index follows immediate bundle contents through authoring`, async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'bundle-index-'))
     try {
