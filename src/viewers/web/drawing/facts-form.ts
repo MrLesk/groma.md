@@ -42,9 +42,11 @@ export function createFactsForm() {
 
   const factOf = ({ name }: Control): Fact | undefined => facts.find(fact => fact.name === name)
 
-  form.addEventListener('submit', event => {
+  // Enter takes what was written and gives the keys back to the map. In a long field it begins the next line.
+  form.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing || !(event.target instanceof HTMLInputElement)) return
     event.preventDefault()
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    event.target.blur()
   })
   form.addEventListener('change', event => {
     const control = controls.find(other => other === event.target)

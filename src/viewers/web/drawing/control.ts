@@ -7,6 +7,7 @@ import type { DraftReading } from '../draft/pane.ts'
 import { fromPane, toPane } from '../iso/camera/camera.ts'
 import type { MapTool } from '../iso/camera/pointer.ts'
 import type { createCameraSession } from '../iso/camera/session.ts'
+import { project } from '../iso/projection/project.ts'
 import { withPieces } from '../iso/view-motion/morph.ts'
 import type { MapAnimator, MapMotion } from '../iso/view-motion/presentation.ts'
 import type { WebPayload } from '../payload.ts'
@@ -17,6 +18,7 @@ import type { Hand, Landing } from './hand.ts'
 import { keyAction } from './keys.ts'
 import { createNameTag, nameTagCss, NAMING_ROOM } from './name-tag.ts'
 import { createDrawingPane, drawingPaneCss } from './pane.ts'
+import { difference, rectOf } from './pieces.ts'
 import { createDrawingSession, type DrawingSession, type Step } from './session.ts'
 
 /** What drawing needs of the page. */
@@ -169,15 +171,22 @@ export function createDrawing(page: DrawingPage) {
     if (kebabCase(title) !== '') take(draft => withFacts(draft, id, { title }))
   }
 
-  /** Asks for a few words about a thing on the map, beside it. */
-  function ask(placeholder: string, pointOnMap: () => Point | undefined, answer: (text: string) => void): void {
+  /** Asks for a few words about a thing on the map, beside it. The thing may still move until it is at `settled`. */
+  function ask(placeholder: string, pointOnMap: () => Point | undefined, settled: Point, answer: (text: string) => void): void {
     const inPane = (): Point | undefined => {
       const point = pointOnMap()
       return point && toPane(point, page.camera.current)
     }
     nameTag.ask({ placeholder, at: inPane, answer })
-    const point = pointOnMap()
-    if (point !== undefined) page.camera.reveal(point, NAMING_ROOM)
+    page.camera.reveal(settled, NAMING_ROOM)
+  }
+
+  /** Where the anchor of a part will be once the map has settled. */
+  function settledAnchor(id: string): Point {
+    const anchor = page.map.anchorOf(id)!
+    const way = difference(rectOf(open!.session.now.sheet, id), rectOf(page.motion.sheet, id))
+    const { x, y } = project(way.gx, way.gy, 0, page.motion.pose)
+    return { x: anchor.x + x, y: anchor.y + y }
   }
 
   function putDown({ part, isNew }: Hand, { step, arrival, pieces }: Landing): void {
@@ -185,7 +194,7 @@ export function createDrawing(page: DrawingPage) {
     // The part moves on from where the person let go of it.
     page.motion.jump(withPieces(page.motion.sheet, pieces))
     show(page.isPhone() ? noSelection : selectOne(part.id))
-    if (isNew) ask(part.title, () => page.map.anchorOf(part.id), title => rename(part.id, title))
+    if (isNew) ask(part.title, () => page.map.anchorOf(part.id), settledAnchor(part.id), title => rename(part.id, title))
   }
 
   function connectionOnMap(ends: Ends): AnnotatedRelationship | undefined {
@@ -198,7 +207,7 @@ export function createDrawing(page: DrawingPage) {
     show(page.isPhone() ? noSelection : selectOne(connectionOnMap(ends)!.id))
     if (known !== undefined) return
     const point = fromPane(at, page.camera.current)
-    ask('What happens here?', () => point, description => take(draft => withConnection(draft, ends, { description })))
+    ask('What happens here?', () => point, point, description => take(draft => withConnection(draft, ends, { description })))
   }
 
   /** Takes away what is selected, as far as this draft plans it. */
