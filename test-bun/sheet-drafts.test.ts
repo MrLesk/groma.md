@@ -162,9 +162,9 @@ test.concurrent('what a person placed stays there while the map around it makes 
 })
 
 test.concurrent('the parts that people placed stand in the same places in whichever order the pages of their drafts come', () => {
-  // The agent makes the island of all people so wide that it reaches the bank.
+  // The shop is in the way of both: the bank stands on its corner, and the agent widens the island of all people up to it.
   const staff = draftOf([planned('agent', 'actor')], [], { id: 'staff', places: { agent: [19, 2] } })
-  const money = draftOf([planned('bank', 'system')], [], { id: 'money', places: { bank: [4, 10] } })
+  const money = draftOf([planned('bank', 'system')], [], { id: 'money', places: { bank: [24, 2] } })
   assert.deepEqual(rectsOf(sceneOf(shop(), money, staff)), rectsOf(sceneOf(shop(), staff, money)))
 })
 
