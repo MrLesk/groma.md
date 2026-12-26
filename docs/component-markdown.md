@@ -801,6 +801,7 @@ groma.md interprets the lines:
 | indented below another line | The part stands on that part: a container on a system, a component on a container or in a group, a group on a container. |
 | `**Reviews** (component, TypeScript): Stores …` | A new part with its kind, then its technology, and its description. The kinds are `person`, `external system`, `system`, `container`, `component` and `group`. A quote below the line is its overview. |
 | `` **Opinions** `reviews` (component) `` | A new part whose ID does not follow from its name. |
+| `` **Community** `api-community` (group) `` | A new group. Its ID starts with the ID of its container and stands on its stored line, so the group keeps it when the container gets another one. |
 | `[Messages](…): Asks for …` | A part that exists, and what changes about it. Without a text, the line only carries the lines below it. |
 | `~~[Guest book](…)~~` | A part that exists and goes away. |
 | `[Reviews](…) (built)` | A part that the draft asked for and that exists by now. |

@@ -71,8 +71,9 @@ and external systems stand at the top level. An indented line without
 parentheses is a container on a system and a component on a container.
 
 A new part gets its ID from its name, and it keeps that ID once it is built.
-To rename a part of a stored draft, keep its ID behind the new name:
-``**Opinions** `reviews` (component)``.
+The ID of a group starts with the ID of its container, such as `api-community`,
+and always stands on its stored line. To rename a part of a stored draft, keep
+its ID behind the new name: ``**Opinions** `reviews` (component)``.
 
 Icons, colors and tags of new parts stand in the frontmatter by part ID. Do not
 write `places`: it holds where a person put a part on the map, and a page sent

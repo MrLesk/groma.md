@@ -261,11 +261,14 @@ test.concurrent('a page that no longer fits says so and plans nothing, while the
 test.concurrent('a draft follows what changes under it: a renamed surface, and a part that it wants to go', async () => {
   await withFixture(okfFixtureRoot, async root => {
     const { id } = await store(root, [
-      '---', 'title: Reviews over orders', '---', '', '## Parts', '', '- [Api](api)', '  - **Reviews**', '  - ~~[Orders](orders)~~', '',
+      '---', 'title: Reviews over orders', 'groma:', '  icons: {api-community: star}', '---', '',
+      '## Parts', '', '- [Api](api)', '  - **Community** (group)', '    - **Reviews**', '  - ~~[Orders](orders)~~', '',
       '## Connections', '', '- [Buyer](buyer) → Reviews: Writes a review', '',
     ].join('\n'))
     await writes.edit(root, { id: 'api', newId: 'backend' })
-    expect(part(await loadAnnotatedArchitecture(root), 'reviews')?.parent).toBe('backend')
+    const renamed = await loadAnnotatedArchitecture(root)
+    expect(part(renamed, 'reviews')).toMatchObject({ parent: 'backend', group: 'api-community' })
+    expect(renamed.groups.find(group => group.id === 'api-community')).toMatchObject({ draft: id, icon: 'star' })
 
     // The plan names both. It needs the person, and it wants the component to go.
     await writes.edit(root, { id: 'orders', detach: ['src/core.ts'] })

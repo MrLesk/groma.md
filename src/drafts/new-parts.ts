@@ -101,7 +101,7 @@ export function plannedOn(
   }
 }
 
-/** The id that follows from the name of a part, so its line does not have to give one. A group's starts with its container's. */
+/** The id that a new part gets from its name when its line gives none. A group's starts with its container's. */
 export function idFromName({ kind, title, parentId }: Pick<PlannedPart, 'kind' | 'title' | 'parentId'>): string {
   return kebabCase(kind === 'group' ? `${parentId}-${title}` : title)
 }
