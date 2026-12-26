@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-24T22:49:07Z'
-updated_date: '2026-12-26T00:13:17Z'
+updated_date: '2026-12-26T00:14:38Z'
 field_updated_at:
   status: '2026-12-25T20:07:05.955Z'
   assignee: '2026-12-25T20:07:05.955Z'
-  content: '2026-12-26T00:13:17.589Z'
+  content: '2026-12-26T00:14:38.067Z'
 labels: []
 milestone: m-7
 dependencies:
@@ -93,6 +93,13 @@ modified_files:
   - src/viewers/web/iso/camera/session.ts
   - docs/viewers/web/index.md
   - docs/index.md
+  - groma/actors/developer.md
+  - groma/groups/browser-map-architecture-panels.md
+  - groma/systems/groma-md/containers/browser-map/components/map-camera.md
+  - groma/systems/groma-md/containers/browser-map/components/shared-controls.md
+  - groma/systems/groma-md/containers/cli/components/drafts.md
+  - groma/systems/groma-md/containers/cli/components/map-placement.md
+  - groma/systems/groma-md/containers/browser-map/components/draft-drawing.md
 priority: medium
 type: feature
 ordinal: 796000

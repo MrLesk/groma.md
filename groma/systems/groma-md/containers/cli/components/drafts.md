@@ -45,6 +45,10 @@ groma:
       file: src/supergraph-drafts.ts
     - scanner: typescript
       file: src/drafts/upgrade-superproject.ts
+    - scanner: typescript
+      file: src/drafts/edit.ts
+    - scanner: typescript
+      file: src/drafts/drawn.ts
   color: blue
   icon: blueprint
 description: Reads, stores, approves and builds plans written as one page each
