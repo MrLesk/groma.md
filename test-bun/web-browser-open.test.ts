@@ -7,6 +7,7 @@ import path from 'node:path'
 
 import type { Subprocess } from 'bun'
 
+import { readGromaConfig, writeGromaConfig } from '../src/config.ts'
 import { initializeGroma } from '../src/initialize.ts'
 
 const cli = path.resolve(import.meta.dir, '../src/cli.ts')
@@ -91,10 +92,10 @@ async function startInTerminal({ project, bin, started }: Fixture, ...options: s
 }
 
 /** Backlog keeps the input pipe open for the life of its Architecture viewer. */
-async function startAsBacklog({ project, bin, started }: Fixture) {
+async function startAsBacklog({ project, bin, started }: Fixture, ...options: string[]) {
   const decoder = new TextDecoder()
   let output = ''
-  const child = Bun.spawn([process.execPath, cli, 'web', '--port', '0', '--no-scan'], {
+  const child = Bun.spawn([process.execPath, cli, 'web', '--port', '0', '--no-scan', ...options], {
     cwd: project,
     stdin: 'pipe',
     stdout: 'pipe',
@@ -108,6 +109,18 @@ async function startAsBacklog({ project, bin, started }: Fixture) {
   const url = await printedAddress(child, () => output)
   return { url, child, stop: () => stopWhenStarted(child, url) }
 }
+
+test.concurrent('groma web --loopback-only ignores a shared network webHost and leaves config.json unchanged', async () => {
+  await withFixture(undefined, async fixture => {
+    const config = await readGromaConfig(fixture.project)
+    await writeGromaConfig(fixture.project, { ...config, webHost: '0.0.0.0' })
+    const { url, stop } = await startAsBacklog(fixture, '--loopback-only')
+    assert.equal(new URL(url).hostname, '127.0.0.1')
+    assert.equal((await fetch(`${url}/ready`)).status, 204)
+    await stop()
+    assert.equal((await readGromaConfig(fixture.project)).webHost, '0.0.0.0')
+  })
+})
 
 test.concurrent('the embedded map releases its port when Backlog disappears without a signal', async () => {
   await withFixture(undefined, async fixture => {

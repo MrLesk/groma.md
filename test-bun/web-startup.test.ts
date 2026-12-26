@@ -386,10 +386,13 @@ const networkAddress = Object.values(os.networkInterfaces()).flat()
  * Starts the map for a project and reports who it serves: the host of the address it gives, whether that address opens
  * it, and whether the network address does.
  */
-async function served(root: string): Promise<{ host: string; opens: boolean; throughNetwork: boolean; warned: boolean }> {
+async function served(
+  root: string,
+  options: { loopbackOnly?: boolean } = {},
+): Promise<{ host: string; opens: boolean; throughNetwork: boolean; warned: boolean }> {
   let warning: string | undefined
   const viewer = await startWebViewer(root, {
-    port: 0, workSource: emptyWorkSource(), onListening: listening => { warning = listening.networkWarning },
+    port: 0, workSource: emptyWorkSource(), ...options, onListening: listening => { warning = listening.networkWarning },
   })
   try {
     const answers = (origin: string) => fetch(`${origin}/ready`).then(response => response.ok, () => false)
@@ -419,6 +422,21 @@ test.skipIf(networkAddress === undefined).concurrent('the map is served to this 
     await rm(root, { recursive: true, force: true })
   }
 })
+
+for (const webHost of ['0.0.0.0', '::']) {
+  test.skipIf(networkAddress === undefined).concurrent(`--loopback-only serves on 127.0.0.1 only when config.json sets webHost ${webHost}`, async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'groma-web-loopback-'))
+    try {
+      await cp(path.resolve(import.meta.dir, '../test/fixtures/empty-project'), root, { recursive: true })
+      await writeGromaConfig(root, { scanners: [], workSources: [], webHost })
+      expect(await served(root, { loopbackOnly: true }))
+        .toEqual({ host: '127.0.0.1', opens: true, throughNetwork: false, warned: false })
+      expect((await readGromaConfig(root)).webHost).toBe(webHost)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+}
 
 test.concurrent('a webHost this computer cannot listen on is reported as the host, not as an occupied port', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-web-host-'))

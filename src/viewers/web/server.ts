@@ -68,16 +68,20 @@ export async function startWebViewer(
     port?: number
     workSource?: WorkSource
     scan?: boolean
+    loopbackOnly?: boolean
     themeFiles?: readonly string[]
     onListening?: (listening: WebListening) => void
     initDependencies?: Partial<RepositoryInitDependencies>
   } = {},
 ): Promise<{ url: string; close: () => Promise<void> }> {
   const site = await createWebSiteRouter(repositoryRoot, options)
-  const host = await listeningHost(repositoryRoot)
+  const host = options.loopbackOnly === true ? defaultWebHost : await listeningHost(repositoryRoot)
   // Bun reports every failure to listen as an occupied port, so for a host this computer cannot listen on the command
   // would offer another port. The default host is not probed: a project that sets no webHost must never be told that
   // its webHost is wrong.
+  if (options.loopbackOnly === true && !await canListenOn(host)) {
+    throw new Error(`Cannot listen on ${host} with --loopback-only.`)
+  }
   if (host !== defaultWebHost && !await canListenOn(host)) {
     throw new Error(`Cannot listen on webHost ${JSON.stringify(host)} from config.json. Remove webHost, set it to ${JSON.stringify(defaultWebHost)}, or use an address this computer has.`)
   }

@@ -146,7 +146,9 @@ and plugin controls. `groma web` prints a warning on standard error at every
 start unless `webHost` is exactly `127.0.0.1`, `localhost` or `::1`.
 
 `config.json` is shared, so the host applies to everyone who pulls the project.
-A specific address works only on the computer that has it.
+A specific address works only on the computer that has it. For one launch,
+`groma web --loopback-only` ignores `webHost`, listens on `127.0.0.1` only, and
+leaves `config.json` unchanged.
 
 `webHost` applies to the project's own server. A server that serves
 [several projects](viewers/web/index.md#several-projects) always listens on this
