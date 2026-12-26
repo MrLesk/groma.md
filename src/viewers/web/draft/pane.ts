@@ -41,7 +41,7 @@ function goneRows({ parts }: ArchitectureDraft): HTMLElement[] {
 
 type Ends = Pick<DraftConnection, 'source' | 'target'>
 
-function endsText({ source, target }: Ends, { elements }: AnnotatedArchitectureModel): string {
+export function endsText({ source, target }: Ends, { elements }: AnnotatedArchitectureModel): string {
   const [from, to] = [source, target].map(id => elements.find(element => element.id === id)?.title ?? id)
   return `${from} → ${to}`
 }
@@ -120,15 +120,27 @@ export function createDraftPane() {
     return undrawn.length === 0 ? [drawn] : [drawn, section('Flows without a connection', undrawn.length, true, undrawn)]
   }
 
+  /** Everything that a draft holds, below what it is for. */
+  function contents(draft: ArchitectureDraft, world: AnnotatedArchitectureModel, reading: DraftReading): HTMLElement[] {
+    if (draft.id !== draftId) {
+      toggledSections = new Set()
+      toggledParts = new Set()
+    }
+    draftId = draft.id
+    return [
+      stateLine(draft, world),
+      ...draft.problem === undefined ? [] : [paragraph('draft-problem', draft.problem)],
+      ...partsSection(draft, world, reading.onSelect),
+      ...connectionsSection(draft, world, reading.onSelect),
+      ...flowsSections(draft, world, reading),
+    ]
+  }
+
   return {
+    contents,
     /** With `writes`, the pane offers Approve while the draft waits for it. An open approval stays across repaints. */
     paint(host: HTMLElement, draft: ArchitectureDraft, world: AnnotatedArchitectureModel, reading: DraftReading, writes: DraftWrites | undefined): void {
       if (writes !== undefined && isWriteViewOpen(host, draft.id)) return
-      if (draft.id !== draftId) {
-        toggledSections = new Set()
-        toggledParts = new Set()
-      }
-      draftId = draft.id
       host.querySelector('.meta')!.textContent = 'Draft'
       paintPaneTitle(host.querySelector('h1')!, draft.title)
       host.querySelector('.tabs')!.replaceChildren()
@@ -136,11 +148,7 @@ export function createDraftPane() {
       host.querySelector('.body')!.replaceChildren(
         ...projectKey === undefined || projectTitle === undefined ? [] : [repositoryRow(projectKey, projectTitle, domainTitle)],
         ...draft.outcome === '' ? [] : [markdownBlock(draft.outcome)],
-        stateLine(draft, world),
-        ...draft.problem === undefined ? [] : [paragraph('draft-problem', draft.problem)],
-        ...partsSection(draft, world, reading.onSelect),
-        ...connectionsSection(draft, world, reading.onSelect),
-        ...flowsSections(draft, world, reading),
+        ...contents(draft, world, reading),
       )
       if (writes !== undefined) paintWriteEntries(host, draft.id, approveEntries(draft, writes), writes.onRead)
     },

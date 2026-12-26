@@ -77,6 +77,8 @@ export type WebDelivery =
      * nothing itself and a read-only map runs no scanner, so neither shows Plugins or a scanning warning.
      */
     hasPluginSettings?: boolean
+    /** True for the map of several projects. A drawing becomes a page of one project, so it cannot be drawn on. */
+    isCombined?: boolean
     workspaceUrl?: string
     workspaceLabel?: string
     workspaceProjects?: readonly WorkspaceScopeItem[]

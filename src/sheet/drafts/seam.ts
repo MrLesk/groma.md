@@ -10,6 +10,16 @@ import { groundOf, move, type Box } from './boxes.ts'
 export type Axis = 'gx' | 'gy'
 export const AXES = ['gx', 'gy'] as const
 
+/** People stand in one column on their island, and so do external systems, so there everything only moves down. */
+export function isColumn(surface: Box): boolean {
+  return surface.kind === 'island' && surface.item.kind !== 'system'
+}
+
+/** The axes along which the boxes of a surface move aside. */
+export function axesOf(surface: Box): readonly Axis[] {
+  return isColumn(surface) ? ['gy'] : AXES
+}
+
 /** A line across a surface. What begins at it or beyond moves `by` cells along the axis. */
 export interface Seam {
   axis: Axis

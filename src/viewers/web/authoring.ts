@@ -1,3 +1,4 @@
+import type { StoreDrawingInput } from '../../drafts/store.ts'
 import type { AnnotatedArchitectureModel } from '../../types.ts'
 import type { WebDataSource } from './data.ts'
 import type { DraftWrites, FlowWrites, GroupWrites, PaneWrites, RelationWrites, SelectionWrites } from './organisms/writes.ts'
@@ -20,7 +21,7 @@ export interface AuthoringDependencies {
  * draft plans has no record of its own to write, so it gets none.
  */
 export function createAuthoring(data: WebDataSource, deps: AuthoringDependencies) {
-  const { add, approve, edit, remove } = data
+  const { add, approve, draw, edit, remove } = data
 
   /** True for the id of a part, group or flow that a draft plans. */
   function hasNoRecord(id: string): boolean {
@@ -120,5 +121,12 @@ export function createAuthoring(data: WebDataSource, deps: AuthoringDependencies
     }
   }
 
-  return { paneWrites, relationWrites, groupWrites, flowWrites, draftWrites, selectionWrites }
+  /** Resolves to the draft's id once the page has the stored map. It is stored by then, also when that read fails. */
+  const storeDrawing = draw === undefined ? undefined : async (input: StoreDrawingInput): Promise<string> => {
+    const id = await draw(input)
+    await deps.showStoredWorld().catch(() => {})
+    return id
+  }
+
+  return { paneWrites, relationWrites, groupWrites, flowWrites, draftWrites, selectionWrites, storeDrawing }
 }

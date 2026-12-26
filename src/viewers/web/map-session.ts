@@ -373,6 +373,7 @@ export async function createWebMapSession(
       kind: 'live' as const,
       readOnly: options.readOnly,
       hasPluginSettings: scannerSession !== undefined,
+      isCombined: superTree !== undefined,
       workspaceUrl: options.mount?.workspaceUrl,
       workspaceLabel: options.mount?.workspaceLabel,
       ...(workspaceProjects === undefined || workspaceProjects.length === 0 ? {} : { workspaceProjects }),

@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-24T22:49:07Z'
-updated_date: '2026-12-25T23:07:58Z'
+updated_date: '2026-12-25T23:44:29Z'
 field_updated_at:
   status: '2026-12-25T20:07:05.955Z'
   assignee: '2026-12-25T20:07:05.955Z'
-  content: '2026-12-25T23:07:58.567Z'
+  content: '2026-12-25T23:44:29.133Z'
 labels: []
 milestone: m-7
 dependencies:
@@ -55,6 +55,44 @@ modified_files:
   - docs/agent-instructions/draft.md
   - docs/product-model.md
   - src/types.ts
+  - src/viewers/web/atoms/kind-marks.ts
+  - src/viewers/web/chrome/c4-filter.ts
+  - src/viewers/web/drawing/tools.ts
+  - src/viewers/web/drawing/bar-names.ts
+  - src/viewers/web/drawing/bar.ts
+  - src/viewers/web/iso/camera/pointer.ts
+  - src/viewers/web/iso/projection/project.ts
+  - src/viewers/web/iso/painting/ground.ts
+  - src/viewers/web/iso/painting/map.ts
+  - src/viewers/web/iso/view-motion/presentation.ts
+  - src/viewers/web/iso/view-motion/morph.ts
+  - src/viewers/web/drawing/session.ts
+  - src/viewers/web/drawing/hand.ts
+  - src/viewers/web/drawing/name-tag.ts
+  - src/viewers/web/drawing/gestures.ts
+  - src/viewers/web/drawing/control.ts
+  - src/viewers/web/chrome/shortcuts.ts
+  - src/viewers/web/project/editor.ts
+  - src/viewers/web/authoring.ts
+  - src/viewers/web/drawing/pieces.ts
+  - src/viewers/web/drawing/grouping.ts
+  - src/viewers/web/draft/pane.ts
+  - src/viewers/web/drawing/facts-form.ts
+  - src/viewers/web/drawing/pane.ts
+  - src/viewers/web/iso/camera/focus.ts
+  - src/viewers/web/payload.ts
+  - src/viewers/web/draft/list.ts
+  - src/viewers/web/chrome/empty.ts
+  - src/viewers/web/render.ts
+  - src/viewers/web/drawing/keys.ts
+  - src/viewers/web/iso/camera/camera.ts
+  - test-bun/web-map-pointer.test.ts
+  - src/viewers/web/page.ts
+  - src/viewers/web/iso/painting/style.ts
+  - src/viewers/web/chrome/shell.ts
+  - src/viewers/web/atoms/floating-bar.ts
+  - src/viewers/web/tags/tag-focus.ts
+  - src/viewers/web/iso/camera/session.ts
 priority: medium
 type: feature
 ordinal: 796000

@@ -71,6 +71,12 @@ export function withSurface(draft: ArchitectureDraft, id: string, { parentId, gr
   return withoutEmptyGroup(moved, left)
 }
 
+/** Leaves it to Groma where a part stands. */
+export function withoutPlace(draft: ArchitectureDraft, id: string): ArchitectureDraft {
+  const { [id]: _, ...places } = draft.places
+  return { ...draft, places }
+}
+
 /** A new group is there for its parts, so it goes with the last of them. */
 function withoutEmptyGroup(draft: ArchitectureDraft, id: string | undefined): ArchitectureDraft {
   const group = plannedPart(draft, id)

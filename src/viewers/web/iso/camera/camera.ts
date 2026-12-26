@@ -134,6 +134,39 @@ export function zoomAbout(camera: Camera, factor: number, anchor: Point, fit: Ca
   }
 }
 
+/** Where the map pane shows a point of the map. */
+export function toPane({ x, y }: Point, camera: Camera): Point {
+  return { x: x * camera.k + camera.x, y: y * camera.k + camera.y }
+}
+
+/** The point of the map that the map pane shows here. */
+export function fromPane({ x, y }: Point, camera: Camera): Point {
+  return { x: (x - camera.x) / camera.k, y: (y - camera.y) / camera.k }
+}
+
+/** Pixels to keep free on each side of a point. */
+export interface Room {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** The camera moved just far enough that a frame shows a point of the map with room around it. */
+export function reveal(camera: Camera, point: Point, frame: Bounds, room: Room): Camera {
+  const { x, y } = toPane(point, camera)
+  const inside = (at: number, low: number, high: number): number => Math.max(low, Math.min(at, high))
+  return pan(
+    camera,
+    inside(x, frame.x + room.left, frame.x + frame.width - room.right) - x,
+    inside(y, frame.y + room.top, frame.y + frame.height - room.bottom) - y,
+  )
+}
+
+export function centreOf(bounds: Bounds): Point {
+  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+}
+
 export function pan(camera: Camera, dx: number, dy: number): Camera {
   return { ...camera, x: camera.x + dx, y: camera.y + dy }
 }

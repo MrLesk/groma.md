@@ -1,6 +1,6 @@
 import type { Bounds, Point } from '../../../../types.ts'
 import type { MapFrame } from '../../chrome/frame.ts'
-import { fitCamera, pan, zoomAbout, zoomReadout, type Camera } from './camera.ts'
+import { centreOf, fitCamera, pan, reveal, toPane, zoomAbout, zoomReadout, type Camera, type Room } from './camera.ts'
 import { createCameraAnimator } from './motion.ts'
 
 export interface CameraSessionOptions {
@@ -87,6 +87,18 @@ export function createCameraSession(options: CameraSessionOptions) {
     },
     panBy(dx: number, dy: number): void {
       animator.track(pan(animator.current, dx, dy))
+      touched = true
+    },
+    /** Brings the middle of the map to the middle of the frame, at the zoom it has. */
+    centre(): void {
+      const { x, y, width, height } = options.frame()
+      const middle = toPane(centreOf(options.bounds()), animator.target)
+      animator.navigate(pan(animator.target, x + width / 2 - middle.x, y + height / 2 - middle.y))
+      touched = true
+    },
+    /** Brings a point of the map out from under the panes. One that is clear of them stays where it is. */
+    reveal(point: Point, room: Room): void {
+      animator.navigate(reveal(animator.target, point, options.frame(), room))
       touched = true
     },
     /** Moves to a focus fitted in the current frame; nothing to focus leaves the camera where it is. */

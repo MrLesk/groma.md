@@ -1,6 +1,6 @@
 import type { CellRect } from '../types.ts'
 import { groundOf, type Box } from './boxes.ts'
-import { AXES, end, EPSILON, inTheWay, LEAST_ROOM, moveAlong, ROOM, type Axis } from './seam.ts'
+import { axesOf, end, EPSILON, inTheWay, LEAST_ROOM, moveAlong, ROOM, type Axis } from './seam.ts'
 
 /*
  * A box with a place stands exactly there, and what is in its way moves aside. It leaves its place only when that is much
@@ -24,9 +24,10 @@ const middleOf = (rect: CellRect, axis: Axis): number => (rect[axis] + end(rect,
 const givesWay = (other: Box, ground: CellRect, axis: Axis): boolean => !other.placed && middleOf(groundOf(other), axis) >= ground[axis]
 
 /** Every way to separate a placed box from those in its way. Of two boxes, the one further from the corner moves. */
-function stepsFor(box: Box, others: readonly Box[], room: number): Step[] {
+function stepsFor(box: Box, others: readonly Box[], surface: Box): Step[] {
   const ground = groundOf(box)
-  return AXES.flatMap(axis => {
+  const room = ROOM[surface.kind]
+  return axesOf(surface).flatMap(axis => {
     const cells = (inner: CellRect, start: number): number => Math.ceil(end(inner, axis) + room - start - EPSILON)
     const [loose, firm] = [true, false].map(gives => others.filter(other => givesWay(other, ground, axis) === gives)) as [Box[], Box[]]
     const seam = loose.length === 0 ? [] : [{ axis, by: cells(ground, Math.min(...loose.map(other => groundOf(other)[axis]))) }]
@@ -65,7 +66,7 @@ export function settle(surface: Box): void {
       index += 1
       continue
     }
-    take(stepsFor(box, others, ROOM[surface.kind]).reduce((least, step) => cost(step) < cost(least) ? step : least), box, surface)
+    take(stepsFor(box, others, surface).reduce((least, step) => cost(step) < cost(least) ? step : least), box, surface)
     // What moved can stand in the way of a box that had its room already.
     index = 0
   }

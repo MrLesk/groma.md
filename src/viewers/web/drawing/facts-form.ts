@@ -1,0 +1,75 @@
+import { chromeButton } from '../atoms/button.ts'
+import { node } from '../atoms/text.ts'
+
+/** One fact about what a person draws, as a field. */
+export interface Fact {
+  name: string
+  label: string
+  value: string
+  isLong?: boolean
+  /** Names the field offers. Another one can be written too. */
+  known?: readonly string[]
+  /** Takes what the person wrote, once they leave the field. */
+  store(text: string): void
+}
+
+type Control = HTMLInputElement | HTMLTextAreaElement
+
+function fieldOf({ name, label, isLong, known }: Fact): { row: HTMLElement; control: Control } {
+  const row = node('label', label)
+  const control = node(isLong === true ? 'textarea' : 'input')
+  control.name = name
+  row.append(control)
+  if (known !== undefined) {
+    const list = node('datalist')
+    list.id = `draw-${name}-names`
+    list.append(...known.map(title => Object.assign(node('option'), { value: title })))
+    control.setAttribute('list', list.id)
+    row.append(list)
+  }
+  return { row, control }
+}
+
+/**
+ * The facts of one thing on the map. A field is no write: what it says becomes a step of the drawing, which undo takes
+ * back and only Save stores.
+ */
+export function createFactsForm() {
+  const form = node('form', '', 'write-form draw-form')
+  let shownId: string | undefined
+  let facts: readonly Fact[] = []
+  let controls: Control[] = []
+
+  const factOf = ({ name }: Control): Fact | undefined => facts.find(fact => fact.name === name)
+
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  })
+  form.addEventListener('change', event => {
+    const control = controls.find(other => other === event.target)
+    if (control === undefined) return
+    factOf(control)?.store(control.value.trim())
+    // The drawing may have refused it, such as a name without a letter.
+    control.value = factOf(control)?.value ?? ''
+  })
+
+  return {
+    element: form,
+    /** Shows the facts of the thing with this id. The field that a person is writing in keeps what they wrote. */
+    paint(id: string, next: readonly Fact[], onDelete?: () => void): void {
+      facts = next
+      if (id !== shownId || controls.length !== next.length) {
+        shownId = id
+        const fields = next.map(fieldOf)
+        controls = fields.map(({ control }) => control)
+        const remove = chromeButton('Delete')
+        remove.addEventListener('click', () => onDelete?.())
+        form.replaceChildren(...fields.map(({ row }) => row), ...onDelete === undefined ? [] : [remove])
+      }
+      for (const control of controls) {
+        if (control !== document.activeElement) control.value = factOf(control)!.value
+      }
+    },
+  }
+}

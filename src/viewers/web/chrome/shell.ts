@@ -202,7 +202,7 @@ export const mobileMapCss = `
     body { --panel-top: 74px; }
     body:is(:not(.details-hidden), :has(#details-dock[data-backlog-task])) #hierarchy,
     body:is(:not(.details-hidden), :not(.hierarchy-collapsed), :has(#details-dock[data-backlog-task]))
-      :is(#map-toolbar, #c4-filter, #work, #changes, #empty) { visibility: hidden; }
+      :is(#map-toolbar, #c4-filter, #work, #changes, #empty, #draw-bar) { visibility: hidden; }
     body:not(.hud-hidden) #empty:not(.has-architecture) { left: 0; right: 0; }
     #empty.has-architecture { top: calc(var(--panel-top) + 56px + var(--chrome-inset, 0px)); }
     #hierarchy, body #map-toolbar { top: var(--panel-top); }
@@ -214,7 +214,7 @@ export const mobileMapCss = `
     body.hierarchy-collapsed #hierarchy-toggle { width: 44px; height: 44px; border: 0; }
     body #map-toolbar { left: 68px; right: 12px; max-width: none; gap: 8px; }
     #c4-filter { left: 12px; top: calc(var(--panel-top) + 56px); }
-    body #work, body #changes {
+    body #work, body #changes, body #draw-space {
       left: calc(12px + var(--window-inset, 0px)); right: calc(12px + var(--window-inset, 0px));
       max-width: calc(var(--chrome-width) - 24px);
     }

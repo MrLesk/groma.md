@@ -1,7 +1,7 @@
 import { MARGIN, unionRects } from '../grid.ts'
 import type { CellRect, RoutePoint } from '../types.ts'
 import { shadeBehind, type Box } from './boxes.ts'
-import { ROOM } from './seam.ts'
+import { isColumn, ROOM } from './seam.ts'
 import { innerGround } from './surface.ts'
 
 /*
@@ -32,8 +32,7 @@ function amidPartners(holder: Box, box: Box, partners: readonly RoutePoint[]): R
   const inner = innerGround(holder)
   const shade = shadeBehind(box)
   const aim = partners.length === 0 ? { gx: inner.gx + inner.w, gy: inner.gy } : averageOf(partners)
-  // People and external systems stand in one column.
-  if (holder.kind === 'island' && holder.item.kind !== 'system') aim.gx = middleOf(inner).gx
+  if (isColumn(holder)) aim.gx = middleOf(inner).gx
   const within = (value: number, low: number, high: number): number => Math.max(low, Math.min(value, high))
   return {
     gx: within(aim.gx - w / 2, inner.gx + shade, inner.gx + inner.w - w),

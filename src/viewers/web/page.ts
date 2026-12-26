@@ -27,6 +27,7 @@ import { draftListCss } from './draft/list.ts'
 import { miniatureCss } from './draft/miniature.ts'
 import { draftPaneCss } from './draft/pane.ts'
 import { draftTreeCss } from './draft/tree.ts'
+import { drawingCss } from './drawing/control.ts'
 import { tagFocusCss } from './tags/tag-focus.ts'
 import { tagListCss } from './tags/tag-list.ts'
 import { choiceFieldCss } from './organisms/choice-field.ts'
@@ -262,7 +263,7 @@ const style = `
   #zoom-in, #zoom-out { justify-content: center; font-size: 12px; line-height: 1.2; }
   .control-glyph { display: block; transform-origin: center; }
   /* A bar placed from the window sets --window-inset to the chrome inset it has to add. */
-  body #work, body #map-toolbar, body #changes {
+  body #work, body #map-toolbar, body #changes, body #draw-space {
     left: calc(var(--hierarchy-inset) + var(--window-inset, 0px) + 24px);
     right: calc(var(--details-inset) + var(--window-inset, 0px) + 24px);
     max-width: calc(100% - var(--hierarchy-inset) - var(--details-inset) - 2 * var(--window-inset, 0px) - 48px);
@@ -316,7 +317,7 @@ const style = `
 ${floatingBarCss}${chromeCss}${anchoredPopoverCss}${creditsCss}${motionCss}${revisionCss}${searchCss}${highlightCss}${sourceCss}${fileDiffCss}${taskDiffCss}${comparisonDetailsCss}${hierarchyComparisonCss}${comparisonControlCss}${backlogMarkCss}${workBadgeCss}${workDetailsCss}${flowRowCss}${mapCss}${pinsCss}${workCss}${tipCss}${projectEditorCss}
 ${emptyStateCss}
 ${addDialogCss}
-${relationshipCardCss}${selectionDetailsCss}${writeFormCss}${writeViewCss}${factRowCss}${tagsFieldCss}${mapDebugCss}${detailsPanelCss}${draftListCss}${miniatureCss}${draftPaneCss}${draftTreeCss}${tagFocusCss}${tagListCss}${mapViewCss}${c4FilterCss}${choiceFieldCss}${colorSwatchesCss}${iconPickerCss}${glyphCss}${mobileMapCss}`
+${relationshipCardCss}${selectionDetailsCss}${writeFormCss}${writeViewCss}${factRowCss}${tagsFieldCss}${mapDebugCss}${detailsPanelCss}${draftListCss}${miniatureCss}${draftPaneCss}${draftTreeCss}${drawingCss}${tagFocusCss}${tagListCss}${mapViewCss}${c4FilterCss}${choiceFieldCss}${colorSwatchesCss}${iconPickerCss}${glyphCss}${mobileMapCss}`
 
 function legend(): string {
   return legendKinds.map(line => {
@@ -371,6 +372,13 @@ function helpControl(backlogSearch: boolean): string {
       ['Preview result', `${key('↑')} ${key('↓')}`],
       ['Open result', key('Enter')],
       ['Cancel search', key('Esc')],
+    ]],
+    ['Draw', [
+      ['Select and move', key('V')],
+      ['Person to component', `${key('1')} to ${key('5')}`],
+      ['Connect', key('C')],
+      ['Delete selection', key('Delete')],
+      ['Undo or redo', `${key('Cmd/Ctrl')} (+ ${key('Shift')}) + ${key('Z')}`],
     ]],
     ['View', [['Tags', key('T')], ['Map only', key('F1')], ['Layers', key('F2')], ['Map debug', key('F3')]]],
     ['In layers', [['Orbit', 'Drag'], ['Pan', `${key('Shift')} + drag`]]],

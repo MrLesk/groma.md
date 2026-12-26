@@ -95,9 +95,8 @@ const livePluginSettings: Pick<WebDataSource, 'readPluginSettings' | 'changePlug
 }
 
 /** The writers of a live map. Without them the map offers no write controls, as for a published one. */
-const liveWriters: Pick<WebDataSource, 'approve' | 'draw' | 'add' | 'remove' | 'edit' | 'uploadAsset'> = {
+const liveWriters: Pick<WebDataSource, 'approve' | 'add' | 'remove' | 'edit' | 'uploadAsset'> = {
   approve: input => send('approve', input),
-  draw: input => sendForId('draw', input),
   add: input => sendForId('add', input),
   remove: input => send('remove', input),
   edit: input => send('edit', input),
@@ -113,6 +112,7 @@ const liveWriters: Pick<WebDataSource, 'approve' | 'draw' | 'add' | 'remove' | '
 function liveDataSource(delivery: Extract<WebDelivery, { kind: 'live' }>): WebDataSource {
   return {
     ...delivery.readOnly ? {} : liveWriters,
+    ...delivery.readOnly || delivery.isCombined ? {} : { draw: input => sendForId('draw', input) },
     ...delivery.hasPluginSettings ? livePluginSettings : {},
     readRevisions() {
       return responseJson('revisions.json')

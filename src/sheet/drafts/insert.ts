@@ -1,7 +1,7 @@
 import { unionRects } from '../grid.ts'
 import type { CellRect, RoutePoint } from '../types.ts'
 import { groundOf, move, shadeBehind, stand, type Box } from './boxes.ts'
-import { AXES, end, EPSILON, inTheWay, isBeyond, LEAST_ROOM, open, ROOM, seamFor, type Axis, type Seam } from './seam.ts'
+import { AXES, axesOf, end, EPSILON, inTheWay, isBeyond, isColumn, LEAST_ROOM, open, ROOM, seamFor, type Axis, type Seam } from './seam.ts'
 import { settle } from './settle.ts'
 import { innerGround, lanesInside, wholeCells } from './surface.ts'
 
@@ -45,9 +45,9 @@ function cheapestSpot(holder: Box, box: Box, wish: RoutePoint): Spot {
   const distance = ({ gx, gy }: RoutePoint): number => Math.hypot(gx - wish.gx, gy - wish.gy)
   const priced = (at: RoutePoint): Spot => {
     const ground = groundAt(box, at)
-    const seams = AXES.map(axis => seamFor(ground, holder.contents, room, axis))
-    const [east, south] = seams.map(seam => seam.by > 0 && placed.some(other => isBeyond(other, seam)) ? { ...seam, by: Infinity } : seam) as [Seam, Seam]
-    const seam = south.by < east.by ? south : east
+    const seams = axesOf(holder).map(axis => seamFor(ground, holder.contents, room, axis))
+      .map(seam => seam.by > 0 && placed.some(other => isBeyond(other, seam)) ? { ...seam, by: Infinity } : seam)
+    const seam = seams.reduce((least, other) => other.by < least.by ? other : least)
     return { at, seam, cost: distance(at) + seam.by + growthFor(holder, ground, seam) }
   }
   // Besides the wish, only places right beside a neighbor can be the cheapest. Many neighbors stand in one row or column.
@@ -55,9 +55,10 @@ function cheapestSpot(holder: Box, box: Box, wish: RoutePoint): Spot {
     cell(axis, end(other, axis) + room + shadeBehind(box) - EPSILON, Math.ceil),
     cell(axis, other[axis] - room - box.item.rect[axis === 'gx' ? 'w' : 'd'] + EPSILON, Math.floor),
   ])])
+  const columns = isColumn(holder) ? [wish.gx] : positions('gx')
   const rows = positions('gy')
   let best = priced(wish)
-  for (const gx of positions('gx')) {
+  for (const gx of columns) {
     for (const gy of rows) {
       // A place costs at least its distance. Pricing looks at every neighbor, so it is kept for places that can still win.
       if (distance({ gx, gy }) >= best.cost) continue
