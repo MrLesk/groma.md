@@ -94,8 +94,23 @@ function layerOf(drafts: readonly ArchitectureDraft[], world: ArchitectureGraph)
  * way to what a person placed, and no part stands elsewhere because the pages come in another order.
  */
 export function draftLayers({ drafts, ...world }: AnnotatedArchitectureModel, arrival?: Arrival): Layer[] {
-  const isPlaced = ({ places }: ArchitectureDraft): boolean => Object.keys(places).length > 0
-  const own = drafts.find(({ id }) => id === arrival?.draft)
-  const placed = { ...layerOf(drafts.filter(isPlaced), world), ...(arrival && own ? { arrival: { key: arrival.part, givesWay: own.places } } : {}) }
-  return [...drafts.filter(draft => !isPlaced(draft)).map(draft => layerOf([draft], world)), placed]
+  // A component brings its container onto the map. If another draft placed that container,
+  // both must arrive together so the automatic layout cannot take its place first.
+  const placedIds = new Set(drafts.flatMap(draft => Object.keys(draft.places)))
+  const parentOf = new Map(world.elements.map(element => [element.representationId, element.parent]))
+  const onPlacedSurface = (id: string): boolean => {
+    const parent = parentOf.get(id)
+    return parent != null && (placedIds.has(parent) || onPlacedSurface(parent))
+  }
+  const automatic: Layer[] = []
+  const placed: ArchitectureDraft[] = []
+  for (const draft of drafts) {
+    const hasPlaces = Object.keys(draft.places).length > 0
+    if (hasPlaces || askedParts(draft.parts).some(part => onPlacedSurface(part.id))) placed.push(draft)
+    else automatic.push(layerOf([draft], world))
+  }
+  const together = layerOf(placed, world)
+  const own = placed.find(({ id }) => id === arrival?.draft)
+  if (arrival && own) together.arrival = { key: arrival.part, givesWay: own.places }
+  return [...automatic, together]
 }
