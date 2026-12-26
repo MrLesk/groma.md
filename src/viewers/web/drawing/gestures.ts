@@ -1,4 +1,5 @@
 import { newPart, partWithContents, plannedPart, type Ends } from '../../../drafts/edit.ts'
+import { canConnect } from '../../../drafts/names.ts'
 import type { Point } from '../../../types.ts'
 import { fromPane, type Camera } from '../iso/camera/camera.ts'
 import type { MapTool, ToolDrag } from '../iso/camera/pointer.ts'
@@ -10,6 +11,7 @@ import { cellAt, project } from '../iso/projection/project.ts'
 import type { LayerPose } from '../iso/view-motion/orbit.ts'
 import { presentScene } from '../iso/view-motion/presentation.ts'
 import { takeInHand, type Hand, type Landing } from './hand.ts'
+import { isUsable } from './pieces.ts'
 import type { DrawingSession } from './session.ts'
 import { partOf, type Tool } from './tools.ts'
 
@@ -42,12 +44,9 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
   const onMap = (at: Point): Point => fromPane(at, camera.current)
   const cellUnder = (at: Point) => cellAt(onMap(at), motion.pose)
 
-  /** Components, people and external systems connect. What another draft plans may never be built. */
-  function canConnect(id: string): boolean {
-    const { world, draft } = session.now
-    const part = world.elements.find(element => element.id === id)
-    return part !== undefined && (part.kind === 'component' || part.kind === 'actor' || part.external)
-      && (part.draft === undefined || part.draft === draft.id)
+  function takesConnection(id: string): boolean {
+    const part = session.now.world.elements.find(element => element.id === id)
+    return part !== undefined && canConnect(part) && isUsable(session.now, id)
   }
 
   /** The middle of a roof, where a line starts and ends. */
@@ -76,7 +75,7 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
     return { drawn: partSvg(landing), takes: landing.takes }
   }
 
-  function draw(): void {
+  function paint(): void {
     const { drawn, takes } = pointer === undefined ? { drawn: [] } : heldAt(pointer)
     patch(map.overlay, drawn)
     map.lightTaking(takes)
@@ -85,7 +84,7 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
   function letGo(): void {
     held = undefined
     map.lift(new Set())
-    draw()
+    paint()
   }
 
   function choose(next: Tool): void {
@@ -94,7 +93,7 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
     const part = partOf(next)
     if (part !== undefined) held = { hand: takeInHand(newPart(session.nextId(), part, null), session.now, session.nextId) }
     document.body.toggleAttribute('data-aiming', tool !== 'select')
-    draw()
+    paint()
     onTool(tool)
   }
 
@@ -113,10 +112,10 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
     move(point, overId) {
       pointer = point
       if (held !== undefined && 'source' in held) {
-        const lands = overId !== undefined && overId !== held.source && canConnect(overId)
+        const lands = overId !== undefined && overId !== held.source && takesConnection(overId)
         held = { source: held.source, ...(lands ? { target: overId } : {}) }
       }
-      draw()
+      paint()
     },
     drop: () => { if (held !== undefined) drop() },
     cancel: letGo,
@@ -125,16 +124,16 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
   const mapTool: MapTool = {
     hover(point) {
       pointer = point
-      if (held !== undefined) draw()
+      if (held !== undefined) paint()
     },
     leave() {
       pointer = undefined
-      if (held !== undefined) draw()
+      if (held !== undefined) paint()
     },
     drag(targetId, start) {
       if (targetId === undefined) return undefined
       const part = plannedPart(session.now.draft, targetId)
-      if (tool === 'connect' && canConnect(targetId)) held = { source: targetId }
+      if (tool === 'connect' && takesConnection(targetId)) held = { source: targetId }
       else if (tool === 'select' && part !== undefined) {
         held = { hand: takeInHand(part, session.now, session.nextId, cellUnder(start)) }
         map.lift(new Set(partWithContents(session.now.draft, part.id).map(({ id }) => id)))
@@ -155,8 +154,8 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
     /** True while there is something to let go of: a chosen tool, or a part on its way. */
     get isBusy(): boolean { return tool !== 'select' || held !== undefined },
     choose,
-    /** Draws again what the pointer holds, because the map moved below it. */
-    follow: () => { if (held !== undefined) draw() },
+    /** Paints again what the pointer holds, because the map moved below it. */
+    follow: () => { if (held !== undefined) paint() },
   }
 }
 

@@ -28,6 +28,7 @@ import { miniatureCss } from './draft/miniature.ts'
 import { draftPaneCss } from './draft/pane.ts'
 import { draftTreeCss } from './draft/tree.ts'
 import { drawingCss } from './drawing/control.ts'
+import { TOOLS } from './drawing/tools.ts'
 import { tagFocusCss } from './tags/tag-focus.ts'
 import { tagListCss } from './tags/tag-list.ts'
 import { choiceFieldCss } from './organisms/choice-field.ts'
@@ -154,18 +155,20 @@ const style = `
   #theme .theme-option { display: flex; align-items: center; gap: 8px; cursor: pointer; }
   #settings-menu #theme .theme-menu { background: var(--paper); top: 0; right: calc(100% + 8px); width: 160px; }
   #theme .theme-chevron { width: 6px; height: 6px; flex: none; margin-left: 3px; border-left: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(45deg); }
-  #help { position: relative; --popover-width: 640px; }
+  #help { position: relative; --popover-width: 900px; }
+  @media (max-width: 1040px) { #help { --popover-width: 640px; } }
   #help summary { list-style: none; }
   #help summary::-webkit-details-marker { display: none; }
   #help .help-panel {
     padding: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    max-height: none;
+    grid-template-columns: minmax(280px, 1fr) 2fr;
+    max-height: calc(100vh - 90px);
   }
-  #help .help-shortcuts { border-left: 1px solid var(--hairline); }
-  #help section { padding: 10px 14px; }
-  #help section + section { border-top: 1px solid var(--hairline); }
+  /* Two columns where there is room for both. */
+  #help .help-shortcuts { columns: 2 280px; column-gap: 0; column-rule: 1px solid var(--hairline); border-left: 1px solid var(--hairline); }
+  #help section { break-inside: avoid; padding: 10px 14px; }
+  #help section:not(:last-child) { border-bottom: 1px solid var(--hairline); }
   #help p { margin: 0; line-height: 1.6; white-space: normal; }
   #help p + p { margin-top: 8px; }
   #help h2 { margin: 0 0 6px; color: var(--muted); font-size: 9px; font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; }
@@ -374,11 +377,10 @@ function helpControl(backlogSearch: boolean): string {
       ['Cancel search', key('Esc')],
     ]],
     ['Draw', [
-      ['Select and move', key('V')],
-      ['Person to component', `${key('1')} to ${key('5')}`],
-      ['Connect', key('C')],
+      ...TOOLS.map(({ label, key: letter }): [string, string] => [label, key(letter)]),
       ['Delete selection', key('Delete')],
-      ['Undo or redo', `${key('Cmd/Ctrl')} (+ ${key('Shift')}) + ${key('Z')}`],
+      ['Undo', `${key('Cmd/Ctrl')} ${key('Z')}`],
+      ['Redo', `${key('Cmd/Ctrl')} ${key('Shift')} ${key('Z')}`],
     ]],
     ['View', [['Tags', key('T')], ['Map only', key('F1')], ['Layers', key('F2')], ['Map debug', key('F3')]]],
     ['In layers', [['Orbit', 'Drag'], ['Pan', `${key('Shift')} + drag`]]],

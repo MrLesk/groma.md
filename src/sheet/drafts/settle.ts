@@ -11,7 +11,7 @@ import { axesOf, end, EPSILON, inTheWay, LEAST_ROOM, moveAlong, ROOM, type Axis 
 const PLACE_WORTH = 2
 
 /** One way to separate a placed box from what is in its way: who moves away from the corner, and how far. */
-interface Step {
+interface Separation {
   /** A placed box that moves alone. Without one, all boxes without a place move in one piece, from the placed box on. */
   mover?: Box
   axis: Axis
@@ -24,7 +24,7 @@ const middleOf = (rect: CellRect, axis: Axis): number => (rect[axis] + end(rect,
 const givesWay = (other: Box, ground: CellRect, axis: Axis): boolean => !other.placed && middleOf(groundOf(other), axis) >= ground[axis]
 
 /** Every way to separate a placed box from those in its way. Of two boxes, the one further from the corner moves. */
-function stepsFor(box: Box, others: readonly Box[], surface: Box): Step[] {
+function separationsFor(box: Box, others: readonly Box[], surface: Box): Separation[] {
   const ground = groundOf(box)
   const room = ROOM[surface.kind]
   return axesOf(surface).flatMap(axis => {
@@ -32,7 +32,7 @@ function stepsFor(box: Box, others: readonly Box[], surface: Box): Step[] {
     const loose = others.filter(other => givesWay(other, ground, axis))
     const firm = others.filter(other => !givesWay(other, ground, axis))
     const seam = loose.length === 0 ? [] : [{ axis, by: cells(ground, Math.min(...loose.map(other => groundOf(other)[axis]))) }]
-    return [...seam, ...firm.map((other): Step => {
+    return [...seam, ...firm.map((other): Separation => {
       const reached = groundOf(other)
       const isBefore = !other.placed || reached[axis] < ground[axis]
       return isBefore ? { mover: box, axis, by: cells(reached, ground[axis]) } : { mover: other, axis, by: cells(ground, reached[axis]) }
@@ -40,7 +40,7 @@ function stepsFor(box: Box, others: readonly Box[], surface: Box): Step[] {
   })
 }
 
-function take({ mover, axis, by }: Step, box: Box, surface: Box): void {
+function separate({ mover, axis, by }: Separation, box: Box, surface: Box): void {
   const ground = groundOf(box)
   const movers = mover === undefined ? surface.contents.filter(other => givesWay(other, ground, axis)) : [mover]
   for (const other of movers) moveAlong(other, axis, by)
@@ -59,7 +59,7 @@ function fromCorner(surface: Box): Box[] {
 export function settle(surface: Box): void {
   const boxes = fromCorner(surface)
   const placed = boxes.filter(box => box.placed)
-  const cost = ({ mover, by }: Step): number => mover === undefined ? by : by * PLACE_WORTH
+  const cost = ({ mover, by }: Separation): number => mover === undefined ? by : by * PLACE_WORTH
   let index = 0
   while (index < placed.length) {
     const box = placed[index]!
@@ -68,7 +68,8 @@ export function settle(surface: Box): void {
       index += 1
       continue
     }
-    take(stepsFor(box, others, surface).reduce((least, step) => cost(step) < cost(least) ? step : least), box, surface)
+    const cheapest = separationsFor(box, others, surface).reduce((least, other) => cost(other) < cost(least) ? other : least)
+    separate(cheapest, box, surface)
     // What moved can stand in the way of a box that had its room already.
     index = 0
   }

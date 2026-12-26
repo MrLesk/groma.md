@@ -115,7 +115,7 @@ function protectedWrite<Write extends (root: string, input: never) => Promise<un
 /** The writes the web shares with the CLI. Storage protects the complete operation, including its first read. */
 export const writes = {
   draft: protectedWrite(storeDraft),
-  draw: protectedWrite(storeDrawing),
+  storeDrawing: protectedWrite(storeDrawing),
   approve: protectedWrite(approveDraft),
   accept: protectedWrite(acceptPart),
   add: protectedWrite(addInRepository as typeof addThing),

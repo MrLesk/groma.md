@@ -23,7 +23,7 @@ export interface WebDataSource {
   /** The writers, absent in the published delivery, which has none. */
   approve?(input: ApproveDraftInput): Promise<void>
   /** Resolves to the id of the draft it stored. */
-  draw?(input: StoreDrawingInput): Promise<string>
+  storeDrawing?(input: StoreDrawingInput): Promise<string>
   /** Resolves to the id of the record it added. */
   add?(input: AddInput): Promise<string>
   remove?(input: RemoveInput): Promise<void>
@@ -112,7 +112,7 @@ const liveWriters: Pick<WebDataSource, 'approve' | 'add' | 'remove' | 'edit' | '
 function liveDataSource(delivery: Extract<WebDelivery, { kind: 'live' }>): WebDataSource {
   return {
     ...delivery.readOnly ? {} : liveWriters,
-    ...delivery.readOnly || delivery.isCombined ? {} : { draw: input => sendForId('draw', input) },
+    ...delivery.readOnly || delivery.isCombined ? {} : { storeDrawing: input => sendForId('draw', input) },
     ...delivery.hasPluginSettings ? livePluginSettings : {},
     readRevisions() {
       return responseJson('revisions.json')

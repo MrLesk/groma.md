@@ -2,7 +2,7 @@ import { isArchitectureId, kebabCase } from '../naming.ts'
 import { EXTERNAL_ISLAND, PEOPLE_ISLAND } from '../shared-islands.ts'
 import type { ArchitectureDraft, DraftConnection, DraftFlow, DraftRecord, PlannedPart } from '../types.ts'
 import {
-  kindName, linkForm, pairOf, partsNamed, reaches, sameName, unknownPart,
+  canConnect, kindName, linkForm, pairOf, partsNamed, reaches, sameName, unknownPart,
   type CurrentParts, type NamedPart, type PageNames,
 } from './names.ts'
 import { freePartId, looksOf, plannedOn, refusedId } from './new-parts.ts'
@@ -142,7 +142,7 @@ function readParts(reading: Reading): void {
   }
 }
 
-/** The part at one end of an arrow. Only a component, a person or an external system connects to others. */
+/** The part at one end of an arrow. */
 function readEnd(reading: Reading, name: PartName, line: number): string | undefined {
   const { names, namesAtFault } = reading
   const parts = partsNamed(names, name)
@@ -152,7 +152,7 @@ function readEnd(reading: Reading, name: PartName, line: number): string | undef
   } else if (parts.length > 1) {
     const forms = parts.map(({ id, title }) => names.asked.has(id) ? `\`${id}\`` : linkForm({ id, title }))
     refuse(reading, line, `${parts.length} parts are called ${name.text}; write ${forms.join(' or ')}`)
-  } else if (part.kind === 'component' || part.kind === 'actor' || part.external) return part.id
+  } else if (canConnect(part)) return part.id
   else refuse(reading, line, `${part.title} is ${kindName(part)}; connect a component that stands on it`)
   return undefined
 }

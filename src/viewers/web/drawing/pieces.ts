@@ -1,13 +1,20 @@
 import { partWithContents, withoutPlace, withSurface, type Surface } from '../../../drafts/edit.ts'
 import { withPlannedParts } from '../../../drafts/graph.ts'
 import { placeMap } from '../../../sheet/drafts/lay.ts'
-import type { CellRect, Placement, RoutePoint } from '../../../sheet/types.ts'
+import { translate } from '../../../sheet/grid.ts'
+import type { CellRect, Placement, RoutePoint, SheetScene } from '../../../sheet/types.ts'
 import type { PlannedPart } from '../../../types.ts'
 import type { Version } from './session.ts'
 
 /*
- * Where parts are on a map, in cells.
+ * Single parts of a map: where they stand, what stands on them, and how the map draws them.
  */
+
+/** True for what exists and for what this draft plans. What another draft plans may never be built, so nothing uses it. */
+export function isUsable({ world, draft }: Version, id: string): boolean {
+  const part = world.elements.find(element => element.id === id) ?? world.groups.find(group => group.id === id)
+  return part !== undefined && (part.draft === undefined || part.draft === draft.id)
+}
 
 /** The rectangle of a part, or of a shared island by its key. */
 export function rectOf({ islands, slabs, zones, buildings }: Placement, id: string): CellRect {
@@ -36,4 +43,17 @@ export function mapOfAlone(version: Version, part: PlannedPart, surfaces: readon
     ...world, elements: [], groups: [], relationships: [], flows: [],
     drafts: [withoutPlace(withSurface(lone, part.id, on), part.id)],
   }))
+}
+
+/** The pieces of a map that draw some parts, moved by some cells. */
+export function piecesOf(map: Placement, ids: ReadonlySet<string>, { gx, gy }: RoutePoint): SheetScene {
+  const moved = <T extends { rect: CellRect }>(items: readonly T[], idOf: (item: T) => string | undefined): T[] =>
+    items.flatMap(item => ids.has(idOf(item) ?? '') ? [{ ...item, rect: translate(item.rect, gx, gy) }] : [])
+  return {
+    sheet: map.sheet, routes: [],
+    islands: moved(map.islands, island => island.key),
+    zones: moved(map.zones, zone => zone.groupId),
+    slabs: moved(map.slabs, slab => slab.representationId),
+    buildings: moved(map.buildings, building => building.representationId),
+  }
 }

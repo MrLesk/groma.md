@@ -1,8 +1,8 @@
+import { isBetween, type Ends } from '../../../drafts/edit.ts'
 import { plannedFlowId } from '../../../drafts/graph.ts'
+import { isOnlySurface } from '../../../drafts/names.ts'
 import { draftState } from '../../../drafts/progress.ts'
-import type {
-  AnnotatedArchitectureModel, AnnotatedRelationship, ArchitectureDraft, DraftConnection, DraftFlow,
-} from '../../../types.ts'
+import type { AnnotatedArchitectureModel, ArchitectureDraft, DraftConnection, DraftFlow } from '../../../types.ts'
 import type { FlowRef } from '../../flows.ts'
 import { node, paintPaneTitle, paragraph } from '../atoms/text.ts'
 import { createFlowList } from '../flow/list.ts'
@@ -39,22 +39,15 @@ function goneRows({ parts }: ArchitectureDraft): HTMLElement[] {
   return parts.flatMap(part => part.state === 'gone' ? [node('div', part.title, 'gone')] : [])
 }
 
-type Ends = Pick<DraftConnection, 'source' | 'target'>
-
 export function endsText({ source, target }: Ends, { elements }: AnnotatedArchitectureModel): string {
   const [from, to] = [source, target].map(id => elements.find(element => element.id === id)?.title ?? id)
   return `${from} → ${to}`
 }
 
-/** The connection as the map draws it, whether it is planned or exists by now. */
-function connectionOnMap({ source, target }: Ends, { relationships }: AnnotatedArchitectureModel): AnnotatedRelationship | undefined {
-  return relationships.find(relationship => relationship.source === source && relationship.target === target)
-}
-
 /** One connection as a sentence. A click selects it on the map, while the map draws it. */
 function connectionRow(connection: DraftConnection, world: AnnotatedArchitectureModel, onSelect: (id: string) => void): HTMLElement {
   const { description } = connection
-  const relationship = connectionOnMap(connection, world)
+  const relationship = world.relationships.find(isBetween(connection))
   const row = node('button', '', 'draft-row')
   row.type = 'button'
   row.disabled = relationship === undefined
@@ -66,7 +59,7 @@ function connectionRow(connection: DraftConnection, world: AnnotatedArchitecture
 
 /** The row of a flow that the map cannot draw: it names the connection that went away since the page was written. */
 function undrawnFlowRow({ title, steps }: DraftFlow, world: AnnotatedArchitectureModel): HTMLElement[] {
-  const missing = steps.find(step => connectionOnMap(step, world) === undefined)
+  const missing = steps.find(step => !world.relationships.some(isBetween(step)))
   if (missing === undefined) return []
   const row = node('div', '', 'draft-row')
   row.append(node('span', title, 'name'), node('span', `The map has no connection ${endsText(missing, world)}`, 'note'))
@@ -95,8 +88,7 @@ export function createDraftPane() {
   }
 
   function partsSection(draft: ArchitectureDraft, world: AnnotatedArchitectureModel, onSelect: (id: string) => void): HTMLElement[] {
-    // An existing part without a change is only the surface that new parts stand on.
-    const count = draft.parts.filter(part => part.state !== 'current' || part.change !== undefined).length
+    const count = draft.parts.filter(part => !isOnlySurface(part)).length
     if (count === 0) return []
     const tree = node('div', '', 'draft-tree')
     paintDraftTree(tree, draftTree(draft, world), toggledParts, onSelect)

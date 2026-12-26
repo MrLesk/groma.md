@@ -165,8 +165,9 @@ export function bindMapPointer(host: HTMLElement, map: IsoMap, actions: MapPoint
   map.svg.addEventListener('pointerup', event => {
     if (!pointers.delete(event.pointerId)) return
     if (toolDrag !== undefined) {
-      toolDrag.drop()
+      const { drop } = toolDrag
       toolDrag = undefined
+      drop()
     } else if (press?.id === event.pointerId) tap(press)
     else if (pointers.size === 0 && !pinched) release({ x: event.clientX, y: event.clientY, time: event.timeStamp })
     press = null

@@ -36,19 +36,19 @@ export function createDrawingPane(host: HTMLElement, { take, rename }: PaneActio
     const groups = groupsBeside(part, session.now)
     return {
       name: 'group', label: 'Group', value: groups.find(({ id }) => id === part.group)?.title ?? '', known: groups.map(({ title }) => title),
-      store: name => { if (name === '' || givesId(name)) take(intoGroup(part, name, session.now, session.nextId)) },
+      change: name => { if (name === '' || givesId(name)) take(intoGroup(part, name, session.now, session.nextId)) },
     }
   }
 
   function partShown(part: PlannedPart, session: DrawingSession): Shown {
     const { id, kind, external, title, description = '', technology = '' } = part
-    const change = (facts: Parameters<typeof withFacts>[2]): void => take(draft => withFacts(draft, id, facts))
+    const set = (facts: Parameters<typeof withFacts>[2]): void => take(draft => withFacts(draft, id, facts))
     const facts: Fact[] = [
-      { name: 'title', label: 'Name', value: title, store: text => rename(id, text) },
-      { name: 'description', label: 'What it does', value: description, size: 'sentence', store: text => change({ description: text }) },
+      { name: 'title', label: 'Name', value: title, change: text => rename(id, text) },
+      { name: 'description', label: 'What it does', value: description, size: 'sentence', change: text => set({ description: text }) },
     ]
     if (kind === 'container' || kind === 'component') {
-      facts.push({ name: 'technology', label: 'Technology', value: technology, store: text => change({ technology: text }) })
+      facts.push({ name: 'technology', label: 'Technology', value: technology, change: text => set({ technology: text }) })
     }
     if (kind === 'component') facts.push(groupFact(part, session))
     const label = kind === 'group' ? 'Group' : kindLabel(kind, external)
@@ -56,19 +56,19 @@ export function createDrawingPane(host: HTMLElement, { take, rename }: PaneActio
   }
 
   function connectionShown(connection: AnnotatedRelationship, { world }: Version): Shown {
-    const store = (description: string): void => take(draft => withConnection(draft, connection, { description }))
+    const change = (description: string): void => take(draft => withConnection(draft, connection, { description }))
     return {
       id: `${connection.source} ${connection.target}`, meta: 'New connection', title: endsText(connection, world),
-      facts: [{ name: 'description', label: 'What happens', value: connection.description, size: 'sentence', store }],
+      facts: [{ name: 'description', label: 'What happens', value: connection.description, size: 'sentence', change }],
       removal: draft => withoutConnection(draft, connection),
     }
   }
 
   function draftShown({ draft, world }: Version, reading: DraftReading): Shown {
-    const store = (outcome: string): void => take(before => ({ ...before, outcome }))
+    const change = (outcome: string): void => take(before => ({ ...before, outcome }))
     return {
       id: draft.id, meta: 'Draft', title: draft.title || 'New draft',
-      facts: [{ name: 'outcome', label: 'What it is for', value: draft.outcome, size: 'text', store }],
+      facts: [{ name: 'outcome', label: 'What it is for', value: draft.outcome, size: 'text', change }],
       contents: draftPane.contents(draft, world, reading),
     }
   }

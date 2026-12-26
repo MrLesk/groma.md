@@ -29,7 +29,7 @@ export interface ToolButton {
   icon: string
 }
 
-/** The tools of the drawing bar, from left to right. */
+/** The tools of the drawing bar, from left to right. The bar sets the first and the last apart from the parts between them. */
 export const TOOLS: readonly ToolButton[] = [
   { tool: 'select', name: 'Select', label: 'Select and move', key: 'V', icon: '<path d="M6 4l12 8-5.2 1.2L16 19l-2.6 1.2-3-5.9L6 18V4Z"/>' },
   { tool: 'person', name: 'Person', label: 'Person', key: '1', icon: kindMarks.actor },

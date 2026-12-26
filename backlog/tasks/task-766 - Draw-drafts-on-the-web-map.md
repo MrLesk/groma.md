@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-24T22:49:07Z'
-updated_date: '2026-12-26T01:11:35Z'
+updated_date: '2026-12-26T01:30:42Z'
 field_updated_at:
   status: '2026-12-25T20:07:05.955Z'
   assignee: '2026-12-25T20:07:05.955Z'
-  content: '2026-12-26T01:11:35.987Z'
+  content: '2026-12-26T01:30:42.056Z'
 labels: []
 milestone: m-7
 dependencies:
@@ -105,6 +105,7 @@ modified_files:
   - test-bun/web-drawing.test.ts
   - src/sheet/route/graph.ts
   - test-bun/sheet-route.test.ts
+  - src/viewers/web/drawing/ground.ts
 priority: medium
 type: feature
 ordinal: 796000

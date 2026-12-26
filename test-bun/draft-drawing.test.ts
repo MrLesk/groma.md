@@ -41,7 +41,7 @@ function drawing(title: string): ArchitectureDraft {
 
 async function save(root: string, input: StoreDrawingInput): Promise<string> {
   // The page sends a drawing as JSON.
-  return (await writes.draw(root, JSON.parse(JSON.stringify(input)) as StoreDrawingInput) as StructuralResult).id
+  return (await writes.storeDrawing(root, JSON.parse(JSON.stringify(input)) as StoreDrawingInput) as StructuralResult).id
 }
 
 async function stored(root: string, id: string): Promise<ArchitectureDraft> {

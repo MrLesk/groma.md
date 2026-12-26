@@ -382,8 +382,9 @@ closes on it.
   Components stand in containers and containers in systems, so over ground that
   has none the missing surfaces come along. A component that is put down on a
   group joins it. People and external systems always go to the island they share.
-- **Connecting:** A drag from one component, person or external system to another
-  one connects them. If they are connected already, that connection is selected.
+- **Connecting:** With **Connect** chosen, a drag from one component, person or
+  external system to another one connects them. If they are connected already,
+  that connection is selected.
 - **Changing:** A drag moves a part of this draft with everything on it. The pane
   shows the facts of the selected part, connection or draft as fields. Such a
   field stores nothing: it is a step of the drawing, which undo takes back. A new
@@ -395,8 +396,10 @@ closes on it.
   [makes room for it](../../product-model.md#one-world). Save
   stores the [place](../../component-markdown.md#drafts) of every part.
 - **Approval:** A changed plan has to be approved again. Moving a part changes no
-  plan. If the draft's page changed since the drawing began, Save stores nothing,
-  says so in the bar, and leaves the drawing open.
+  plan.
+- **Changes meanwhile:** If somebody else changed the plan on the draft's page
+  since the drawing began, Save stores nothing, says so in the bar, and leaves
+  the drawing open. A part that was built meanwhile stays built.
 - **Escape** closes the name field, then lets go of a tool or a drag, then of the
   selection. It never ends a drawing.
 - **What waits:** The revision picker, the list of drafts, **Tags**, **Add** and
@@ -414,10 +417,11 @@ ends a drawing and connects its parts:
 
 | To change | Look in |
 |---|---|
-| the tools, their names and keys | [`drawing/tools.ts`](../../../src/viewers/web/drawing/tools.ts), [`drawing/keys.ts`](../../../src/viewers/web/drawing/keys.ts) |
+| the tools, their names and keys | [`drawing/tools.ts`](../../../src/viewers/web/drawing/tools.ts), and [`drawing/keys.ts`](../../../src/viewers/web/drawing/keys.ts) for keys without a tool |
 | the bar and how it opens | [`drawing/bar.ts`](../../../src/viewers/web/drawing/bar.ts), [`drawing/bar-names.ts`](../../../src/viewers/web/drawing/bar-names.ts) |
 | what the pointer does | [`drawing/gestures.ts`](../../../src/viewers/web/drawing/gestures.ts) |
-| where a part in hand would stand, and what comes along | [`drawing/hand.ts`](../../../src/viewers/web/drawing/hand.ts) |
+| which surface takes a part, and which ones come along | [`drawing/ground.ts`](../../../src/viewers/web/drawing/ground.ts) |
+| what hangs at the pointer, and the place it gets | [`drawing/hand.ts`](../../../src/viewers/web/drawing/hand.ts) |
 | how the rest of the map makes room | [`src/sheet/drafts/`](../../../src/sheet/drafts) |
 | the field on the map that asks for a name | [`drawing/name-tag.ts`](../../../src/viewers/web/drawing/name-tag.ts) |
 | the fields in the pane | [`drawing/pane.ts`](../../../src/viewers/web/drawing/pane.ts), and [`drawing/grouping.ts`](../../../src/viewers/web/drawing/grouping.ts) for **Group** |

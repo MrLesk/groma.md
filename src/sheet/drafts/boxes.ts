@@ -20,7 +20,7 @@ export type Box = Drawn & {
   contents: Box[]
   /** It stands on the map without any draft. */
   today?: boolean
-  /** Its draft says where it stands, so nothing that comes later moves it aside. */
+  /** Its draft says where it stands, so whatever is in its way moves aside. settle.ts knows the one exception. */
   placed?: boolean
   /** Cells that the routes of a drafted surface need between its contents and its edge. */
   lanes?: number

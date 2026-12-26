@@ -1,4 +1,4 @@
-import { connectionBetween, plannedPart, withConnection, withFacts, withoutConnection, withoutPart, type Ends } from '../../../drafts/edit.ts'
+import { connectionBetween, isBetween, plannedPart, withConnection, withFacts, withoutConnection, withoutPart, type Ends } from '../../../drafts/edit.ts'
 import type { StoreDrawingInput } from '../../../drafts/store.ts'
 import { givesId } from '../../../naming.ts'
 import type { AnnotatedArchitectureModel, AnnotatedRelationship, ArchitectureDraft, Point } from '../../../types.ts'
@@ -15,7 +15,7 @@ import { draftWithId, noSelection, retainLiveSelection, selectedArchitecture, se
 import { createDrawBar, drawBarCss } from './bar.ts'
 import { createGestures, gesturesCss, type Canvas } from './gestures.ts'
 import type { Hand, Landing } from './hand.ts'
-import { keyAction } from './keys.ts'
+import { keyAction, type KeyAction } from './keys.ts'
 import { createNameTag, nameTagCss, NAMING_ROOM } from './name-tag.ts'
 import { createDrawingPane, drawingPaneCss } from './pane.ts'
 import { difference, rectOf } from './pieces.ts'
@@ -46,10 +46,6 @@ export type Drawing = ReturnType<typeof createDrawing>
 /** What waits while a person draws: other revisions, other drafts, views that hide parts, and writes that would change the map. */
 const WAITING = '#revision, #draft-control, #tag-control, #add, #map-view [data-view="layers"]'
 
-function isBetween({ source, target }: Ends): (other: Ends) => boolean {
-  return other => other.source === source && other.target === target
-}
-
 /**
  * Drawing on the map: a person puts parts down, connects and names them, and Save makes one draft of it. The map shows
  * every step at once, and until Save nothing is stored.
@@ -70,12 +66,13 @@ export function createDrawing(page: DrawingPage) {
     onSaving: pane.wait,
   })
 
-  function toggle(next: typeof open): void {
+  function setOpen(next: typeof open): void {
     open = next
     document.body.toggleAttribute('data-drawing', next !== undefined)
     for (const element of document.querySelectorAll<HTMLElement>(WAITING)) element.inert = next !== undefined
     // In Layers a surface is not drawn where its ground is.
     if (page.motion.view === 'layers') page.animator.choose('iso')
+    // The camera stays where the person has it, also after the drawing. Only the welcome card has a place of its own.
     page.camera.touched = !isBlank()
     page.camera.hold()
     page.onToggle()
@@ -88,7 +85,7 @@ export function createDrawing(page: DrawingPage) {
     if (open !== undefined) return
     opener = document.querySelector(':focus-visible')
     const session = createDrawingSession(page.stored(), opened)
-    toggle({ session, gestures: createGestures(session, page, { onTool: paintBar, onPutDown: putDown, onConnect: connect }) })
+    setOpen({ session, gestures: createGestures(session, page, { onTool: paintBar, onPutDown: putDown, onConnect: connect }) })
     bar.show(opener !== null)
     show(noSelection)
     if (isBlank()) page.camera.centre()
@@ -99,7 +96,7 @@ export function createDrawing(page: DrawingPage) {
     open?.gestures.choose('select')
     nameTag.close()
     bar.hide()
-    toggle(undefined)
+    setOpen(undefined)
     page.show(page.stored(), draftId === undefined ? noSelection : { kind: 'draft', id: draftId })
   }
 
@@ -223,10 +220,21 @@ export function createDrawing(page: DrawingPage) {
   }
 
   /** Lets go step by step. Answers false when there is nothing left to let go of. */
-  function letGo(event: KeyboardEvent, { gestures }: NonNullable<typeof open>): boolean {
+  function letGo(target: EventTarget | null): boolean {
+    const { gestures } = open!
     if (nameTag.isOpen) nameTag.close()
-    else if (gestures.isBusy && !isTextField(event.target)) gestures.choose('select')
+    else if (gestures.isBusy && !isTextField(target)) gestures.choose('select')
     else return false
+    return true
+  }
+
+  /** Does what a key asks for. Answers false for an Escape that is left for the page. */
+  function obey(action: KeyAction, target: EventTarget | null): boolean {
+    if (action === 'escape') return letGo(target)
+    if (action === 'undo') goTo(session => session.undo())
+    else if (action === 'redo') goTo(session => session.redo())
+    else if (action === 'remove') removeSelected()
+    else open!.gestures.choose(action)
     return true
   }
 
@@ -234,11 +242,7 @@ export function createDrawing(page: DrawingPage) {
   document.addEventListener('keydown', event => {
     if (open === undefined || bar.isSaving || document.querySelector('dialog:modal') !== null) return
     const action = keyAction(event)
-    if (action === undefined || (action === 'escape' && !letGo(event, open))) return
-    if (action === 'undo') goTo(session => session.undo())
-    else if (action === 'redo') goTo(session => session.redo())
-    else if (action === 'remove') removeSelected()
-    else if (action !== 'escape') open.gestures.choose(action)
+    if (action === undefined || !obey(action, event.target)) return
     event.preventDefault()
     event.stopImmediatePropagation()
   }, true)

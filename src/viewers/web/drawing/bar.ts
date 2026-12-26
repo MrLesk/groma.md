@@ -128,6 +128,7 @@ export const drawBarCss = `
     background: color-mix(in srgb, var(--paper) 88%, transparent); border-color: color-mix(in srgb, var(--ink) 16%, transparent);
   }
   @keyframes draw-bar-in { from { opacity: 0; transform: translateY(14px); } }
+  /* The same entrance once more: only an animation of another name plays when the bar folds into two rows. */
   @keyframes draw-bar-folds { from { opacity: 0; transform: translateY(14px); } }
   #draw-bar[hidden], body.hud-hidden #draw-bar { display: none; }
   #draw-bar[data-names] { --open: 1; transition: --open 440ms var(--glide); }

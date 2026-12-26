@@ -21,7 +21,7 @@ export interface AuthoringDependencies {
  * draft plans has no record of its own to write, so it gets none.
  */
 export function createAuthoring(data: WebDataSource, deps: AuthoringDependencies) {
-  const { add, approve, draw, edit, remove } = data
+  const { add, approve, edit, remove, storeDrawing: store } = data
 
   /** True for the id of a part, group or flow that a draft plans. */
   function hasNoRecord(id: string): boolean {
@@ -122,8 +122,8 @@ export function createAuthoring(data: WebDataSource, deps: AuthoringDependencies
   }
 
   /** Resolves to the draft's id once the page has the stored map. It is stored by then, also when that read fails. */
-  const storeDrawing = draw === undefined ? undefined : async (input: StoreDrawingInput): Promise<string> => {
-    const id = await draw(input)
+  const storeDrawing = store === undefined ? undefined : async (input: StoreDrawingInput): Promise<string> => {
+    const id = await store(input)
     await deps.showStoredWorld().catch(() => {})
     return id
   }

@@ -99,12 +99,13 @@ export function withoutPart(draft: ArchitectureDraft, id: string): ArchitectureD
   }, plannedPart(draft, id)?.group)
 }
 
-function connects(ends: Ends): (other: Ends) => boolean {
-  return ({ source, target }) => source === ends.source && target === ends.target
+/** Finds what leads from the one part to the other: a connection, or a step of a flow. */
+export function isBetween({ source, target }: Ends): (other: Ends) => boolean {
+  return other => other.source === source && other.target === target
 }
 
 export function connectionBetween(draft: ArchitectureDraft, ends: Ends): DraftConnection | undefined {
-  return draft.connections.find(connects(ends))
+  return draft.connections.find(isBetween(ends))
 }
 
 export function withConnection(draft: ArchitectureDraft, ends: Ends, facts: Partial<Omit<DraftConnection, keyof Ends>>): ArchitectureDraft {
@@ -117,7 +118,7 @@ export function withConnection(draft: ArchitectureDraft, ends: Ends, facts: Part
 
 /** Takes a connection away, with the flows that step along it. */
 export function withoutConnection(draft: ArchitectureDraft, ends: Ends): ArchitectureDraft {
-  const isIt = connects(ends)
+  const isIt = isBetween(ends)
   return {
     ...draft,
     connections: draft.connections.filter(other => !isIt(other)),

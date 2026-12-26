@@ -121,6 +121,11 @@ export function unknownPart(names: PageNames, name: PartName): string {
   return name.form === 'link' ? `[${name.text}](${target}) leads to no part` : `no part is called "${target}"`
 }
 
+/** A component, a person and an external system connect to others. A surface does so only through what stands on it. */
+export function canConnect({ kind, external }: Pick<NamedPart, 'kind' | 'external'>): boolean {
+  return kind === 'component' || kind === 'actor' || external
+}
+
 /** A line that names a part that exists and says nothing about it: what matters is what stands on the part. */
 export function isOnlySurface(part: DraftPart): boolean {
   return part.state === 'current' && part.change === undefined

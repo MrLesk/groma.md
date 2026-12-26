@@ -12,7 +12,7 @@ export interface Fact {
   /** Names the field offers. Another one can be written too. */
   known?: readonly string[]
   /** Takes what the person wrote, once they leave the field. */
-  store(text: string): void
+  change(text: string): void
 }
 
 type Control = HTMLInputElement | HTMLTextAreaElement
@@ -53,8 +53,8 @@ export function createFactsForm() {
   form.addEventListener('change', event => {
     const control = controls.find(other => other === event.target)
     if (control === undefined) return
-    const { size, store } = factOf(control)!
-    store(size === 'text' ? control.value.trim() : oneLine(control.value))
+    const { size, change } = factOf(control)!
+    change(size === 'text' ? control.value.trim() : oneLine(control.value))
     // The drawing may have refused it, such as a name without a letter.
     control.value = factOf(control)?.value ?? ''
   })

@@ -81,7 +81,7 @@ const flowList = createFlowList()
 const map = createMap(host)
 const highlights = createMapHighlights(map)
 const editProject = bindProjectPencil(map, data.edit, () => revisionControl.live && !drawing?.isOpen ? project : undefined)
-const emptyState = createEmptyState(hosts.emptyHost, data.draw && (() => draw()))
+const emptyState = createEmptyState(hosts.emptyHost, data.storeDrawing && (() => draw()))
 if (data.add !== undefined) createAddControl(document.getElementById('add')!, data.add)
 const shell = createWebShell(document.body, hierarchyContent, hierarchyToggle, detailsHost, map.svg)
 const tip = createTip(host)
@@ -146,7 +146,7 @@ const markdownSession = bindMarkdownDetailsSession({
     source.clear()
     ;({ selection, detailsTab, activeFlows, activeTaskIds } = state)
     paintViewState()
-    focus.onSelection()
+    cameraFocus.onSelection()
   },
   navigateTarget(target) {
     if (target.kind === 'task') applyTaskSelection(openWorkSelection(activeTaskIds, target.id))
@@ -167,7 +167,7 @@ const camera = createCameraSession({
     return scaleChanged
   },
 })
-const focus = createCameraFocus(camera, () => ({ scene, world, selection, flows: activeFlows, tasks: activeTasks() }))
+const cameraFocus = createCameraFocus(camera, () => ({ scene, world, selection, flows: activeFlows, tasks: activeTasks() }))
 /** A world update's blend: the camera tracks its fit on every frame, through the last, instead of refitting a selection. */
 let following = false
 function worldElement(id: string | undefined): AnnotatedElement | undefined { return id === undefined ? undefined : world.elements.find(element => element.representationId === id) }
@@ -250,7 +250,7 @@ function select(id: string, additive = false, origin: 'panel' | 'map' = 'panel')
   selection = next.kind === 'none' ? drawing?.resting ?? noSelection : next
   camera.touched = true
   paintViewState()
-  if (origin === 'panel') focus.onArchitecture(selectedArchitecture(selection))
+  if (origin === 'panel') cameraFocus.onArchitecture(selectedArchitecture(selection))
 }
 
 /** Closes what a person was reading: the open file, the way back, and the flows and tasks that light their parts. */
@@ -267,7 +267,7 @@ function openDraft(id: string): void {
   selection = { kind: 'draft', id }
   camera.touched = true
   paintViewState()
-  focus.onSelection()
+  cameraFocus.onSelection()
 }
 
 type TaskOrigin = 'pin' | 'navigation' | { chip: WorkPin }
@@ -285,7 +285,7 @@ function applyTaskSelection(next: ReturnType<typeof toggleWorkSelection>, origin
   if (typeof origin === 'object' && origin.chip.taskId === next.selected) {
     const view = pins.cameraForBadge(origin.chip.key, taskPinTarget(hosts, island.top))
     if (view) camera.navigate(view)
-  } else if (!handledByHost && origin === 'navigation') focus.onActiveTasks()
+  } else if (!handledByHost && origin === 'navigation') cameraFocus.onActiveTasks()
 }
 
 function toggleTask(id: string, origin: TaskOrigin = 'navigation'): void {
@@ -321,7 +321,7 @@ const searchControl = createSearchSession({
     camera.touched = next.touched
     if (!commitUrl) camera.navigate(next.camera)
     paintViewState(commitUrl)
-    if (commitUrl) focus.onArchitecture(selectedArchitecture(selection))
+    if (commitUrl) cameraFocus.onArchitecture(selectedArchitecture(selection))
   },
 })
 
@@ -330,13 +330,13 @@ function showFlows(): void {
   source.clear()
   selection = flowSelection(activeFlows)
   paintViewState()
-  focus.onArchitecture([...flowHighlight(activeFlows, world).routes])
+  cameraFocus.onArchitecture([...flowHighlight(activeFlows, world).routes])
 }
 
 function selectFlowStep(step: number | undefined): void {
   activeFlows = activeFlows.map((flow, index) => index === activeFlows.length - 1 ? { ...flow, step } : flow)
   paintViewState()
-  focus.onArchitecture(flowFocus(activeFlows, world))
+  cameraFocus.onArchitecture(flowFocus(activeFlows, world))
 }
 
 function toggleFlow(flow: FlowRef, returnTo?: string): void {
@@ -377,7 +377,7 @@ function openView(search: string): void {
   saveMapControls(currentMapControls(), localStorage)
   paintViewState()
   if (next.file !== undefined) source.open(next.file, next.line)
-  focus.onSelection()
+  cameraFocus.onSelection()
 }
 
 /** A changed map is fitted again until the person moves the camera. While they draw, it stays where it is. */
@@ -496,4 +496,4 @@ const embedBridge = bindEmbeddedHost(window, {
   clearTask: () => { activeTaskIds = []; paintViewState() }, setTheme: mode => themeControl.select(mode, false),
 })
 paintWorld()
-if (!reload) focus.onSelection()
+if (!reload && opened.selection.kind !== 'none') cameraFocus.onSelection()

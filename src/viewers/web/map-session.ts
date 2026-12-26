@@ -413,7 +413,7 @@ export async function createWebMapSession(
     ['/edit', request => writeResponse(request, writes.edit)],
     ['/remove', request => writeResponse(request, writes.remove)],
     ['/approve', request => writeResponse(request, writes.approve)],
-    ['/draw', request => writeResponse(request, writes.draw)],
+    ['/draw', request => writeResponse(request, writes.storeDrawing)],
     ['/api/assets', request => assetUploadResponse(repositoryRoot, request)],
   ])
   if (scannerSession !== undefined) {

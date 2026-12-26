@@ -2,14 +2,14 @@ import { newPart, withoutPlace, withSurface } from '../../../drafts/edit.ts'
 import { kebabCase } from '../../../naming.ts'
 import type { PlannedPart } from '../../../types.ts'
 import { partsOnMap } from '../draft/parts-tree.ts'
-import { difference, mapOfAlone, rectOf } from './pieces.ts'
+import { newSurfaces } from './ground.ts'
+import { difference, isUsable, mapOfAlone, rectOf } from './pieces.ts'
 import type { Step, Version } from './session.ts'
-import { NEW_PARTS } from './tools.ts'
 
 /** The groups that a component can join where it stands: those of today and of this draft in its container. */
-export function groupsBeside({ parentId }: PlannedPart, { draft, world }: Version): { id: string; title: string }[] {
-  const others = new Set(world.groups.flatMap(group => group.draft === undefined || group.draft === draft.id ? [] : group.id))
-  return partsOnMap(world, draft).filter(({ id, kind, parent }) => kind === 'group' && parent === parentId && !others.has(id))
+export function groupsBeside({ parentId }: PlannedPart, version: Version): { id: string; title: string }[] {
+  const { draft, world } = version
+  return partsOnMap(world, draft).filter(({ id, kind, parent }) => kind === 'group' && parent === parentId && isUsable(version, id))
 }
 
 /**
@@ -22,8 +22,7 @@ export function intoGroup(part: PlannedPart, name: string, version: Version, nex
   const known = groupsBeside(part, version).find(({ title }) => kebabCase(title) === kebabCase(name))
   if (known !== undefined) return draft => withoutPlace(withSurface(draft, part.id, { parentId, group: known.id }), part.id)
 
-  const system = newPart(nextId(), NEW_PARTS.system, null)
-  const container = newPart(nextId(), NEW_PARTS.container, system.id)
+  const { system, container } = newSurfaces(nextId)
   const group = newPart(nextId(), { kind: 'group', external: false, title: name }, container.id)
   const alone = mapOfAlone(version, part, [system, container, group], { parentId: container.id, group: group.id })
   const inside = difference(rectOf(alone, part.id), rectOf(alone, group.id))

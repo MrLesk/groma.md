@@ -50,9 +50,9 @@ function putAt(box: Box, surface: Box, places: Places): void {
  * because Groma finds their place among everything else.
  */
 function receive(surface: Box, newBoxes: readonly Box[], layer: Layer, waiting: Piece[]): void {
-  for (const newBox of newBoxes) {
-    const { partners } = connectionsOf(newBox, layer.world.relationships)
-    const box = preparedFor(newBox, layer, waiting)
+  for (const box of newBoxes) {
+    const { partners } = connectionsOf(box, layer.world.relationships)
+    prepare(box, layer, waiting)
     const key = placeKey(box)
     if (key in layer.places && key !== layer.arrival?.key) {
       putAt(box, surface, layer.places)
@@ -64,16 +64,18 @@ function receive(surface: Box, newBoxes: readonly Box[], layer: Layer, waiting: 
 }
 
 /**
- * A surface comes with everything on it as Groma arranged it, unless a person placed something there. Then only that
- * stands on it, and the surface is as large as that needs.
+ * A surface comes with everything on it as Groma arranged it, unless a person placed something there. Then it begins
+ * empty, takes its contents one by one, and grows as far as they need.
  */
-function preparedFor(box: Box, layer: Layer, waiting: Piece[]): Box {
-  if (!withContents(box).some(part => part !== box && placeKey(part) in layer.places)) return box
-  const lanes = routeReach(connectionsOf(box, layer.world.relationships).touching.length)
-  const surface = { ...box, holder: undefined, contents: [], lanes }
-  surface.item = { ...box.item, rect: { ...box.item.rect, ...emptySize(surface as Box) } }
-  receive(surface as Box, box.contents, layer, waiting)
-  return surface as Box
+function prepare(surface: Box, layer: Layer, waiting: Piece[]): void {
+  const { contents } = surface
+  if (!contents.flatMap(withContents).some(part => placeKey(part) in layer.places)) return
+  surface.lanes = routeReach(connectionsOf(surface, layer.world.relationships).touching.length)
+  surface.contents = []
+  surface.item.rect = { ...surface.item.rect, ...emptySize(surface) }
+  // It stands on nothing yet, so nothing makes room while it grows.
+  delete surface.holder
+  receive(surface, contents, layer, waiting)
 }
 
 /** A part that connects to something on the map comes before one that does not. What a person puts down comes last. */
