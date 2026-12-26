@@ -1,6 +1,6 @@
 import { relationshipTargetFilename } from '../architecture-markdown.ts'
 import { kebabCase } from '../naming.ts'
-import type { ArchitectureElement, ArchitectureGroup, ArchitectureRelationship, PartKind } from '../types.ts'
+import type { ArchitectureElement, ArchitectureGroup, ArchitectureRelationship, DraftPart, PartKind } from '../types.ts'
 import type { PartName } from './page.ts'
 
 /** A part that a line can name: one that exists, or one its page plans. */
@@ -119,6 +119,16 @@ export function unknownPart(names: PageNames, name: PartName): string {
   const holder = names.taken.get(target)
   if (holder !== undefined) return `"${target}" is ${holder}; a draft names its own parts and parts that exist`
   return name.form === 'link' ? `[${name.text}](${target}) leads to no part` : `no part is called "${target}"`
+}
+
+/** A component, a person and an external system connect to others. A surface does so only through what stands on it. */
+export function canConnect({ kind, external }: Pick<NamedPart, 'kind' | 'external'>): boolean {
+  return kind === 'component' || kind === 'actor' || external
+}
+
+/** A line that names a part that exists and says nothing about it: what matters is what stands on the part. */
+export function isOnlySurface(part: DraftPart): boolean {
+  return part.state === 'current' && part.change === undefined
 }
 
 /** Whether a part that exists stands on this surface, directly or on a part between them. */

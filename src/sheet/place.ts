@@ -1,10 +1,12 @@
 import { compareSemanticElements } from '../element-order.ts'
+import { EXTERNAL_ISLAND, PEOPLE_ISLAND } from '../shared-islands.ts'
 import type { AnnotatedElement, AnnotatedGroup, AnnotatedRelationship, ArchitectureGraph } from '../types.ts'
 import { measuredBuilding, type MeasuredBuilding } from './building.ts'
 import { composePlacement } from './compose.ts'
 import { GAP, ISLAND_GAP } from './forces.ts'
 import { MARGIN, PAD, shadeOf, translate, unionRects } from './grid.ts'
 import { contentInset, type FileMeasureRanges, fileMeasureRanges, nameBand, nameCells } from './measure.ts'
+import { compareNames } from './name-order.ts'
 import { grow, shelf } from './pack.ts'
 import { balance } from './pack-forces.ts'
 import type { Partnered, PartnerLink } from './pack.ts'
@@ -18,9 +20,6 @@ import type {
   SheetItem,
   Zone,
 } from './types.ts'
-
-const ACTORS_ISLAND = 'island:actors'
-const EXTERNAL_ISLAND = 'island:external'
 
 /** What a zone shows, before packing gives it a key, a parent surface and a rectangle. */
 type ZoneContent = Omit<Zone, 'key' | 'parent' | 'rect'>
@@ -275,7 +274,7 @@ export function placeWorld(world: ArchitectureGraph, ranges = fileMeasureRanges(
 
   const islands: Node[] = []
   if (actors.length > 0) {
-    islands.push(centredIsland(packed(ACTORS_ISLAND, actors.map(building),
+    islands.push(centredIsland(packed(PEOPLE_ISLAND, actors.map(building),
       { kind: 'island', islandKind: 'actors', name: 'Actors', element: null }, relationships, true)))
   }
   const systemIslands = systems.map(systemIsland)
@@ -290,7 +289,7 @@ export function placeWorld(world: ArchitectureGraph, ranges = fileMeasureRanges(
     if (rankDiff !== 0) return rankDiff
     const domainA = a.paint.kind === 'island' ? (a.paint.element?.domainTitle ?? '') : ''
     const domainB = b.paint.kind === 'island' ? (b.paint.element?.domainTitle ?? '') : ''
-    return domainA.localeCompare(domainB)
+    return compareNames(domainA, domainB)
   })
   const ordered = [...islands, ...sortedSystems, ...externalIslands]
   const isSupergraph = sortedSystems.some(island => island.paint.kind === 'island' && island.paint.element?.projectKey !== undefined)

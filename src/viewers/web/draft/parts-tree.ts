@@ -1,4 +1,5 @@
 import { marksOf, type DraftMark } from '../../../drafts/marks.ts'
+import { isOnlySurface } from '../../../drafts/names.ts'
 import { partsNeedingCode, progressOf, type DraftProgress } from '../../../drafts/progress.ts'
 import type { AnnotatedArchitectureModel, ArchitectureDraft, PartKind } from '../../../types.ts'
 
@@ -61,7 +62,8 @@ function partsBySurface(draft: ArchitectureDraft, world: AnnotatedArchitectureMo
     return part
   }
   for (const named of draft.parts) {
-    if (named.state === 'gone') continue
+    // A surface that the draft says nothing about comes with what stands on it.
+    if (named.state === 'gone' || isOnlySurface(named)) continue
     const part = inTree(named.id)
     const note = named.state === 'planned' ? named.description : named.change
     if (part !== undefined && note !== undefined) part.note = note

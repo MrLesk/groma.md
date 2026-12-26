@@ -818,9 +818,14 @@ approval, although OKF reads it as stable: nobody approved it.
 Beside `id`, the `groma` mapping can hold `icons`, `colors` and `tags`, which
 give new parts their look by ID, and `places`, which holds where a person put a
 part on the map: whole cells east and south of the corner of the surface it
-stands on. A group has no place, because its zone surrounds its parts. A place is
-presentation: it says nothing about the architecture, and changing it needs no
-new approval.
+stands on. A component in a group counts from its group, and a system from the
+corner of today's map. All people share one island and all external systems
+another. While only drafted parts stand on such an island, its own place stands
+under `island:actors` or `island:external`.
+
+A place is presentation: it says nothing about the architecture, and changing it
+needs no new approval. A page that is sent again without places keeps the stored
+ones, except the place of a part that it gives another surface.
 
 `groma draft` takes a whole page and stores it in the form above. It also reads
 what is shorter to write: an ID as the target of a link, such as `[API](api)`,

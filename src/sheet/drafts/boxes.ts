@@ -18,13 +18,19 @@ export type Box = Drawn & {
   key: string
   holder?: Box
   contents: Box[]
+  /** It stands on the map without any draft. */
+  today?: boolean
+  /** Its draft says where it stands, so whatever is in its way moves aside. settle.ts knows the one exception. */
+  placed?: boolean
+  /** Cells that the routes of a drafted surface need between its contents and its edge. */
+  lanes?: number
 }
 
 /** Every box of a map by its key. */
 export type Boxes = Map<string, Box>
 
 /** The key of the box that holds the islands. */
-const SHEET = 'sheet'
+export const SHEET = 'sheet'
 
 export function boxesOf(placement: Placement): Boxes {
   const boxes: Boxes = new Map()
@@ -60,6 +66,11 @@ export function placementOf(boxes: Boxes): Placement {
     slabs: all.flatMap(box => box.kind === 'slab' ? [box.item] : []),
     buildings: all.flatMap(box => box.kind === 'building' ? [box.item] : []),
   }
+}
+
+/** The name of a box in the places of a draft: the id of its part, or its key when it is an island that many parts share. */
+export function placeKey(box: Box): string {
+  return box.kind === 'zone' ? box.item.groupId ?? box.key : box.key
 }
 
 export function stand(box: Box, holder: Box): void {

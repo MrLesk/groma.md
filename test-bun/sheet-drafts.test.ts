@@ -4,6 +4,7 @@ import { test } from 'bun:test'
 import { withPlannedParts } from '../src/drafts/graph.ts'
 import { withDirectChildren } from '../src/element-children.ts'
 import { overlaps, shadeOf } from '../src/sheet/grid.ts'
+import { settledPlaces } from '../src/sheet/drafts/places.ts'
 import { placeWorld } from '../src/sheet/place.ts'
 import type { CellRect, SheetScene } from '../src/sheet/types.ts'
 import type { AnnotatedArchitectureModel, AnnotatedElement, ArchitectureDraft, C4Kind, PlannedPart } from '../src/types.ts'
@@ -115,8 +116,8 @@ test.concurrent('without free room, everything beyond one line moves aside in on
 
 test.concurrent('a part stands where its page places it, and the same page gives the same map', () => {
   const free = rectsOf(sceneOf(shop())).get('api')!.w
-  const surfaces = { support: 'shop', tickets: 'support', reviews: 'api', replies: 'api', agent: 'island:actors' }
-  const places = { support: [free + 30, 4], tickets: [9, 6], reviews: [free - 30, 5], replies: [free - 15, 9], agent: [2, 20] } as const
+  const surfaces = { support: 'shop', tickets: 'support', reviews: 'api', opinions: 'api', replies: 'opinions', agent: 'island:actors' }
+  const places = { support: [free + 30, 4], tickets: [9, 6], reviews: [free - 30, 5], opinions: [free - 17, 7], replies: [4, 5], agent: [2, 20] } as const
   const plan = draftOf([
     planned('support', 'container', 'shop'), planned('tickets', 'component', 'support'),
     planned('reviews', 'component', 'api'), planned('opinions', 'group', 'api'), planned('replies', 'component', 'api', { group: 'opinions' }),
@@ -132,6 +133,59 @@ test.concurrent('a part stands where its page places it, and the same page gives
   assert.ok(inside(now.get('replies')!, now.get('opinions')!))
   checkStanding(scene)
   assert.deepEqual(sceneOf(shop(), plan), scene)
+})
+
+/** Draws on a map: puts a part down at a place it wishes for, and answers with the draft as its page would store it. */
+function putDown(world: AnnotatedArchitectureModel, plan: ArchitectureDraft, part: PlannedPart, wish: [number, number]): ArchitectureDraft {
+  const draft = { ...plan, parts: [...plan.parts, part], places: { ...plan.places, [part.id]: wish } }
+  return { ...draft, places: settledPlaces(withPlannedParts({ ...world, drafts: [draft] }), draft.id, part.id) }
+}
+
+test.concurrent('what a person placed stays there while the map around it makes room for more', () => {
+  const world = shop()
+  // Each new part begins on top of one that stands there already, so every step opens another line.
+  const steps: [PlannedPart, [number, number]][] = [
+    [planned('support', 'container', 'shop'), [7, 1]],
+    [planned('returns', 'container', 'shop'), [3, 3]],
+    [planned('tickets', 'component', 'support'), [4, 5]],
+    [planned('letters', 'component', 'support'), [4, 6]],
+    [planned('reminders', 'component', 'worker'), [4, 4]],
+    [planned('bank', 'system'), [6, 6]],
+  ]
+  let plan = draftOf([], [['reminders', 'mailer'], ['tickets', 'reminders']])
+  for (const [part, wish] of steps) {
+    plan = putDown(world, plan, part, wish)
+    checkStanding(sceneOf(world, plan))
+    // The page was stored and read again, and the map did not move by a cell.
+    assert.deepEqual(settledPlaces(withPlannedParts({ ...world, drafts: [plan] }), plan.id), plan.places)
+  }
+})
+
+test.concurrent('the parts that people placed stand in the same places in whichever order the pages of their drafts come', () => {
+  // The shop is in the way of both: the bank stands on its corner, and the agent widens the island of all people up to it.
+  const staff = draftOf([planned('agent', 'actor')], [], { id: 'staff', places: { agent: [19, 2] } })
+  const money = draftOf([planned('bank', 'system')], [], { id: 'money', places: { bank: [24, 2] } })
+  assert.deepEqual(rectsOf(sceneOf(shop(), money, staff)), rectsOf(sceneOf(shop(), staff, money)))
+})
+
+test.concurrent('a part without a place makes no placed part move', () => {
+  const rows = [0, 1, 2, 3]
+  const grid = rows.flatMap(row => rows.map(column => [`part-${row}-${column}`, [4 + 9 * column, 4 + 7 * row]] as const))
+  const places = Object.fromEntries([['support', [40, 3]], ...grid]) as ArchitectureDraft['places']
+  const parts = [planned('support', 'container', 'shop'), ...grid.map(([id]) => planned(id, 'component', 'support'))]
+  // It connects to the four in the middle, so without places Groma would move the others aside for it.
+  const middle = ['part-1-1', 'part-1-2', 'part-2-1', 'part-2-2']
+  const plan = draftOf([...parts, planned('hub', 'component', 'support')], middle.map(id => ['hub', id]), { places })
+  const scene = sceneOf(shop(), plan)
+  checkStanding(scene)
+  const now = rectsOf(scene)
+  const corner = now.get('support')!
+  for (const [id, place] of grid) assert.deepEqual([now.get(id)!.gx - corner.gx, now.get(id)!.gy - corner.gy], place, id)
+})
+
+test.concurrent('a planned connection between two parts of today moves nothing', () => {
+  const now = rectsOf(sceneOf(shop(), draftOf([], [['catalog', 'checkout'], ['mailer', 'catalog']])))
+  for (const [id, rect] of rectsOf(sceneOf(shop()))) assert.deepEqual(now.get(id), rect, id)
 })
 
 test.concurrent('a draft for an empty project is arranged like every other map', () => {

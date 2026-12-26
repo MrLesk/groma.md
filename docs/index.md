@@ -63,8 +63,10 @@ colors and icons, scan curation, and collaborations. Explanations stay on the
 element.
 
 Plan what does not exist yet with a [draft](product-model.md#drafts): one
-Markdown page that `groma draft` stores and the maps draw with dashed lines. A
-person approves it, and `groma accept` says what was built from it.
+Markdown page, written with `groma draft` or
+[drawn on the web map](viewers/web/index.md#drawing), that the maps show with
+dashed lines. A person approves it, and `groma accept` says what was built from
+it.
 
 - [Product model](product-model.md)
 - [Component Markdown contract](component-markdown.md)

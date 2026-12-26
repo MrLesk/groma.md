@@ -23,6 +23,8 @@ export interface MapMotion {
   toggleLayers(now: number, animate: boolean): boolean
   /** Moves the map towards a new placement from wherever it is; reports whether frames are needed. */
   retarget(sheet: SheetScene, now: number, animate: boolean): boolean
+  /** Shows a sheet at once. The next placement moves the map from there. */
+  jump(sheet: SheetScene): void
   /** Advances the current transitions and reports whether another frame is needed. */
   step(now: number): boolean
   /** Cancels entrance motion and orbits the fully separated stack. */
@@ -188,6 +190,10 @@ export function createMapMotion(initial: SheetScene = EMPTY_SHEET): MapMotion {
       morph = { from: displayed, to: sheet, started: now, duration }
       framing = 0
       return true
+    },
+    jump(sheet) {
+      displayed = sheet
+      morph = undefined
     },
     step(now) {
       const posing = stepPose(now)

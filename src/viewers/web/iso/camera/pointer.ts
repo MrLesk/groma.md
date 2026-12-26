@@ -2,7 +2,28 @@ import type { Point } from '../../../../types.ts'
 import { wheelAction } from './camera.ts'
 import type { IsoMap } from '../painting/map.ts'
 
+/** A drag that a tool took over from the map. Points are in the map pane. */
+export interface ToolDrag {
+  /** `overId` is what the map draws under the pointer. */
+  move(point: Point, overId: string | undefined): void
+  drop(): void
+  cancel(): void
+}
+
+/** What gets the pointer before the map does, such as the tools of a drawing. Points are in the map pane. */
+export interface MapTool {
+  /** Where the pointer is over the map, also while it pans. A finger says so only when it taps. */
+  hover(point: Point): void
+  leave(): void
+  /** A drag begins on the part with this id, or on none. Undefined leaves it to the map. */
+  drag(targetId: string | undefined, start: Point): ToolDrag | undefined
+  /** A click. True when the tool used it, so that it selects nothing. */
+  tap(point: Point): boolean
+}
+
 export interface MapPointerActions {
+  /** The tool in use, while there is one. */
+  tool(): MapTool | undefined
   orbiting(): boolean
   /** A press stops the camera where it is, catching a glide or an animated move. */
   hold(): void
@@ -57,6 +78,8 @@ export function bindMapPointer(host: HTMLElement, map: IsoMap, actions: MapPoint
   /** Where the current one-pointer drag panned; a gesture that ever had two pointers never glides. */
   let trail: Sample[] = []
   let pinched = false
+  /** The drag that a tool took over. A second finger ends it, because two fingers move the map. */
+  let toolDrag: ToolDrag | undefined
 
   map.svg.addEventListener('pointerdown', event => {
     if (event.button !== 0) return
@@ -67,7 +90,11 @@ export function bindMapPointer(host: HTMLElement, map: IsoMap, actions: MapPoint
     }
     const start = { x: event.clientX, y: event.clientY }
     pointers.set(event.pointerId, start)
-    if (pointers.size > 1) pinched = true
+    if (pointers.size > 1) {
+      pinched = true
+      toolDrag?.cancel()
+      toolDrag = undefined
+    }
     press = pointers.size > 1 ? null : {
       id: event.pointerId,
       start,
@@ -79,14 +106,29 @@ export function bindMapPointer(host: HTMLElement, map: IsoMap, actions: MapPoint
     map.svg.setPointerCapture(event.pointerId)
   })
 
+  /** The first move of a drag. A tool may take the drag over; with Shift it is the map's own. */
+  function startDrag({ targetId, start, additive }: NonNullable<typeof press>): void {
+    press = null
+    if (!additive) toolDrag = actions.tool()?.drag(targetId, inPane(start.x, start.y))
+  }
+
   map.svg.addEventListener('pointermove', event => {
+    const next = { x: event.clientX, y: event.clientY }
+    if (event.pointerType !== 'touch' && toolDrag === undefined) actions.tool()?.hover(inPane(next.x, next.y))
     const last = pointers.get(event.pointerId)
     if (last === undefined) return
-    const next = { x: event.clientX, y: event.clientY }
-    if (press !== null && Math.hypot(next.x - press.start.x, next.y - press.start.y) <= DRAG_THRESHOLD) return
-    press = null
-    map.dragging(true)
+    if (press !== null) {
+      if (Math.hypot(next.x - press.start.x, next.y - press.start.y) <= DRAG_THRESHOLD) return
+      startDrag(press)
+    }
     pointers.set(event.pointerId, next)
+    if (toolDrag === undefined) moveMap(last, next, event)
+    else toolDrag.move(inPane(next.x, next.y), map.idAt(next.x, next.y))
+  })
+  map.svg.addEventListener('pointerleave', () => actions.tool()?.leave())
+
+  function moveMap(last: Point, next: Point, event: PointerEvent): void {
+    map.dragging(true)
     const still = [...pointers].find(([id]) => id !== event.pointerId)?.[1]
     if (still !== undefined) pinch(last, next, still)
     else if (actions.orbiting() && !event.shiftKey) actions.orbit(next.x - last.x, next.y - last.y)
@@ -94,7 +136,7 @@ export function bindMapPointer(host: HTMLElement, map: IsoMap, actions: MapPoint
       actions.pan(next.x - last.x, next.y - last.y)
       trail.push({ ...next, time: event.timeStamp })
     }
-  })
+  }
 
   /** One finger moved from `from` to `to` while the other stayed at `still`: follow their midpoint and zoom by their change in spread about it. */
   function pinch(from: Point, to: Point, still: Point): void {
@@ -105,8 +147,9 @@ export function bindMapPointer(host: HTMLElement, map: IsoMap, actions: MapPoint
     actions.zoom(factor, inPane(after.x, after.y))
   }
 
-  /** A press without a drag: the project pencil, an element or route, or the empty sheet. */
+  /** A press without a drag: for the tool in use, the project pencil, an element or route, or the empty sheet. */
   function tap(pressed: NonNullable<typeof press>): void {
+    if (actions.tool()?.tap(inPane(pressed.start.x, pressed.start.y))) return
     if (pressed.projectEdit) actions.editProject()
     else if (pressed.targetId !== undefined) actions.select(pressed.targetId, pressed.additive)
     else if (pressed.onSheet) actions.deselect()
@@ -121,13 +164,19 @@ export function bindMapPointer(host: HTMLElement, map: IsoMap, actions: MapPoint
 
   map.svg.addEventListener('pointerup', event => {
     if (!pointers.delete(event.pointerId)) return
-    if (press?.id === event.pointerId) tap(press)
+    if (toolDrag !== undefined) {
+      const { drop } = toolDrag
+      toolDrag = undefined
+      drop()
+    } else if (press?.id === event.pointerId) tap(press)
     else if (pointers.size === 0 && !pinched) release({ x: event.clientX, y: event.clientY, time: event.timeStamp })
     press = null
     if (pointers.size === 0) map.dragging(false)
   })
   map.svg.addEventListener('pointercancel', event => {
     pointers.delete(event.pointerId)
+    toolDrag?.cancel()
+    toolDrag = undefined
     press = null
     if (pointers.size === 0) map.dragging(false)
   })

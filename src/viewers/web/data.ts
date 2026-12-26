@@ -1,7 +1,7 @@
 import type { PluginSettings, PluginSettingsAction } from '../../plugins/settings-model.ts'
 import type { SavedAsset } from '../../assets.ts'
 import type { AddInput, EditArchitectureInput, RemoveInput } from '../../authoring.ts'
-import type { ApproveDraftInput } from '../../drafts/store.ts'
+import type { ApproveDraftInput, StoreDrawingInput } from '../../drafts/store.ts'
 import type { WorkItemDetails } from '../../types.ts'
 import { PUBLISHED_EVENT, PUBLISHED_VERSION_EVENT } from './payload.ts'
 import type { WebBootPayload, WebDelivery, WebPayload, WebRevision, WebWorkPayload } from './payload.ts'
@@ -22,6 +22,8 @@ export interface WebDataSource {
   readTaskDiff(id: string): Promise<TaskDiffPayload>
   /** The writers, absent in the published delivery, which has none. */
   approve?(input: ApproveDraftInput): Promise<void>
+  /** Resolves to the id of the draft it stored. */
+  storeDrawing?(input: StoreDrawingInput): Promise<string>
   /** Resolves to the id of the record it added. */
   add?(input: AddInput): Promise<string>
   remove?(input: RemoveInput): Promise<void>
@@ -110,6 +112,7 @@ const liveWriters: Pick<WebDataSource, 'approve' | 'add' | 'remove' | 'edit' | '
 function liveDataSource(delivery: Extract<WebDelivery, { kind: 'live' }>): WebDataSource {
   return {
     ...delivery.readOnly ? {} : liveWriters,
+    ...delivery.readOnly || delivery.isCombined ? {} : { storeDrawing: input => sendForId('draw', input) },
     ...delivery.hasPluginSettings ? livePluginSettings : {},
     readRevisions() {
       return responseJson('revisions.json')

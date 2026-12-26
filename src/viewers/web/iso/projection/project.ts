@@ -5,6 +5,7 @@ import type {
   CellRect,
   Island,
   Route,
+  RoutePoint,
   SheetScene,
   Slab,
   Zone,
@@ -51,6 +52,14 @@ export function project(gx: number, gy: number, z: number, view: ProjectionView 
     x: (gx * Math.cos(yaw) - gy * Math.sin(yaw)) * WORLD_SCALE,
     y: depth * WORLD_SCALE * Math.sin(pitch) - z * HEIGHT_SCALE * Math.cos(pitch),
   }
+}
+
+/** The cell whose ground lies at a point of the map: the inverse of `project` for a height of zero. */
+export function cellAt(point: Point, view: ProjectionView = DEFAULT_PROJECTION): RoutePoint {
+  const x = project(1, 0, 0, view)
+  const y = project(0, 1, 0, view)
+  const size = x.x * y.y - y.x * x.y
+  return { gx: (point.x * y.y - y.x * point.y) / size, gy: (x.x * point.y - point.x * x.y) / size }
 }
 
 /**
