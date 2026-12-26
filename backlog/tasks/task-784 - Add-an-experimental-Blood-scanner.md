@@ -5,10 +5,10 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-26T21:06:22Z'
-updated_date: '2026-12-26T21:32:58Z'
+updated_date: '2026-12-26T21:44:06Z'
 field_updated_at:
-  content: '2026-12-26T21:32:58.156Z'
-  status: '2026-12-26T21:32:58.156Z'
+  status: '2026-12-26T21:44:06.262Z'
+  content: '2026-12-26T21:44:06.262Z'
 labels: []
 dependencies: []
 references:
@@ -67,6 +67,14 @@ workflow_history:
     from: In Progress
     status: Done
     checked: {ac: [1, 2, 3, 4], dod: [1, 2, 3, 4]}
+  - at: '2026-12-26T21:38:42Z'
+    from: Done
+    status: In Progress
+    unchecked: {ac: [2, 4], dod: [1, 2, 3, 4]}
+  - at: '2026-12-26T21:44:06Z'
+    from: In Progress
+    status: Done
+    checked: {ac: [2, 4], dod: [1, 2, 3, 4]}
 ---
 
 ## Description
@@ -100,6 +108,8 @@ Developers using Anomaly's Blood language need to find their .blood code on the 
 4. The authoring guide requires deterministic file inventory, roots, outlines and failure behavior. No existing fixture uses Blood. One packaged scan and outline should catch metadata or excluded tests appearing as code, lost or duplicated dotted methods, incorrect visibility or locations, and partial results after a syntax error. Reproduced tagged SQL and Migration failures require those inputs in the flow.
 5. The evidence contract rules out guessing execution, provider identity and caller ownership. In the same fixture, check that signatures, patterns, SQL text, callbacks and private main functions cannot produce false evidence while executable calls and public main remain visible. Add the package to the existing isolated fresh-checkout run to catch missing assets, source changes and reliance on host tools.
 6. Verify discovery, readiness, repeated scans and Code outlines on real mixed and Blood-only projects. Run focused checks, the simplicity and quality reviews, bun run check and codehygiene. Commit and push only this task on its own branch.
+
+7. Qualify the archive on five more independent projects. Blood Type exposed a scan failure at a new match arm with a negative integer. Blood v0.0.24 compiler/syntax/parse/expr.blood (expr_line_prefix) separates a minus joined to its operand on a new line. The packaged fixture covers patterns but no signed arm following an arm without a comma. Extend its existing match and call check to catch the previous parser rejection or a lost branch call. Patch the grammar's existing scanner, rebuild, and repeat the real-project and package checks.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -118,10 +128,16 @@ Specification and quality review traced discovery through the package manifest, 
 The initial repository run used an outdated local Rust binary without a staged package. A C# test also timed out during concurrent builds. Rebuilding with the project's pinned Rust 1.99.1 and running the affected files after compilation gave 16 passing tests. No test cases, timeouts or assertions were changed.
 
 Final bun run check passed with 26 Node and 1,143 Bun tests passing, 29 optional Bun tests skipped, and no failures. The separate fresh-checkout run passed for the extracted Blood archive. Codehygiene reported no readability findings on changed lines in the nine TypeScript files. The full-context review confirmed the module boundaries and the single CLI component. Groma self-scan created no further components. The project keeps its existing scanner mechanism, OKF profile and C4 levels.
+
+Additional qualification requested by Alex. The first archive scanned Bloodfetch, Blood MCP, DiskPulse with Swift, and Retina twice. Blood Type d6a163a47b2cd7c2b6eaa50ace7b3d3b68f0bf41 failed at app/tasks.blood:352:11. The parser treated a line-leading -1 as subtraction from the preceding match arm. It then inserted a missing pattern before the arrow. All other 308 selected files parsed. The compiler source and its parse_expr_tests.blood:238 and 2890 establish the distinction between a signed value and spaced subtraction.
+
+The new fixture failed before the fix at app/src/main.blood:9:15. The grammar now distinguishes a negative number at the start of a line from subtraction. The same test passed afterward and both branches supplied calls. Two clean builds produced identical WebAssembly and all 37 grammar tests passed.
+
+The updated archive passed the offline test. Across nine pinned repositories, 4,187 selected inputs produced 3,959 owned Blood files and 110 Blood programs. Repeated scans kept one owner per file and byte-identical architecture Markdown. Application source remained unchanged. The additional projects also confirmed 59 Swift and two TypeScript files in mixed scans. See docs/scanners/blood/validation.md for package versions, commits and caller and handler checks. The final bun run check passed again with 26 Node and 1,143 Bun tests passing and 29 optional skips. The targeted readability review found no issues on the changed test or grammar lines.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Added @groma/scanner-blood 0.1.0 for Anomaly's Blood. Its packaged parser gives developers a Code outline, package membership, public program entries and unresolved calls without compiling or running their project. Two scans of each of four pinned repositories retained one owner per file, stable Markdown and unchanged application source. The offline package test and repository checks passed. Syntax alone cannot establish service providers, HTTP routes or WebAssembly bindings. Installation and qualification details are in docs/scanners/blood/.
+Added @groma/scanner-blood 0.1.0 for Anomaly's Blood. Its packaged parser shows developers source ownership, declarations, public entry points and calls without running project code. Nine open source projects passed repeated scans, covering 3,959 Blood source files and 110 programs. A regression test covers the negative match case found in Blood Type. The repository and offline package checks passed. Call targets and cross-language connections remain unresolved. See docs/scanners/blood/ for installation, scope and results.
 <!-- SECTION:FINAL_SUMMARY:END -->

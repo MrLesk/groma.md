@@ -66,10 +66,11 @@ local body. Call targets stay unresolved because the parser cannot prove
 name resolution or which layer supplies a service. The scanner does not
 infer HTTP connections or compare duplicate bodies.
 
-The grammar comes from Blood v0.0.24 with a small patch for tagged strings
-and migration records. A syntax error or missing token stops the Blood
-scan with a file, line and column. Groma keeps the last successful Blood
-scan. The parser does not check types or validate a build. See
-`THIRD-PARTY-NOTICES.txt` for the revision, license and rebuild steps.
+The grammar comes from Blood v0.0.24 with a patch for tagged strings,
+migration records and match cases that start a line with a negative
+number. A syntax error or missing token stops the Blood scan with a file,
+line and column. Groma keeps the last successful Blood scan. The parser
+does not check types or validate a build. See `THIRD-PARTY-NOTICES.txt`
+for the revision, license and rebuild steps.
 
 [Validation on real projects](validation.md)

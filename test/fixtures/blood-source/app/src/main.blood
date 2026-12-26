@@ -3,8 +3,12 @@ namespace shop
 // A cart 🛒
 pub fn main() -> u8 {
     let price = Store.fetch()
-    match sql"SELECT total() FROM orders".head<u64>() {
-        .Some(n) => log(n),
+    match sql"SELECT total() FROM orders".head<i64>() {
+        .Some(n) => match n {
+            1 => credit()
+            -1 => debit()
+            _ => log(n)
+        },
         .None => log(price)
     }
     request(build()) { retry() }

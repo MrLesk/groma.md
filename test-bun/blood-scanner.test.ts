@@ -45,7 +45,7 @@ test.concurrent('packaged Blood scanner keeps package membership, declarations a
     }
     // A pattern, SQL text and deferred callbacks must not add calls to main.
     expect(calls('main').map(call => call.member)).toEqual([
-      'fetch', 'head', 'log', 'log', 'request', 'build', 'map', 'on_done',
+      'fetch', 'head', 'credit', 'debit', 'log', 'log', 'request', 'build', 'map', 'on_done',
     ])
     expect(calls('Order.cost').map(call => call.member)).toEqual(['total'])
     expect(calls('Store.Live.fetch').map(call => call.member)).toEqual(['read_price'])
