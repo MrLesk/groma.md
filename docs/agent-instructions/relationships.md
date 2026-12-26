@@ -10,9 +10,8 @@ container.
 Scanners return temporary source and operation evidence. Core applies the
 [shared inference rules](https://github.com/MrLesk/Groma.md/blob/main/docs/relationship-inference.md#current-inference-rule)
 and writes the interactions it selects under `Derived relationships` in
-the source component document. Authored and draft rows use `Relationships` and
-`Draft relationships` in the source element document. Exact file endpoints let
-rows follow their source ownership through combine and rescan; a detached
+the source component document. Authored rows use `Relationships` in the source
+element document. Exact file endpoints let rows follow their source ownership through combine and rescan; a detached
 source waits in its old document until a scan assigns it an owner. It does not store raw dependency graphs or put every used
 import on the map. The rules cover concretely supplied named callbacks, and
 HTTP requests whose scanners report a certain endpoint match. Ordinary calls
@@ -21,19 +20,20 @@ and unresolved wiring need your interpretation.
 Author the interactions the rules cannot see, including an HTTP call whose
 scanner reports no facts or whose target is uncertain. For the same file pair,
 current authored text takes precedence, and editing a derived row makes it
-authored. Scans refresh evidence without rewriting, verifying, or accepting
-authored rows. Parents summarize the same claim; an aggregate path does not
+authored. Scans refresh evidence without rewriting or verifying authored rows.
+Parents summarize the same claim; an aggregate path does not
 establish a runtime workflow.
+
+A connection or a flow that does not exist yet belongs on the page of a draft:
+`groma agent-instructions draft`.
 
 ## Commands
 
 | Command | Targets |
 | --- | --- |
 | `groma add relation <source> <target> --description <text> --technology <text>` | two endpoints; writes one current authored row per ordered pair |
-| `groma draft relation <source> <target> --description <text> --technology <text>` | two endpoints; plans a link, even between existing components |
-| `groma accept relation <source> <target>` | the endpoints of a draft relationship; scans never accept it |
-| `groma edit relation <source> <target> [--new-source <file>] [--new-target <file>] [--description <text>] [--technology <text>]` | existing endpoints, including missing files. The relationship keeps its status. |
-| `groma remove relation <source> <target>` | a draft, a link to a virtual component, or a link with a missing or unowned file. A flow that uses it prevents removal. |
+| `groma edit relation <source> <target> [--new-source <file>] [--new-target <file>] [--description <text>] [--technology <text>]` | existing endpoints, including missing files |
+| `groma remove relation <source> <target>` | a link to a virtual component, or a link with a missing or unowned file. A flow that uses it prevents removal. |
 | `groma add flow <title> --overview <prose> --steps <markdown-table>` | the title of a new flow; its ID is the title in kebab case |
 | `groma edit <flow-id> [--title <text>] [--description <text>] [--overview <prose>] [--steps <markdown-table>] [--add-tags <tags>] [--remove-tags <tags>]` | a flow ID |
 | `groma remove <flow-id>` | a flow ID |
@@ -62,8 +62,7 @@ Leave the row for review when you cannot confirm where the work moved.
 
 `--description` is a short verb phrase for what the source does with the
 target, usually two to five words: `Authorizes payments`, not `Sends the card,
-amount, and currency to authorize a payment`. Start with the verb: the terminal
-map prints only the first word on a route, two at the Components level. Name
+amount, and currency to authorize a payment`. Start with the verb. Name
 one purpose, without lists. Leave out what the map already shows: the
 endpoints, where they live, and the mechanism, which `--technology` names. Put
 further detail in the source element's overview or a flow step's Action.

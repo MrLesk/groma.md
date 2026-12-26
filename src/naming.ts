@@ -26,3 +26,12 @@ export function requireText(value: string | undefined, flag: string): string {
 export function isReservedId(id: string): boolean {
   return isReservedDocument(`${id}.md`) || id === 'relation'
 }
+
+/** The first of these ids that is free, or the last one with the first free number behind it, such as `api-checks-2`. */
+export function firstFreeId(wishes: readonly string[], isFree: (id: string) => boolean): string {
+  const wish = wishes.find(isFree)
+  if (wish !== undefined) return wish
+  let number = 2
+  while (!isFree(`${wishes.at(-1)}-${number}`)) number++
+  return `${wishes.at(-1)}-${number}`
+}

@@ -8,7 +8,6 @@ import { isVirtualComponent } from './origin.ts'
 import type {
   ArchitectureDocument,
   ArchitectureElement,
-  ElementStatus,
   MarkdownElement,
   MarkdownNode,
   RelationshipConnection,
@@ -66,12 +65,13 @@ function endpoint(
   const concept = resolved === null ? undefined : byDocument.get(resolved)
   if (concept) return { value: concept.id, namedElement: concept }
   // A link into the architecture folder names a concept. Any other link names a source file, which may have no owner
-  // until the next scan, for example after a detach.
+  // until the next scan, for example after a detach. The rows of a superproject also outlive a concept, in any project:
+  // it can be gone, or a draft plans it since.
   const architectureRoot = filename.split('/')[0]
-  if (resolved === null || resolved.startsWith(`${architectureRoot}/`)) {
+  const isSuperprojectRoot = filename === `${architectureRoot}/relationships.md`
+  if (resolved === null || (!isSuperprojectRoot && resolved.startsWith(`${architectureRoot}/`))) {
     invalid('UNKNOWN_RELATIONSHIP_TARGET', filename, `endpoint "${resolved}" names no architecture concept`)
   }
-  const isSuperprojectRoot = filename === `${architectureRoot}/relationships.md`
   if (!isSuperprojectRoot && (resolved === '.' || resolved === '..' || resolved.startsWith('../'))) {
     invalid('INVALID_RELATIONSHIP', filename, `endpoint "${resolved}" lies outside the repository`)
   }
@@ -81,7 +81,6 @@ function endpoint(
 function readRow(
   row: MarkdownElement,
   filename: string,
-  status: ElementStatus,
   authored: boolean,
   byDocument: ReadonlyMap<string, ArchitectureElement>,
   invalid: Invalid,
@@ -96,30 +95,26 @@ function readRow(
   const description = nodeText(cells[2]).trim()
   const technology = nodeText(cells[3]).trim()
   if (!description || !technology) invalid('INVALID_RELATIONSHIP', filename, 'description and technology must not be empty')
-  return { source: source.value, target: target.value, description, technology, status, authored }
+  return { source: source.value, target: target.value, description, technology, authored }
 }
 
-function sectionHeading(title: string): { status: ElementStatus; authored: boolean } | undefined {
-  if (title === 'Relationships') return { status: 'stable', authored: true }
-  if (title === 'Derived relationships') return { status: 'stable', authored: false }
-  if (title === 'Draft relationships') return { status: 'draft', authored: true }
-  return undefined
-}
+/** Who owns the rows of a section, by its heading: an author or the scan. */
+const authoredBySection = new Map([['Relationships', true], ['Derived relationships', false]])
 
-function rows(document: ArchitectureDocument, invalid: Invalid): { row: MarkdownElement; status: ElementStatus; authored: boolean }[] {
-  let section: { status: ElementStatus; authored: boolean } | undefined
-  const result: { row: MarkdownElement; status: ElementStatus; authored: boolean }[] = []
+function rows(document: ArchitectureDocument, invalid: Invalid): { row: MarkdownElement; authored: boolean }[] {
+  let authored: boolean | undefined
+  const result: { row: MarkdownElement; authored: boolean }[] = []
   for (const node of document.nodes) {
     if (!Array.isArray(node)) continue
     if (node[0] === 'h2') {
-      section = sectionHeading(nodeText(node).trim())
+      authored = authoredBySection.get(nodeText(node).trim())
     }
-    if (node[0] !== 'table' || section === undefined) continue
+    if (node[0] !== 'table' || authored === undefined) continue
     if (tableHeaderNames(node).join('|') !== columns.join('|')) {
       invalid('INVALID_RELATIONSHIP', document.sourceFilename, `relationship table must use columns "${columns.join(' | ')}"`)
     }
     result.push(...collectNodes(node, 'tbody').flatMap(body => collectNodes(body, 'tr'))
-      .map(row => ({ row, ...section! })))
+      .map(row => ({ row, authored: authored! })))
   }
   return result
 }
@@ -134,8 +129,8 @@ export function storedRelationships(
   const result: StoredRelationship[] = []
   const pairs = new Set<string>()
   for (const document of documents) {
-    for (const { row, status, authored } of rows(document, invalid)) {
-      const connection = readRow(row, document.sourceFilename, status, authored, byDocument, invalid)
+    for (const { row, authored } of rows(document, invalid)) {
+      const connection = readRow(row, document.sourceFilename, authored, byDocument, invalid)
       const pair = `${connection.authored}\0${connection.source}\0${connection.target}`
       if (pairs.has(pair)) invalid('INVALID_RELATIONSHIP', document.sourceFilename, `each ordered endpoint pair has one ${connection.authored ? 'authored' : 'derived'} row`)
       pairs.add(pair)

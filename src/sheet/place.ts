@@ -1,22 +1,10 @@
 import { compareSemanticElements } from '../element-order.ts'
 import type { AnnotatedElement, AnnotatedGroup, AnnotatedRelationship, ArchitectureGraph } from '../types.ts'
+import { measuredBuilding, type MeasuredBuilding } from './building.ts'
 import { composePlacement } from './compose.ts'
-import { GAP, ISLAND_GAP, NESTED_CONTENT_PAD } from './forces.ts'
+import { GAP, ISLAND_GAP } from './forces.ts'
 import { MARGIN, PAD, shadeOf, translate, unionRects } from './grid.ts'
-import {
-  ISLAND_FONT,
-  ISLAND_SPACING,
-  CONTAINER_FONT,
-  GROUP_FONT,
-  buildingFont,
-  labelBand,
-  type FileMeasureRanges,
-  fileMeasureRanges,
-  footprintOf,
-  floorsOf,
-  nameCells,
-  roofLines,
-} from './measure.ts'
+import { contentInset, type FileMeasureRanges, fileMeasureRanges, nameBand, nameCells } from './measure.ts'
 import { grow, shelf } from './pack.ts'
 import { balance } from './pack-forces.ts'
 import type { Partnered, PartnerLink } from './pack.ts'
@@ -24,24 +12,23 @@ import { flowRanks } from './rank.ts'
 import { mapRelationships } from './route/relationships.ts'
 import { connectionCounts, portSideCells, routeReach } from './route/space.ts'
 import type {
-  Building,
-  BuildingFloor,
   CellRect,
-  Island,
   IslandKind,
-  Shape,
+  Placement,
   SheetItem,
-  Slab,
   Zone,
 } from './types.ts'
 
 const ACTORS_ISLAND = 'island:actors'
 const EXTERNAL_ISLAND = 'island:external'
-/** A virtual component stands a quarter of one unmeasured building unit above its container. */
-const PLATE_HEIGHT_UNITS = 0.25
 
 /** What a zone shows, before packing gives it a key, a parent surface and a rectangle. */
 type ZoneContent = Omit<Zone, 'key' | 'parent' | 'rect'>
+
+type SurfacePaint =
+  | { kind: 'slab'; element: AnnotatedElement }
+  | { kind: 'zone'; zone: ZoneContent }
+  | { kind: 'island'; islandKind: IslandKind; name: string; element: AnnotatedElement | null }
 
 /** A packed subtree: its size in cells and where each child sits relative to its north corner. */
 interface Node {
@@ -50,19 +37,7 @@ interface Node {
   d: number
   connections: number
   children: { node: Node; gx: number; gy: number }[]
-  paint:
-    | { kind: 'building'; element: AnnotatedElement; heightUnits: number; shape: Shape; floors: BuildingFloor[]; lines: string[] }
-    | { kind: 'slab'; element: AnnotatedElement }
-    | { kind: 'zone'; zone: ZoneContent }
-    | { kind: 'island'; islandKind: IslandKind; name: string; element: AnnotatedElement | null }
-}
-
-export interface Placement {
-  sheet: CellRect
-  islands: Island[]
-  zones: Zone[]
-  slabs: Slab[]
-  buildings: Building[]
+  paint: SurfacePaint | { kind: 'building'; element: AnnotatedElement } & Omit<MeasuredBuilding, 'w' | 'd'>
 }
 
 function item(element: AnnotatedElement): SheetItem {
@@ -76,22 +51,9 @@ function item(element: AnnotatedElement): SheetItem {
   }
 }
 
-function buildingNode(element: AnnotatedElement, ranges: FileMeasureRanges, degree: number): Node {
-  const shape: Shape = element.kind === 'actor'
-    ? { kind: 'round' }
-    : element.external ? { kind: 'pill' } : { kind: 'block' }
-  const size = buildingFont(element)
-  const lines = shape.kind === 'pill' ? [element.title] : roofLines(element.title, size)
-  const base = footprintOf(lines, shape, degree, size, element.icon !== undefined)
-  const floors = element.kind === 'component'
-    ? floorsOf(element.origin, element.code, ranges, base)
-    : []
-  const heightUnits = element.origin === 'virtual'
-    ? PLATE_HEIGHT_UNITS
-    : floors.reduce((total, floor) => total + floor.heightUnits, 0) || 1
-  const w = Math.max(base.w, ...floors.map(floor => floor.footprint.w))
-  const d = Math.max(base.d, ...floors.map(floor => floor.footprint.d))
-  return { key: element.representationId, w, d, connections: degree, children: [], paint: { kind: 'building', element, heightUnits, shape, floors, lines } }
+function buildingNode(element: AnnotatedElement, ranges: FileMeasureRanges, connections: number): Node {
+  const { w, d, ...drawn } = measuredBuilding(element, ranges, connections)
+  return { key: element.representationId, w, d, connections, children: [], paint: { kind: 'building', element, ...drawn } }
 }
 
 /** Reserve a node's connection fan beyond the minimum gap already supplied by packing. */
@@ -110,11 +72,10 @@ function subtreeConnections(key: string, children: readonly Node[], relationship
 }
 
 /** The cells a surface's own name needs in its front band. */
-function nameWidth(paint: Node['paint']): number {
-  if (paint.kind === 'island') return nameCells(paint.name.toUpperCase(), ISLAND_FONT, ISLAND_SPACING, paint.element?.icon !== undefined)
-  if (paint.kind === 'zone') return nameCells(paint.zone.name, GROUP_FONT, 0, paint.zone.icon !== undefined)
-  if (paint.kind === 'slab') return nameCells(paint.element.title, CONTAINER_FONT, 0, paint.element.icon !== undefined)
-  return 0
+function nameWidth(paint: SurfacePaint): number {
+  if (paint.kind === 'island') return nameCells('island', paint.name, paint.element?.icon !== undefined)
+  if (paint.kind === 'zone') return nameCells('zone', paint.zone.name, paint.zone.icon !== undefined)
+  return nameCells('slab', paint.element.title, paint.element.icon !== undefined)
 }
 
 /** The relationships among siblings, lifted from whatever stands inside them. */
@@ -165,7 +126,7 @@ function lifted(siblings: readonly Node[], relationships: readonly Pick<Annotate
 function packed(
   key: string,
   children: readonly Node[],
-  paint: Node['paint'],
+  paint: SurfacePaint,
   relationships: readonly Pick<AnnotatedRelationship, 'source' | 'target'>[],
   stack = false,
 ): Node {
@@ -184,19 +145,17 @@ function packed(
     partners: partners.get(child.key)!,
   }))
   const placed = stack ? shelf(items, 1) : balance(items, grow(items))
-  /** Systems, slabs and zones share the roomier nested-surface inset; the centred actors and external islands stay compact. */
   const connections = subtreeConnections(key, children, relationships)
   const ownPorts = connectionCounts(relationships).get(key) ?? 0
   const portSide = Math.ceil(portSideCells(ownPorts))
-  const minimumPadding = paint.kind === 'island' && paint.islandKind !== 'system' ? PAD : NESTED_CONTENT_PAD
-  const padding = Math.max(minimumPadding, routeReach(connections))
+  const inset = contentInset(paint.kind === 'island' ? paint.islandKind : undefined)
+  const padding = Math.max(inset, routeReach(connections))
   const extra = padding - PAD
-  const font = paint.kind === 'island' ? ISLAND_FONT : paint.kind === 'slab' ? CONTAINER_FONT : GROUP_FONT
   return {
     key,
     connections,
     w: Math.max(placed.w + 2 * extra, nameWidth(paint) + 2 * extra, portSide),
-    d: Math.max(placed.d + 2 * extra + labelBand(font), portSide),
+    d: Math.max(placed.d + 2 * extra + nameBand(paint.kind), portSide),
     children: children.map(child => {
       const at = placed.at.get(child.key)!
       return { node: child, gx: at.gx + behind(child) + routeMargin(child) + extra, gy: at.gy + behind(child) + routeMargin(child) + extra }
@@ -217,7 +176,7 @@ function centredIsland(node: Node): Node {
   const shadow = Math.max(...node.children.map(child =>
     child.node.paint.kind === 'building' ? shadeOf(child.node.paint.heightUnits) : 0))
   const padding = Math.max(PAD, routeReach(node.connections)) + shadow
-  const band = labelBand(ISLAND_FONT)
+  const band = nameBand('island')
   const w = Math.max(node.w, content.w + 2 * padding)
   const d = Math.max(node.d, content.d + band + 2 * padding)
   const dx = (w - content.w) / 2 - content.gx
@@ -267,10 +226,13 @@ function withZones(
   })
 }
 
-export function placeWorld(world: ArchitectureGraph): Placement {
+/**
+ * Arranges every part of a world, new or not. drafts/lay.ts calls it for what stands today, and again for the parts
+ * that each draft adds. `ranges` compares files with a larger world than the one that is arranged.
+ */
+export function placeWorld(world: ArchitectureGraph, ranges = fileMeasureRanges(world.elements)): Placement {
   const relationships = mapRelationships(world)
   const degree = connectionCounts(relationships)
-  const ranges = fileMeasureRanges(world.elements)
   const childrenOf = (parent: string | null): AnnotatedElement[] => world.elements
     .filter(element => element.parent === parent)
     .sort(compareSemanticElements)

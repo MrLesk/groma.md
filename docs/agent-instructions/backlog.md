@@ -36,7 +36,7 @@ map prefixes such as `storefront::` belong only to the viewer.
 | `groma view <source-file>` | an exact repository-relative source file; prints its owning component's ID and the file's relationships |
 
 When planning, reference the intended elements or their exact source files.
-Element IDs also link actors, systems, drafts, and architecture-only work.
+Element IDs also link actors, systems, drafted parts, and architecture-only work.
 A flow ID, listed under Flows by `groma view --plain`, links work on a whole
 scenario: the task opens that flow's walkthrough and places no pin.
 Titles, group IDs, and issue URLs remain context. A file only maps once
@@ -75,9 +75,10 @@ completed writes:
 
 - `created:`, `changed:`, or `removed:` names a repository-relative
   architecture path.
-- `affected:` names an element whose document was written or removed.
-- `replaced: <absorbed-id> -> <surviving-id>` means a combine removed the
-  absorbed element into the survivor, or a rename replaced the old ID with the
+- `affected:` names an element whose document was written or removed, or a part
+  that the stored draft plans.
+- `replaced: <absorbed-id> -> <surviving-id>` means a combine or an accept
+  removed the absorbed element into the survivor, or a rename replaced the old ID with the
   new one. Either way, remove the old reference and add the new one.
 
 Moves report both paths and keep the same ID. Group commands report the group

@@ -69,7 +69,7 @@ The same rule runs after file reconciliation on first scans and rescans. A
 component directly under a system can gain its container while keeping its ID,
 source ownership and authored meaning. The existing curation writer moves its
 Markdown and rebases links. Existing container identities survive title or ID
-curation through their source owners. Scanning never accepts a draft.
+curation through their source owners. Scanning never changes a draft.
 
 The official producers currently recognize these source forms:
 

@@ -5,7 +5,6 @@ import { test } from 'bun:test'
 import { loadAnnotatedArchitecture } from '../src/core.ts'
 import { ROOF_SHADOW, centredRect } from '../src/sheet/grid.ts'
 import { CONTAINER_FONT, GROUP_FONT, ISLAND_FONT, PLANE, buildingFont, curved, roofBlock, textPadding, textWidth } from '../src/sheet/measure.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { Building, RoutePoint, SheetScene } from '../src/sheet/types.ts'
 import type { Bounds, Point } from '../src/types.ts'
 import type { ProjectProfile } from '../src/project-profile.ts'
@@ -25,7 +24,7 @@ import type { ProjectedScene, ProjectionView } from '../src/viewers/web/iso/proj
 import { presentScene } from '../src/viewers/web/iso/view-motion/presentation.ts'
 import { NESTED_POSE, OVERHEAD_POSE } from '../src/viewers/web/iso/view-motion/orbit.ts'
 import { surfaceLabelLayout } from '../src/viewers/web/iso/painting/text.ts'
-import { box, openclawFixtureRoot, repositoryRoot, viewerFixtureRoot, worldOf } from './helpers.ts'
+import { box, openclawFixtureRoot, repositoryRoot, sheetScene, viewerFixtureRoot, worldOf } from './helpers.ts'
 
 const profile = (title: string, overview: string): ProjectProfile => ({
   title,

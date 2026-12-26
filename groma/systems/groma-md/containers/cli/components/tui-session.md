@@ -29,5 +29,5 @@ Starts the terminal renderer and connects it to architecture, scanner, and task 
 | --- | --- | --- | --- |
 | [src/view-host.ts](../../../../../../src/view-host.ts) | [plugins/work-sources/backlog/src/index.ts](../../../../../../plugins/work-sources/backlog/src/index.ts) | Reads and watches tasks | Work source plugin |
 | [src/view-host.ts](../../../../../../src/view-host.ts) | [src/scanner/session.ts](../../../../../../src/scanner/session.ts) | Runs live scans | Function call |
-| [src/view-host.ts](../../../../../../src/view-host.ts) | [src/sheet/scene.ts](../../../../../../src/sheet/scene.ts) | Lays out the map | Function call |
 | [src/view-host.ts](../../../../../../src/view-host.ts) | [src/history/revisions.ts](../../../../../../src/history/revisions.ts) | Loads past revisions | Function call |
+| [src/view-host.ts](../../../../../../src/view-host.ts) | [src/sheet/drafts/lay.ts](../../../../../../src/sheet/drafts/lay.ts) | Lays out the map | Function call |

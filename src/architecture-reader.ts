@@ -8,18 +8,20 @@ import {
   FLOW_TYPE,
   GROUP_TYPE,
   c4Kind,
-  requireBundleIndex,
+  isConcept,
   requireConceptType,
   requireProjectMetadata,
   requireProjectOverview,
 } from './okf-profile.ts'
 import { isReservedDocument } from './architecture-path.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
+import { upgradeDraftFiles } from './drafts/upgrade.ts'
 import { upgradeGroupFields } from './group-upgrade.ts'
 
 import type {
   ArchitectureDocument,
   ArchitectureRecords,
+  DraftRecord,
   FilesystemAccessHandler,
 } from './types.ts'
 
@@ -84,7 +86,8 @@ async function listMarkdownFiles(
     const entryPath = path.posix.join(directory, entry.name)
 
     if (entry.isDirectory()) {
-      if (entryPath === 'assets') continue
+      // Assets are no records, and readDraftRecords reads the drafts.
+      if (entryPath === 'assets' || entryPath === 'drafts') continue
       files.push(...await listMarkdownFiles(
         filesystem,
         entryPath,
@@ -101,25 +104,49 @@ async function listMarkdownFiles(
 /** The root documents describe the bundle, project, and superproject relationships, never an element. */
 const rootDocuments = new Set(['index.md', 'project.md', 'relationships.md'])
 
-async function parseDocument(
+async function readMarkdown(
   filesystem: GromaFileSystem,
   relativeFilename: string,
   onFilesystemAccess?: FilesystemAccessHandler,
-): Promise<ArchitectureDocument> {
-  const sourceFilename = filesystem.sourceFilename(relativeFilename)
-  let source: string
-
+): Promise<string> {
   try {
     recordFilesystemAccess(
       onFilesystemAccess,
       'read-file',
       filesystem.absolute(relativeFilename),
     )
-    source = await filesystem.read(relativeFilename)
+    return await filesystem.read(relativeFilename)
   } catch (error) {
-    throw new ArchitectureReadError(sourceFilename, 'read', error)
+    throw new ArchitectureReadError(filesystem.sourceFilename(relativeFilename), 'read', error)
   }
+}
 
+/** Other Markdown beside the pages, such as a README, is no draft. A page whose frontmatter cannot be read is one, and says so. */
+function isDraftPage({ markdown }: DraftRecord): boolean {
+  try { return isConcept(parseFrontmatter(markdown).data) } catch { return true }
+}
+
+/** The draft pages as text. src/drafts/page.ts takes them apart, so a mistake in one never stops the other records. */
+export async function readDraftRecords(
+  filesystem: GromaFileSystem,
+  onFilesystemAccess?: FilesystemAccessHandler,
+): Promise<DraftRecord[]> {
+  if (!filesystem.exists('drafts')) return []
+  const filenames = await listMarkdownFiles(filesystem, 'drafts', onFilesystemAccess)
+  const records = await Promise.all(filenames.filter(filename => !isReservedDocument(filename)).map(async filename => ({
+    sourceFilename: filesystem.sourceFilename(filename),
+    markdown: await readMarkdown(filesystem, filename, onFilesystemAccess),
+  })))
+  return records.filter(isDraftPage)
+}
+
+async function parseDocument(
+  filesystem: GromaFileSystem,
+  relativeFilename: string,
+  onFilesystemAccess?: FilesystemAccessHandler,
+): Promise<ArchitectureDocument> {
+  const sourceFilename = filesystem.sourceFilename(relativeFilename)
+  const source = await readMarkdown(filesystem, relativeFilename, onFilesystemAccess)
   let tree: Awaited<ReturnType<typeof parseArchitectureMarkdown>>
   try {
     tree = await parseArchitectureMarkdown(source)
@@ -144,8 +171,8 @@ async function requireGromaPackage(
   filesystem: GromaFileSystem,
   onFilesystemAccess?: FilesystemAccessHandler,
 ): Promise<void> {
-  const index = await parseDocument(filesystem, 'index.md', onFilesystemAccess)
-  requireBundleIndex(index.frontmatter, index.sourceFilename)
+  // The index must be readable, but no version or other metadata in it stops a bundle from loading.
+  await parseDocument(filesystem, 'index.md', onFilesystemAccess)
   const project = await parseDocument(filesystem, 'project.md', onFilesystemAccess)
   requireProjectMetadata(project.frontmatter, project.sourceFilename)
   requireProjectOverview(project.nodes, project.body, project.sourceFilename)
@@ -159,7 +186,8 @@ export async function loadArchitecture(
   const filesystem = GromaFileSystem.open(repositoryRoot)
   return filesystem.withRead(async underWriteLock => {
     const records = await readArchitecture(filesystem, options.onFilesystemAccess)
-    return deepFreeze(await upgradeGroupFields(repositoryRoot, records, underWriteLock))
+    const withGroups = await upgradeGroupFields(repositoryRoot, records, underWriteLock)
+    return deepFreeze(await upgradeDraftFiles(repositoryRoot, withGroups, underWriteLock))
   })
 }
 
@@ -169,26 +197,19 @@ async function readArchitecture(
 ): Promise<ArchitectureRecords> {
   await requireGromaPackage(filesystem, onFilesystemAccess)
   const documents: ArchitectureDocument[] = []
-  const drafts: ArchitectureDocument[] = []
   const flows: ArchitectureDocument[] = []
   const groups: ArchitectureDocument[] = []
 
   const filenames = (await listMarkdownFiles(filesystem, '', onFilesystemAccess))
     .filter(filename => !rootDocuments.has(filename) && !isReservedDocument(filename))
-  const parsed = await Promise.all(filenames.map(async filename => [
-    filename,
-    await parseDocument(filesystem, filename, onFilesystemAccess),
-  ] as const))
-  for (const [filename, document] of parsed) {
-    if (filename.startsWith('drafts/')) {
-      drafts.push(document)
-      continue
-    }
+  const parsed = await Promise.all(filenames.map(filename => parseDocument(filesystem, filename, onFilesystemAccess)))
+  for (const document of parsed) {
+    if (!isConcept(document.frontmatter)) continue
     const type = requireConceptType(document.frontmatter, document.sourceFilename)
     if (type === FLOW_TYPE) flows.push(document)
     if (type === GROUP_TYPE) groups.push(document)
     if (c4Kind(type) !== undefined) documents.push(document)
   }
 
-  return { documents, drafts, flows, groups }
+  return { documents, drafts: await readDraftRecords(filesystem, onFilesystemAccess), flows, groups }
 }

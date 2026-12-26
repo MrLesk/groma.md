@@ -19,11 +19,14 @@ import { AUTO_THEME, shownTheme, type ThemeDefinition } from '../../themes/defin
 import { cssBlock, webFontFamily } from './atoms/theme.ts'
 import { addDialogCss } from './chrome/add.ts'
 import { creditsControl, creditsCss } from './chrome/credits.ts'
-import { editorCss } from './editing/gestures.ts'
 import { emptyState, emptyStateCss } from './chrome/empty.ts'
 import { mapDebugCss } from './chrome/map-debug.ts'
 import { mapViewControl, mapViewCss } from './chrome/map-view.ts'
 import { c4FilterControl, c4FilterCss } from './chrome/c4-filter.ts'
+import { draftListCss } from './draft/list.ts'
+import { miniatureCss } from './draft/miniature.ts'
+import { draftPaneCss } from './draft/pane.ts'
+import { draftTreeCss } from './draft/tree.ts'
 import { tagFocusCss } from './tags/tag-focus.ts'
 import { tagListCss } from './tags/tag-list.ts'
 import { choiceFieldCss } from './organisms/choice-field.ts'
@@ -228,6 +231,7 @@ const style = `
   #details ul { margin: 0; padding: 0; list-style: none; }
   #details li { margin: 0 0 6px; }
   #details .relationships li { margin: 0; }
+  #details .note { color: var(--muted); font-size: 11px; line-height: 1.45; }
   #details .criterion-check { color: var(--accent-text); display: inline-block; font-size: 16px; font-weight: 800; line-height: 1; vertical-align: -1px; }
   #details .tabs { margin: 0 0 8px; border: 1px solid var(--hairline); border-radius: var(--control-radius); overflow: hidden; }
   #details .tabs.controls button { flex: 1; border: 0; border-radius: 0; }
@@ -311,8 +315,8 @@ const style = `
   }
 ${floatingBarCss}${chromeCss}${anchoredPopoverCss}${creditsCss}${motionCss}${revisionCss}${searchCss}${highlightCss}${sourceCss}${fileDiffCss}${taskDiffCss}${comparisonDetailsCss}${hierarchyComparisonCss}${comparisonControlCss}${backlogMarkCss}${workBadgeCss}${workDetailsCss}${flowRowCss}${mapCss}${pinsCss}${workCss}${tipCss}${projectEditorCss}
 ${emptyStateCss}
-${addDialogCss}${editorCss}
-${relationshipCardCss}${selectionDetailsCss}${writeFormCss}${writeViewCss}${factRowCss}${tagsFieldCss}${mapDebugCss}${detailsPanelCss}${tagFocusCss}${tagListCss}${mapViewCss}${c4FilterCss}${choiceFieldCss}${colorSwatchesCss}${iconPickerCss}${glyphCss}${mobileMapCss}`
+${addDialogCss}
+${relationshipCardCss}${selectionDetailsCss}${writeFormCss}${writeViewCss}${factRowCss}${tagsFieldCss}${mapDebugCss}${detailsPanelCss}${draftListCss}${miniatureCss}${draftPaneCss}${draftTreeCss}${tagFocusCss}${tagListCss}${mapViewCss}${c4FilterCss}${choiceFieldCss}${colorSwatchesCss}${iconPickerCss}${glyphCss}${mobileMapCss}`
 
 function legend(): string {
   return legendKinds.map(line => {
@@ -347,7 +351,7 @@ function themeControl(themes: readonly ThemeDefinition[]): string {
 function helpControl(backlogSearch: boolean): string {
   const guide = '<div><section><h2>Reading the map</h2>'
     + '<p>Islands are systems, slabs are containers, and buildings are components. Round buildings are actors; pills are external systems. Hatched zones group components.</p>'
-    + '<p>Solid means existing; dashed means draft. Arrows show relationships from source to target.</p></section>'
+    + '<p>Solid means existing; dashed means draft. An approved draft stands on a solid foundation. Arrows show relationships from source to target.</p></section>'
     + '<section><h2>Building sizes</h2>'
     + '<p><strong>Floors:</strong> source files, grouped into 1–5 floors.<br><strong>Height:</strong> lines of code.<br><strong>Width:</strong> files that depend on it.<br><strong>Depth:</strong> files it depends on.<br><strong>Patterns:</strong> file extensions.</p>'
     + '<p>Sizes are relative to the project. Shared floors use the largest measurements; lower floors widen to support those above.</p></section>'
@@ -444,7 +448,7 @@ export function renderPage(payload: WebBootPayload, url?: URL): string {
     + `<div class="header-actions">${projectReviewControl}<div id="map-controls" class="controls" aria-label="Map controls"><button id="fit" aria-label="Fit map">${fitIcon}<span>Fit</span></button><button id="zoom-out" aria-label="Zoom out"><span class="control-glyph">−</span></button><span id="zoom" aria-live="polite"></span><button id="zoom-in" aria-label="Zoom in"><span class="control-glyph">+</span></button></div><div class="header-utilities">${settingsControl(themeControl(payload.themes))}${helpControl(url !== undefined && backlogOwnsSearch(url))}${creditsControl(infoIcon, lockup)}</div></div>`
     + '</header>'
     + `<nav id="hierarchy" aria-label="Hierarchy"><div id="hierarchy-title"><span class="pane-label">Hierarchy</span>${writable ? '<button id="add" type="button" aria-label="Add">+</button>' : ''}<button id="hierarchy-toggle" type="button" aria-controls="hierarchy-content">${hierarchyIcon}</button></div><div id="hierarchy-content"><div id="flows"></div><div id="tree"></div><div id="legend">${legend()}</div></div></nav>`
-    + `<div id="map" role="tabpanel" aria-label="Architecture map"></div><div id="map-toolbar">${mapViewControl()}<div id="tag-control" role="group" aria-label="Tag focus" hidden></div></div>${c4FilterControl()}`
+    + `<div id="map" role="tabpanel" aria-label="Architecture map"></div><div id="map-toolbar">${mapViewControl()}<div id="draft-control" role="group" aria-label="Drafts" hidden></div><div id="tag-control" role="group" aria-label="Tag focus" hidden></div></div>${c4FilterControl()}`
     + emptyState(payload)
     + `<div id="details-dock"><aside id="details" aria-label="Details"><div class="details-controls"><button id="details-expand" aria-label="Expand details" title="Expand details" aria-expanded="false">${expandIcon}${collapseIcon}</button><button id="details-close" aria-label="Close details">${closeIcon}</button></div><p class="meta"></p><h1></h1><nav class="controls tabs"></nav><div class="body"></div></aside></div>`
     + `<script type="application/json" id="world">${json}</script>`

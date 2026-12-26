@@ -1,12 +1,14 @@
 import { COLOR_NAMES } from '../../../../colors.ts'
 import type { Palette } from '../../../../themes/definition.ts'
-import { mixColour, webFontFamily } from '../../atoms/theme.ts'
+import { mixColour } from '../../../../themes/mix.ts'
+import { webFontFamily } from '../../atoms/theme.ts'
+import { draftCss } from './drafts.ts'
 import { layerCss } from './layer-planes.ts'
 import { glowCss } from './glow.ts'
 import { DEFAULT_PROJECTION, planeMatrix } from '../projection/project.ts'
 import type { Plane, ProjectionView } from '../projection/project.ts'
 import { ICON_STROKE_CSS } from './icon-camera.ts'
-import { COLOR_EDGE, COLOR_STRENGTH, FACADE_MARK, ICON_ACCENT_TONE, ICON_INK, ICON_TONE, SIDE, SURFACE_TILE, depthOf, emphasis, facadeDetailsVisible, strokeAt, surfacePatternsVisible, tintAt } from './scale.ts'
+import { COLOR_EDGE, COLOR_STRENGTH, FACADE_MARK, ICON_ACCENT_TONE, ICON_INK, ICON_TONE, SIDE, SURFACE_TILE, depthOf, emphasis, facadeDetailsVisible, paintTint, strokeAt, surfacePatternsVisible, tintAt } from './scale.ts'
 import type { Level } from './scale.ts'
 import { mark, node, type SvgNode } from './svg.ts'
 
@@ -68,13 +70,6 @@ export function mapDefs(view: ProjectionView = DEFAULT_PROJECTION): SvgNode[] {
     ...tile('grain', 'ground', 12, [mark('circle', { cx: 6, cy: 6, r: 0.6, fill: 'var(--map-hatch)' })], view),
     ...tile('hatch-ground', 'ground', SURFACE_TILE, [mark('path', { d: `M0 ${SURFACE_TILE}L${SURFACE_TILE} 0`, ...ink })], view),
   ]
-}
-
-/** The same colour and level rules serve browser CSS and explicit static SVG values. */
-function paintTint(share: number, palette?: Palette): string {
-  return palette === undefined
-    ? `color-mix(in srgb, var(--ink) ${(share * 100).toFixed(1)}%, var(--paper))`
-    : mixColour(palette.paper, palette.ink, share)
 }
 
 function stroke(level: Level, palette: Palette | undefined, zoom: number): string {
@@ -141,8 +136,7 @@ function authoredColours(palette?: Palette): string {
     ${face}.right { fill: ${mixColour(palette.paper, color, share(SIDE.right))}; }
     ${face}.left { fill: ${mixColour(palette.paper, color, share(SIDE.left))}; }
     ${face}.${top}, ${face}.face { stroke: ${mixColour(palette.line, color, COLOR_EDGE)}; }
-    ${accentRules(`${element} > .icon`, color, amount => mixColour(palette.paper, color, amount))}
-    ${element}.ghost${own}.${top}, ${element}.ghost${own}.face { fill: none; }`
+    ${accentRules(`${element} > .icon`, color, amount => mixColour(palette.paper, color, amount))}`
   })).join('\n  ')
 }
 
@@ -284,11 +278,7 @@ export function mapDrawingCss(palette?: Palette, zoom = 1): string {
     stroke: ${line}; ${width}
     vector-effect: non-scaling-stroke; pointer-events: none;
   }
-  #map .ghost { opacity: 0.8; }
-  #map .ghost .face { fill: none; pointer-events: all; }
-  #map .ghost .pattern { display: none; }
-  #map .ghost.draft .face, #map .ghost.draft .ground,
-  #map .route-base.ghost.draft, #map .route.ghost.draft:not(.touched):not(.lit) .line { stroke-dasharray: ${4 / zoom} ${3 / zoom}; }
+  ${draftCss(palette, zoom)}
   #map .text { fill: ${ink}; pointer-events: none; }
   #map .island > .label .text, #map .slab > .label .text, #map .zone > .label .text { font-weight: 600; }
   #map .route-base, #map .route .line { fill: none; stroke-linecap: round; opacity: 0.9; }
@@ -365,20 +355,20 @@ export const mapCss = `
   #map :is(.island, .slab, .zone, .building):is(.selected, .touched, .lit, .context) > .icon .icon-solid { fill: var(--highlight); }
   #map .building.neighbor:not(.selected):not(.touched):not(.lit) { --emphasis: ${emphasis(0.5)}; }
   #map .building.neighbor:not(.selected):not(.touched):not(.lit) .face { stroke: color-mix(in srgb, var(--highlight) 45%, var(--map-line)); }
-  body:not([data-comparison]) #map .camera:not([data-tag-focus]):has(.component-focus) .building.component:not(.component-focus):not(.neighbor) { opacity: 0.3; }
+  body:not([data-comparison]) #map .camera:not([data-focus]):has(.component-focus) .building.component:not(.component-focus):not(.neighbor) { opacity: 0.3; }
   /* Color means change while comparing, so authored colors step aside. */
   body[data-comparison] #map [data-color] { ${NO_AUTHORED_COLOR} }
   body[data-comparison] #map .building:not([data-change]):not(.selected):not(.component-focus):not(.neighbor),
   body[data-comparison] #map .route:not([data-change]):not(.route-base):not(.selected):not(.endpoint):not(.lit) { opacity: .4; }
   body[data-comparison] #map .route-base { opacity: .4; }
   /* Dim each surface once. Zones inside a dimmed slab already share its opacity. */
-  #map .camera[data-tag-focus] :is(.building, .slab, .island.system):not(.tag-match),
-  #map .camera[data-tag-focus] :is(.islands, .slab.tag-match) > .zone:not(.tag-match),
-  #map .camera[data-tag-focus]:not(:has(.building.actor.tag-match)) .island.actors,
-  #map .camera[data-tag-focus]:not(:has(.building.external.tag-match)) .island.external { opacity: 0.3; }
+  #map .camera[data-focus] :is(.building, .slab, .island.system):not(.in-focus),
+  #map .camera[data-focus] :is(.islands, .slab.in-focus) > .zone:not(.in-focus),
+  #map .camera[data-focus]:not(:has(.building.actor.in-focus)) .island.actors,
+  #map .camera[data-focus]:not(:has(.building.external.in-focus)) .island.external { opacity: 0.3; }
   /* Dim the shared route stroke and draw each matching connection over it. */
-  #map .camera[data-tag-focus] .route:not(.tag-match) { opacity: 0.2; }
-  #map .camera[data-tag-focus] .route.tag-match:not(.selected):not(.endpoint):not(.lit):not(.touched) .line { opacity: 0.9; }
+  #map .camera[data-focus] .route:not(.in-focus) { opacity: 0.2; }
+  #map .camera[data-focus] .route.in-focus:not(.selected):not(.endpoint):not(.lit):not(.touched) .line { opacity: 0.9; }
   #map .building, #map .route { transition: opacity var(--chrome-motion) var(--chrome-ease); }
   @media (prefers-reduced-motion: reduce) { #map .building, #map .route { transition: none; } }
   #map [data-change="added"] { --change: var(--diff-added); }

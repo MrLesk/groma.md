@@ -1,11 +1,12 @@
 import type { Zone } from '../../sheet/types.ts'
-import type { AnnotatedElement, AnnotatedGroup, ArchitectureGraph, WorkItem } from '../../types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedElement, AnnotatedGroup, ArchitectureDraft, ArchitectureGraph, WorkItem } from '../../types.ts'
 
 export type Selection =
   | { kind: 'none' }
   | { kind: 'architecture'; ids: readonly string[] }
   | { kind: 'task'; id: string }
   | { kind: 'flow'; id: string }
+  | { kind: 'draft'; id: string }
 
 export const noSelection: Selection = { kind: 'none' }
 
@@ -20,8 +21,8 @@ export function initialSystem(world: ArchitectureGraph): AnnotatedElement | unde
 }
 
 export function primarySelection(selection: Selection): string | undefined {
-  if (selection.kind === 'task' || selection.kind === 'flow') return selection.id
-  return selection.kind === 'architecture' ? selection.ids.at(-1) : undefined
+  if (selection.kind === 'none') return undefined
+  return selection.kind === 'architecture' ? selection.ids.at(-1) : selection.id
 }
 
 export function selectedArchitecture(selection: Selection): readonly string[] {
@@ -53,6 +54,15 @@ export function selectTask(id: string): Selection {
   return { kind: 'task', id }
 }
 
+export function draftWithId(id: string | undefined, world: AnnotatedArchitectureModel): ArchitectureDraft | undefined {
+  return world.drafts.find(draft => draft.id === id)
+}
+
+/** The draft that is open. */
+export function selectedDraft(selection: Selection, world: AnnotatedArchitectureModel): ArchitectureDraft | undefined {
+  return selection.kind === 'draft' ? draftWithId(selection.id, world) : undefined
+}
+
 /** True when the id names something the map can select: stored architecture or the derived placement group. */
 export function isKnownArchitecture(id: string, world: ArchitectureGraph, zones: readonly Zone[]): boolean {
   return world.elements.some(element => element.representationId === id)
@@ -75,14 +85,21 @@ export function selectMapArchitecture(selection: Selection, id: string, additive
 /** Drops the targets `known` rejects without changing the order of those that remain. */
 export function retainSelection(selection: Selection, known: (id: string) => boolean): Selection {
   if (selection.kind === 'none') return selection
-  if (selection.kind === 'task' || selection.kind === 'flow') return known(selection.id) ? selection : noSelection
+  if (selection.kind !== 'architecture') return known(selection.id) ? selection : noSelection
   const ids = selection.ids.filter(known)
   return ids.length === 0 ? noSelection : { kind: 'architecture', ids }
 }
 
+/** Another revision keeps a selected element, group or draft. A relationship's id is its position in that revision, so it is dropped. */
+export function retainAcrossRevisions(selection: Selection, world: AnnotatedArchitectureModel): Selection {
+  return retainSelection(selection, id => world.elements.some(element => element.representationId === id)
+    || world.groups.some(group => group.id === id) || draftWithId(id, world) !== undefined)
+}
+
 /** Keep only targets that still exist in the updated architecture or work list. */
-export function retainLiveSelection(selection: Selection, world: ArchitectureGraph, zones: readonly Zone[], work: readonly WorkItem[]): Selection {
+export function retainLiveSelection(selection: Selection, world: AnnotatedArchitectureModel, zones: readonly Zone[], work: readonly WorkItem[]): Selection {
   if (selection.kind === 'task') return retainSelection(selection, id => work.some(task => task.id === id))
   if (selection.kind === 'flow') return retainSelection(selection, id => world.flows.some(flow => flow.id === id))
+  if (selection.kind === 'draft') return retainSelection(selection, id => draftWithId(id, world) !== undefined)
   return retainSelection(selection, id => isKnownArchitecture(id, world, zones))
 }

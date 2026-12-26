@@ -1,6 +1,6 @@
 import type { CodeFile, SourceReference } from '@groma/scanner'
 import { configuredScannerModules, type FoundScannerModule } from '../../scanner/modules/inventory.ts'
-import { importScanner } from '../../scanner/registry.ts'
+import { importScanner } from '../../scanner/import-scanner.ts'
 import { readGromaConfig } from '../../config.ts'
 import { configuredSelection, selectedFiles } from '../../scanner/modules/selection.ts'
 import { listGitRevisionFiles, withGitRevision } from '../../history/revisions.ts'

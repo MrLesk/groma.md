@@ -20,13 +20,14 @@ add descriptions, actors, flows, groups, or relationship rows.
 | | a flow ID | Prints the flow's title, description, and overview, then its steps numbered in order. Does not scan. |
 | `groma view <target>` | an element ID: actor, external system, system, container, or component | Without `--plain`, prints that complete Markdown record, including its Code references. Does not scan. |
 | | a flow ID | Prints the flow record with its steps. |
-| | a draft ID | Prints the draft's outcome and the elements it touches. |
+| | a draft ID, or the ID of a drafted part | Prints the page of the draft, which `groma draft` takes back. |
 | | an exact repository-relative source file | Prints the owning component's ID, kind, title, and parent, the file connections of map relationships split into incoming and outgoing, and the command for the owner's complete record. Rows between files of one component are not listed; `groma view <owner-id> --plain` lists relationships that name the owner element. |
 | `groma plugin list` | none | Lists the plugins `config.json` lists and whether this computer has them. |
 | `groma lint` | none | Lists broken file links and detached rows from saved Markdown, then possible duplicate logic from current scanner evidence. |
 
-A relationship line reads `source -> target | description | technology`, with
-a trailing `| draft` on a draft relationship. The overview lifts each end to
+A trailing `draft:<draft-id>` marks a part, connection, or flow that only that
+draft plans, so no code for it exists yet. A relationship line reads
+`source -> target | description | technology`. The overview lifts each end to
 its actor or system; a drill-down names the stored endpoints, which can sit
 below the listed children. A flow step reads `n. source -> target | action`
 and names the element IDs at its ends. At a superproject root, a
@@ -66,14 +67,14 @@ footer.
 | `--skip <n>` | leave out the first n items |
 | `--count` | print only the number of items, as in `grep -c` |
 
-`groma view --plain`, `groma view <id> --plain`, `groma view <draft-id>`,
-`groma view <source-file>`, `groma lint`, `groma scanner discover`, and
-`groma plugin list` page their items. A `groma view` page repeats the element,
-flow, owner, or draft it describes; consecutive pages, read in order, print the
+`groma view --plain`, `groma view <id> --plain`, `groma view <source-file>`,
+`groma lint`, `groma scanner discover`, and `groma plugin list` page their
+items. A `groma view` page repeats the element, flow, or owner it describes;
+consecutive pages, read in order, print the
 complete answer once. `groma scan` counts findings and shows up to five
 unresolved links per project. Run `groma lint` for the full list and
 `groma agent-instructions relationships` for repair commands. The complete Markdown record of
-`groma view <id>` and every `--json` result stay whole.
+`groma view <id>`, the page of a draft, and every `--json` result stay whole.
 
 ## Scanner coverage
 

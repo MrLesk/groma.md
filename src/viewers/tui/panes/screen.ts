@@ -6,17 +6,19 @@ import {
 } from '@opentui/core'
 import type { CliRenderer, RGBA } from '@opentui/core'
 
-import type { Bounds } from '../../../types.ts'
+import { fitted } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
-import { DETAILS_PANE_WIDTH, HIERARCHY_PANE_WIDTH, type terminalLayout } from '../layout.ts'
+import { DETAILS_PANE_WIDTH, HIERARCHY_PANE_WIDTH, ROWS_ABOVE, ROWS_BELOW, type terminalLayout } from '../layout.ts'
+import { pointerOptions, type PointerHandlers } from '../map/pointer.ts'
+import { ZOOMS, type Zoom } from '../map/zoom.ts'
 import type { ViewerFocus } from '../navigation.ts'
 import { DETAILS_TABS, DETAILS_TAB_NAMES } from './details.ts'
-import { headerLine } from './chrome.ts'
 import { accent, plain, quietText, styledLines, type Line, type PaneLines } from './text.ts'
 
 /** Columns a hierarchy row may use: the pane minus its frame. */
 export const HIERARCHY_CONTENT_WIDTH = HIERARCHY_PANE_WIDTH - 2
-/** Columns a details row may use: the pane minus its frame and one column of inset each side. */
+/** What a frame needs beside its title. It draws no title at all when that has less room. */
+const TITLE_FRAME = 6
 
 export interface DetailsView {
   title: string
@@ -30,39 +32,38 @@ export interface DetailsView {
 }
 
 export interface ScreenView {
-  layout: ReturnType<typeof terminalLayout>
-  stats: string | undefined
+  /** The colours of the panes, and those of the rows above and below the map. */
+  theme: ViewerTheme
+  band: ViewerTheme
+  panes: ReturnType<typeof terminalLayout>
   focus: ViewerFocus
-  footer: string
+  path: Line
+  /** The name of each of ZOOMS; none while there is nothing to zoom. */
+  zooms: readonly Line[]
+  /** The rows under the map: what is lit, what it has to do with the rest, and the keys. */
+  rows: readonly Line[]
   /** Absent while the hierarchy pane is folded. */
   hierarchy: PaneLines | undefined
   /** The kind legend under the tree; absent in Work focus. */
   legend: Line[] | undefined
   /** Absent while the details pane is folded. */
   details: DetailsView | undefined
-  recap: Line | undefined
 }
 
 export interface Screen {
   /** The map's own buffer; the painter draws in its local cells. */
   map: FrameBufferRenderable
-  mapViewport(): Bounds
   apply(view: ScreenView): void
-  destroy(): void
 }
 
-export interface ScreenHandlers {
-  onMapResize(): void
+export interface ScreenHandlers extends PointerHandlers {
+  /** The terminal or the map has another size. */
+  onResize(): void
   /** A click on a hierarchy row, by the id the row stands for. */
   onHierarchyRow(id: string): void
-  /** A click on the map, in the map's own cells. */
-  onMapCell(x: number, y: number): void
-  /** The wheel or a drag moved the map by this many cells. */
-  onMapPan(dx: number, dy: number): void
+  /** A click on the name of a zoom. */
+  onZoomName(zoom: Zoom): void
 }
-
-/** Cells one wheel notch moves the map: columns are narrower than rows are tall. */
-const WHEEL = { x: 6, y: 3 }
 
 const noFill = { shouldFill: false } as const
 
@@ -120,18 +121,6 @@ function tabLine(theme: ViewerTheme, open: number, count = 3): Line {
   ])
 }
 
-/** Keep complete shortcut hints within the footer and reserve room for Help. */
-function fitFooter(value: string, width: number): string {
-  const hints = value.split('  ')
-  const help = hints.includes('[?] Help') ? '[?] Help' : ''
-  let line = ''
-  for (const hint of hints.filter(hint => hint !== help)) {
-    if (line.length + hint.length + help.length + 4 >= width - 2) continue
-    line += `${line ? '  ' : ''}${hint}`
-  }
-  return `${line}${help ? `  ${help}` : ''}`
-}
-
 /** Reveal the whole selected item before applying any explicit reading scroll. */
 export function detailsScrollOffset(pane: PaneLines, requested: number, height: number, previous = 0): number {
   const maxScroll = Math.max(0, pane.lines.length - height)
@@ -145,21 +134,45 @@ export function detailsScrollOffset(pane: PaneLines, requested: number, height: 
   return Math.max(0, Math.min(top + requested, maxScroll))
 }
 
+/** The top row: where the reader is, then the names of the zooms. */
+function topBand(renderer: CliRenderer, onZoomName: (zoom: Zoom) => void) {
+  const box = new BoxRenderable(renderer, { height: ROWS_ABOVE, flexDirection: 'row' })
+  const path = new TextRenderable(renderer, { height: 1, flexGrow: 1, content: '', wrapMode: 'none', selectable: false })
+  const names = ZOOMS.map(zoom => new TextRenderable(renderer, {
+    height: 1, flexShrink: 0, content: '', wrapMode: 'none', selectable: false, onMouseUp: () => onZoomName(zoom),
+  }))
+  box.add(path)
+  for (const name of names) box.add(name)
+  return {
+    box,
+    apply({ band, path: line, zooms }: ScreenView): void {
+      box.backgroundColor = band.background
+      path.content = styledLines([[plain(band, ' '), ...line]])
+      for (const [index, name] of names.entries()) {
+        const line = zooms[index]
+        name.visible = line !== undefined
+        name.content = styledLines([line ?? []])
+      }
+    },
+  }
+}
+
 /**
- * The fixed chrome as toolkit renderables: one blank row, the header, the hierarchy pane,
- * the map with its recap row, the details pane, the footer, one blank row. Panes reserve
- * their columns and never overlay the map.
+ * The screen as toolkit renderables: the path and the zooms, then the hierarchy pane, the map and the details pane
+ * side by side, then the rows about what is lit and the keys. Panes reserve their columns and never cover the map.
  */
-export function mountScreen(renderer: CliRenderer, theme: ViewerTheme, handlers: ScreenHandlers): Screen {
+export function mountScreen(renderer: CliRenderer, handlers: ScreenHandlers): Screen {
   const root = new BoxRenderable(renderer, {
-    id: 'groma-screen', width: '100%', height: '100%', flexDirection: 'column', paddingTop: 1, paddingBottom: 1, ...noFill,
+    id: 'groma-screen', width: '100%', height: '100%', flexDirection: 'column', onSizeChange: handlers.onResize, ...noFill,
   })
-  const header = new TextRenderable(renderer, { height: 1, content: '' })
-  const body = new BoxRenderable(renderer, { flexGrow: 1, flexDirection: 'row', justifyContent: 'center', ...noFill })
-  const footer = new TextRenderable(renderer, { height: 1, content: '' })
+  const top = topBand(renderer, handlers.onZoomName)
+  const body = new BoxRenderable(renderer, { flexGrow: 1, flexDirection: 'row', ...noFill })
+  const bottom = new BoxRenderable(renderer, { height: ROWS_BELOW, flexShrink: 0 })
+  const rows = new TextRenderable(renderer, { content: '', wrapMode: 'none', selectable: false })
+  bottom.add(rows)
 
   const hierarchyBox = new BoxRenderable(renderer, {
-    width: HIERARCHY_PANE_WIDTH, height: '100%', flexDirection: 'column', border: true, borderStyle: 'rounded', borderColor: theme.quiet, ...noFill,
+    width: HIERARCHY_PANE_WIDTH, height: '100%', flexDirection: 'column', border: true, borderStyle: 'rounded', ...noFill,
   })
   let hierarchyIds: readonly (string | undefined)[] | undefined
   const hierarchy = scrollPane(renderer, 0, row => {
@@ -170,66 +183,31 @@ export function mountScreen(renderer: CliRenderer, theme: ViewerTheme, handlers:
   hierarchyBox.add(hierarchy.box)
   hierarchyBox.add(legend)
 
-  const mapBox = new BoxRenderable(renderer, {
-    flexGrow: 1, height: '100%', flexDirection: 'column', border: true, borderStyle: 'rounded', borderColor: theme.selected, ...noFill,
+  const map: FrameBufferRenderable = new FrameBufferRenderable(renderer, {
+    width: 1, height: 1, flexGrow: 1, onSizeChange: handlers.onResize, ...pointerOptions(handlers, () => map),
   })
-  let dragFrom: { x: number; y: number } | undefined
-  const map = new FrameBufferRenderable(renderer, {
-    width: 1,
-    height: 1,
-    flexGrow: 1,
-    onSizeChange: handlers.onMapResize,
-    onMouseDown(event) {
-      dragFrom = { x: event.x, y: event.y }
-      handlers.onMapCell(event.x - map.x, event.y - map.y)
-    },
-    onMouseDrag(event) {
-      if (dragFrom !== undefined) handlers.onMapPan(dragFrom.x - event.x, dragFrom.y - event.y)
-      dragFrom = { x: event.x, y: event.y }
-    },
-    onMouseUp() {
-      dragFrom = undefined
-    },
-    onMouseScroll(event) {
-      const direction = event.scroll?.direction
-      const sideways = direction === 'left' || direction === 'right' || event.modifiers.shift
-      const sign = direction === 'up' || direction === 'left' ? -1 : 1
-      if (sideways) handlers.onMapPan(sign * WHEEL.x, 0)
-      else handlers.onMapPan(0, sign * WHEEL.y)
-    },
-  })
-  map.width = '100%'
-  const recap = new TextRenderable(renderer, { height: 1, content: '', wrapMode: 'none' })
-  const recapBox = new BoxRenderable(renderer, {
-    height: 3, flexShrink: 0, alignSelf: 'center', maxWidth: '100%', border: true, borderStyle: 'rounded', borderColor: theme.quiet, ...noFill,
-  })
-  recapBox.add(recap)
-  mapBox.add(map)
-  mapBox.add(recapBox)
+  map.height = '100%'
 
   const detailsBox = new BoxRenderable(renderer, {
-    width: DETAILS_PANE_WIDTH, height: '100%', flexDirection: 'column', border: true, borderStyle: 'rounded', borderColor: theme.quiet, ...noFill,
+    width: DETAILS_PANE_WIDTH, height: '100%', flexDirection: 'column', border: true, borderStyle: 'rounded', ...noFill,
   })
   const tabs = new TextRenderable(renderer, { height: 1, content: '', wrapMode: 'none' })
   const details = scrollPane(renderer, 1)
   detailsBox.add(tabs)
   detailsBox.add(details.box)
 
-  body.add(hierarchyBox)
-  body.add(mapBox)
-  body.add(detailsBox)
-  root.add(header)
-  root.add(body)
-  root.add(footer)
+  for (const pane of [hierarchyBox, map, detailsBox]) body.add(pane)
+  for (const part of [top.box, body, bottom]) root.add(part)
   renderer.root.add(root)
 
   // Keep each reading view's position while a source or diff temporarily occupies the pane.
   const readingOffsets = new Map<string, number>()
   let hierarchyOffset = 0
-  const applyDetails = (view: DetailsView | undefined): void => {
+  const applyDetails = ({ theme, details: view, panes: { detailsWidth } }: ScreenView): void => {
+    detailsBox.width = detailsWidth
     detailsBox.visible = view !== undefined
     if (view === undefined) return
-    detailsBox.title = ` ${view.title} `
+    detailsBox.title = ` ${fitted(view.title, detailsWidth - TITLE_FRAME)} `
     detailsBox.titleColor = view.titleColor
     tabs.visible = view.tab !== undefined
     if (view.tab !== undefined) tabs.content = styledLines([tabLine(theme, view.tab, view.tabCount)])
@@ -243,28 +221,18 @@ export function mountScreen(renderer: CliRenderer, theme: ViewerTheme, handlers:
     })
   }
 
-  const applyRecap = (line: Line | undefined): void => {
-    recapBox.visible = line !== undefined
-    recap.content = line === undefined ? '' : styledLines([line])
-    recapBox.width = 2 + (line ?? []).reduce((length, part) => length + part.text.length, 0)
-  }
-
   return {
     map,
-    mapViewport() {
-      return { x: 0, y: 0, width: Math.max(1, map.frameBuffer.width), height: Math.max(1, map.frameBuffer.height) }
-    },
     apply(view) {
-      mapBox.visible = view.layout.map
-      detailsBox.width = view.layout.detailsWidth
-      header.content = styledLines([headerLine(theme, renderer.width, view.stats)])
-      footer.content = styledLines([[plain(theme, ` ${fitFooter(view.footer, renderer.width)}`)]])
+      const { theme, band } = view
+      top.apply(view)
+      bottom.backgroundColor = band.background
+      rows.content = styledLines(view.rows.map(row => [plain(band, ' '), ...row]))
+      map.visible = view.panes.map
       hierarchyBox.visible = view.hierarchy !== undefined
       hierarchyBox.borderColor = view.focus === 'hierarchy' ? theme.selected : theme.quiet
-      mapBox.borderColor = view.focus === 'architecture' ? theme.selected : theme.quiet
       detailsBox.borderColor = view.focus === 'details' ? theme.selected : theme.quiet
       hierarchyBox.title = view.focus === 'hierarchy' ? ' Hierarchy · keys ' : ' Hierarchy '
-      mapBox.title = view.focus === 'architecture' ? ' Map · keys ' : ' Map '
       hierarchyIds = view.hierarchy?.ids
       if (view.hierarchy !== undefined) {
         hierarchy.text.content = styledLines(view.hierarchy.lines)
@@ -275,12 +243,7 @@ export function mountScreen(renderer: CliRenderer, theme: ViewerTheme, handlers:
       }
       legend.visible = view.legend !== undefined
       legend.content = styledLines(view.legend ?? [])
-      applyRecap(view.recap)
-      applyDetails(view.details)
-    },
-    destroy() {
-      renderer.root.remove(root)
-      root.destroyRecursively()
+      applyDetails(view)
     },
   }
 }

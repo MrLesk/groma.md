@@ -57,17 +57,19 @@ test.concurrent('edits on the outer map keep a nested superproject\'s rows on it
   })
 })
 
-test.concurrent('a draft row of a nested superproject that an edit would move off its map is removed by the command the refusal names', async () => {
+test.concurrent('a row of a nested superproject that an edit would move off its map is removed by the command the refusal names', async () => {
   await withNestedSuperproject(async (root, commerce) => {
-    const planned = { kind: 'relation', name: 'front/src/worker.ts', relation: 'back/src/entry.ts', description: 'Plans', technology: 'HTTPS' } as const
-    await writes.draft(commerce, planned)
+    // Only a row onto a virtual component can be removed while both of its ends exist.
+    await writes.add(path.join(commerce, 'back'), { thing: 'component', name: 'Approval', parent: 'api', overview: 'A person approves.' })
+    const asks = { name: 'front/src/worker.ts', relation: 'back::approval' }
+    await writes.add(commerce, { thing: 'relation', ...asks, description: 'Asks for approval', technology: 'Form' })
     // The outer root also takes each file behind the key of the superproject that mounts it; commerce does not.
     for (const typed of ['', 'commerce/']) {
-      const repoint = writes.edit(root, { id: typed + planned.name, relation: typed + planned.relation, newTarget: 'identity/src/entry.ts' })
-      await expect(repoint).rejects.toThrow('groma remove relation front/src/worker.ts back/src/entry.ts')
+      const repoint = writes.edit(root, { id: typed + asks.name, relation: asks.relation, newTarget: 'identity/src/entry.ts' })
+      await expect(repoint).rejects.toThrow('groma remove relation front/src/worker.ts back::approval')
     }
-    await writes.remove(root, { id: planned.name, relation: planned.relation })
-    expect(await readFile(path.join(commerce, 'groma/relationships.md'), 'utf8')).not.toContain('Plans')
+    await writes.remove(root, { id: asks.name, relation: asks.relation })
+    expect(await readFile(path.join(commerce, 'groma/relationships.md'), 'utf8')).not.toContain('Asks for approval')
   })
 })
 

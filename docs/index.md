@@ -1,8 +1,8 @@
 # groma.md documentation
 
 groma.md keeps architecture in Git as Markdown you can read and one C4 world you
-can walk. Solid boxes exist. Ghosts are next. groma.md writes architecture
-records as a strict OKF v0.2 application profile.
+can walk. Solid boxes exist. Dashed boxes are drafts. groma.md writes architecture
+records as a strict OKF v0.3 application profile.
 
 `groma init` starts by creating the Git repository when needed, then sets the
 project name and storage root. It uses the visible `groma/` directory by
@@ -11,7 +11,8 @@ lists Backlog.md, its CLI is available and Backlog.md is not
 yet initialized, the same command initializes Backlog.md and writes its
 AGENTS.md CLI nudge. Existing Git and
 Backlog.md projects stay unchanged. Running it again edits the current project
-name, keeps the chosen root, and refreshes groma.md's managed agent instructions.
+name, keeps the chosen root, refreshes groma.md's managed agent instructions,
+and [moves an older project to OKF 0.3](component-markdown.md#bundle-and-project-profile).
 
 Interactive setup adds Backlog.md for tasks when its CLI is installed, and
 otherwise offers to install it, with yes preselected. Adding it writes it to
@@ -19,9 +20,12 @@ otherwise offers to install it, with yes preselected. Adding it writes it to
 Tasks section above the scanners. A step that fails is reported and setup
 continues. When the
 architecture has no observed components, it can run the first scan and open
-either viewer. The terminal setup from `groma view` and the browser setup page
-from `groma web` use the same repository initialization. The resulting
-`project.md` belongs to the project owner.
+either viewer. A project that already has them keeps its choices: running
+`groma init` again adds no Backlog.md and no scanner, and
+[`groma plugin add`](config.md#commands) adds either one later. The terminal
+setup from `groma view` and the browser setup page from `groma web` use the
+same repository initialization. The resulting `project.md` belongs to the
+project owner.
 
 Without a terminal, pass both values explicitly. This form also initializes
 Git when needed, and Backlog.md when `config.json` already lists it:
@@ -51,14 +55,16 @@ stay separate: `groma agent-instructions [guide]` always prints plain Markdown.
 - [Architecture Markdown contract](component-markdown.md)
 - [Agent guides](agent-instructions/index.md)
 
-## Change and accept
+## Change and plan
 
-Change the architecture through groma.md. New parts are drafted as ghosts at
-the path they will keep. Explanations stay on the element. `groma add`,
-`groma draft`, and `groma edit` author actors, externals, virtual components,
-groups, flows, ghosts, meaning, OKF tags, map colors and icons, scan curation,
-and collaborations. `groma accept <id>` applies a ghost only after a scan has
-matched it.
+Change the architecture through groma.md. `groma add` and `groma edit` author
+actors, externals, virtual components, groups, flows, meaning, OKF tags, map
+colors and icons, scan curation, and collaborations. Explanations stay on the
+element.
+
+Plan what does not exist yet with a [draft](product-model.md#drafts): one
+Markdown page that `groma draft` stores and the maps draw with dashed lines. A
+person approves it, and `groma accept` says what was built from it.
 
 - [Product model](product-model.md)
 - [Component Markdown contract](component-markdown.md)

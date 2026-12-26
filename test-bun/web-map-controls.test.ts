@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test'
 import { loadAnnotatedArchitecture } from '../src/core.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import { bindC4Filter, type MapFilter } from '../src/viewers/web/chrome/c4-filter.ts'
 import { readMapControls, readSavedMapControls, saveMapControls } from '../src/viewers/web/chrome/map-view.ts'
 import { createMapMotion, presentScene } from '../src/viewers/web/iso/view-motion/presentation.ts'
 import { readView, writeView } from '../src/viewers/web/url.ts'
-import { viewerFixtureRoot } from './helpers.ts'
+import { sheetScene, viewerFixtureRoot } from './helpers.ts'
 
 function storage() {
   const values = new Map<string, string>()

@@ -39,8 +39,9 @@ function alive(pid: number) {
   const probe = Bun.spawnSync(['ps', '-p', String(pid), '-o', 'stat='])
   expect(probe.exitCode, probe.stderr.toString()).toBeOneOf([0, 1])
   const state = probe.stdout.toString().trim()
-  // A terminated child can remain as a zombie until its new parent reaps it.
-  return state !== '' && !state.startsWith('Z')
+  // A terminated child can remain as a zombie (Z) until its new parent reaps it.
+  // Before that, macOS adds an E to its state while it is still exiting.
+  return state !== '' && !state.startsWith('Z') && !state.includes('E')
 }
 
 async function close(watcher: { close(): void | Promise<void> }) {
@@ -65,13 +66,24 @@ for (const wrapped of [false, true]) {
       await close(second.watcher)
       expect(alive(second.nativePid)).toBe(false)
     } finally {
+      // Kill what a failed check left running. Do not close the watchers here: closing is what
+      // this test checks, so a defect in it would hide the failed check.
       for (const item of [first, second]) {
         for (const pid of [item.nativePid, item.launcherPid]) {
           if (alive(pid)) process.kill(pid, 'SIGKILL')
         }
-        await item.watcher.close()
         await rm(item.root, { recursive: true, force: true })
       }
     }
   })
 }
+
+test.skipIf(process.platform === 'win32').concurrent('closing a watcher whose Backlog process already ended finishes without an error', async () => {
+  const { root, watcher, nativePid } = await subscription(false)
+  try {
+    process.kill(nativePid, 'SIGKILL')
+    // Wait without `await`, so the watcher cannot notice the exit before it is closed.
+    while (alive(nativePid)) Bun.sleepSync(5)
+    await close(watcher)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

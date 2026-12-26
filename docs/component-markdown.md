@@ -1,7 +1,7 @@
 # Architecture Markdown contract
 
 groma.md stores its architecture as an application profile inside an Open
-Knowledge Format (OKF) v0.2 bundle. The bundle remains ordinary Markdown:
+Knowledge Format (OKF) v0.3 bundle. The bundle remains ordinary Markdown:
 standard OKF fields describe each concept, the nested `groma` mapping carries
 groma.md-only architecture metadata, and the body explains the concept. A supporting Markdown record holds authored
 relationships.
@@ -19,7 +19,7 @@ directory's immediate contents. A newly initialized bundle starts with:
 
 ```markdown
 ---
-okf_version: "0.2"
+okf_version: "0.3"
 ---
 
 # Contents
@@ -34,6 +34,16 @@ the listing, and document writes and removals refresh it when a top-level
 entry changes. Nested documents remain behind their directory link rather
 than being repeated in the root index. Other directory indexes are optional
 and are not generated or overwritten.
+
+Regenerating the root index replaces its listing and keeps its frontmatter, so
+a `title`, `description`, or `license` added for the bundle stays. groma.md
+loads a bundle whatever `okf_version` it declares, and a new index declares 0.3.
+
+groma.md 1.0 and earlier declared 0.2. Running `groma init` in such a project
+changes the declaration to 0.3. The records stay as they are, because groma.md
+never wrote a field that the two versions read differently. No other command
+changes a declared version, and `groma init` leaves versions other than 0.2
+alone.
 
 The index is OKF navigation, not a C4 element. Ordinary Markdown readers can
 browse its links; Groma's architecture model still reads concept metadata.
@@ -57,6 +67,12 @@ and has no level-one heading copied from `title`.
 
 Any other `index.md` or `log.md` in the bundle is reserved context Markdown,
 never a concept, and the scanner never gives an element one of those names.
+
+Markdown without a `type`, such as a `README.md`, is not a concept, and files
+and folders whose names start with a dot are not part of the bundle. groma.md
+leaves both out of the architecture. It refuses a document that has `groma`
+metadata but no `type`, because that is a groma.md record missing a required
+field.
 
 ## Local updates
 
@@ -90,35 +106,15 @@ an all-or-nothing transaction after a process crash. A killed process can leave
 `<groma-root>/.groma.lock`; remove it only after confirming its operation has
 stopped. There is no automatic stale-lock recovery.
 
-## One tree and draft identity
+## One tree
 
-Every C4 concept lives in one tree under `<groma-root>`. Its lifecycle is the
-standard top-level `status`: `draft` for a concept that does not exist yet,
-`stable` for everything else. A document never moves when its status changes.
+Every C4 concept that exists lives in one tree under `<groma-root>`, with the
+standard top-level `status: stable`. What does not exist yet has no concept
+document. It stands on the page of a [draft](#drafts).
 
-A draft is a record at `<groma-root>/drafts/<draft-id>.md`:
-
-```markdown
----
-type: Draft
-title: Checkout v2
-groma:
-  id: checkout-v2
----
-
-Customers pay with a saved card.
-```
-
-The file name is its immutable lowercase kebab-case ID and the body prose is
-the outcome. Concepts that belong to the draft carry `groma.draft: checkout-v2`;
-a drafted concept has `status: draft`, and a stable concept may carry the tag
-too when the draft touches it. A draft with no `status: draft` concept left is
-complete, and its record remains.
-
-A virtual component is an ordinary `C4 Component` with `status: stable` and
-no `groma.code`. Its overview explains a responsibility the source does not
-show. Nothing else marks it. A component whose last source file went away is
-virtual too. A ghost has `status: draft` and can receive code from a matching scan.
+A virtual component is an ordinary `C4 Component` with no `groma.code`. Its
+overview explains a responsibility the source does not show. Nothing else marks
+it. A component whose last source file went away is virtual too.
 
 groma.md does not invent `generated`, `verified`, source provenance, or other
 human trust claims.
@@ -138,9 +134,8 @@ systems/<system-id>/components/<component-id>.md
 
 The path makes the architecture easy to browse and says which systems are
 external, but `groma.id` and `groma.parent` are authoritative for identity and
-containment. Every ID is unique in the tree and every parent must resolve. A
-drafted concept may name a stable parent. An external system has no
-containers.
+containment. Every ID is unique in the tree, also among the parts that drafts
+plan, and every parent must resolve. An external system has no containers.
 
 | Type | Parent |
 | --- | --- |
@@ -165,8 +160,8 @@ Each C4 concept has these standard top-level fields:
 | `type` | yes | Exactly `C4 Actor`, `C4 System`, `C4 Container`, or `C4 Component`. |
 | `title` | yes | The readable concept name. |
 | `description` | no | A concise standard OKF description. |
-| `tags` | no | The standard OKF list of short strings that name cross-cutting categories. |
-| `status` | yes | `draft` for a concept that does not exist yet; `stable` otherwise. |
+| `tags` | no | The standard OKF list of short strings that name cross-cutting categories. Text in place of the list is one tag. |
+| `status` | no | `stable`: the concept exists. A missing or empty status means the same. groma.md always writes it and refuses other values, including the OKF value `deprecated`. |
 
 groma.md-only fields live together under `groma`:
 
@@ -174,7 +169,6 @@ groma.md-only fields live together under `groma`:
 | --- | --- | --- |
 | `id` | yes | Stable lowercase kebab-case ID, unique in the tree. |
 | `parent` | for containers and components | ID of the containing system or container. |
-| `draft` | no | ID of the draft record this concept belongs to or that touches it. |
 | `technology` | no | Free text naming implementation technology, comma-separated. |
 | `color` | no | One named map color: `red`, `orange`, `yellow`, `blue`, `violet`, or `pink`. |
 | `icon` | no | One named map icon, such as `database`; see [Icons](#icons). |
@@ -183,9 +177,8 @@ groma.md-only fields live together under `groma`:
 Architecture IDs use lowercase Unicode words separated by hyphens. Each word
 starts with a letter or digit and keeps its letters, digits, and combining
 marks. For example, `Студент` receives `студент` and `Вход студента` receives
-`вход-студента`. Elements, parent references, draft records, the `groma.draft`
-field, and flows use this same Groma naming rule; it does not add an OKF or C4
-requirement.
+`вход-студента`. Elements, parent references, drafts, and flows use this same
+Groma naming rule; it does not add an OKF or C4 requirement.
 
 There is no `kind` field. The standard `type` carries the C4 type, and the
 body does not repeat `title` as a level-one heading.
@@ -205,10 +198,9 @@ execution evidence can move it from its system into an application container.
 This preserves its ID, source ownership and authored meaning, and rebases incoming
 and outgoing Markdown links. An existing container assignment is never replaced.
 
-The architecture model owns IDs. groma.md assigns an ID when it adds or drafts a concept
-or when a scan finds a previously unknown source. A drafted concept keeps its
-ID and its file when accepted. Architecture IDs live in Markdown, not
-application source.
+The architecture model owns IDs. groma.md assigns an ID when it adds or drafts a
+part or when a scan finds a previously unknown source. A drafted part keeps its
+ID once it is built. Architecture IDs live in Markdown, not application source.
 
 Core compares the batch of unowned source files before allocating component IDs.
 It starts with the file stem. Collisions add source parent directories, nearest
@@ -251,10 +243,9 @@ groma:
 
 Any OKF reader sees the two categories. Groma reads the list on actors, systems,
 external systems, containers, components, groups, and flows. `groma view <id>`
-shows the record's own tags. A tag adds no C4 element, parent, or relationship,
-and it is unrelated to the `groma.draft` field that links a concept to a draft
-record. There is no
-`groma.tags` field and no separate tag catalog.
+shows the record's own tags. A tag adds no C4 element, parent, or relationship.
+An element, group or flow has no `groma.tags` field, and there is no separate tag
+catalog.
 
 `groma edit checkout-api orders --add-tags payments --remove-tags legacy`
 adds and removes tags on both elements. A single element, group, or flow ID takes
@@ -487,6 +478,10 @@ in a Description or Action cell or in prose is its author's text. So is a
 reference-style link, and an inline link whose text has brackets of its own.
 The form lives in [`src/element-links.ts`](../src/element-links.ts).
 
+A hand-written link may also start with `/`. groma.md then resolves it from the
+bundle root, so `/actors/buyer.md` names `<groma-root>/actors/buyer.md` in every
+record. Any other target resolves from the folder of its record.
+
 ## Relationships
 
 Authored and automatically derived outgoing relationships live in the source
@@ -539,17 +534,13 @@ detection. The web Edit view addresses the displayed endpoint pair.
 Relationship details distinguish derived interactions from authored rows. Editing
 a derived interaction creates authored text for that exact endpoint pair.
 
-Planned interactions use the same columns under `## Draft relationships`.
-`groma draft relation <source> <target> --description <text>
---technology <text>` creates a planned row. Edits keep its status. `groma accept
-relation <source> <target>` explicitly accepts it. A relationship's status is
-independent of the endpoint statuses.
-Finding a source dependency does not accept a draft interaction.
+An interaction that does not exist yet is a connection on the page of a
+[draft](#drafts), never a row in this table.
 
-`groma remove relation <source> <target>` removes a draft row, a current
-row whose file endpoint is missing on disk or has no component owner, or a
-current row with a virtual component as an endpoint. A flow that currently
-resolves through it blocks removal. Other current rows between live owned
+`groma remove relation <source> <target>` removes a row whose file endpoint is
+missing on disk or has no component owner, or a row with a virtual component as
+an endpoint. A flow that currently
+resolves through it blocks removal. Other rows between live owned
 source files stay: the next scan would derive them again.
 
 Once a virtual component takes source files through `groma edit <id> --combine`,
@@ -574,8 +565,7 @@ interaction for its file pair, with statements separated by semicolons.
 A current authored row takes precedence over a derived row for the same exact
 file pair. Editing a derived row takes authorship of its text. Subsequent scans
 may record the underlying derived interaction again, but the map uses the
-current authored statement. A draft row stays separate and is never accepted
-by a scan. This is authorship precedence, not a claim that the scanner verified
+current authored statement. This is authorship precedence, not a claim that the scanner verified
 the authored description.
 
 ### Ownership and map projection
@@ -759,6 +749,99 @@ serves removal and moves, `relinkElement` in [`src/edit.ts`](../src/edit.ts)
 serves a new title or ID, and
 `groupWritesForMoves` in [`src/curate.ts`](../src/curate.ts) decides between
 leaving and following.
+
+## Drafts
+
+A draft is one page that says what to build. It is an OKF concept with type
+`Draft`, stored at `<groma-root>/drafts/<draft-id>.md`. The file name is its
+immutable lowercase kebab-case ID.
+
+```markdown
+---
+type: Draft
+title: Product reviews
+status: draft
+groma:
+  id: product-reviews
+  icons: {reviews: star}
+---
+
+Customers say what they think of a product, and the shop shows it beside the
+product.
+
+## Parts
+
+- [API](../systems/shop/containers/api/container.md "api")
+  - **Reviews** (component, TypeScript): Stores what customers say
+    > A review needs a rating. The text is optional.
+- [Messages](../systems/shop/containers/messages/container.md "messages"): Asks for a review the day after the delivery
+- ~~[Guest book](../systems/shop/containers/web/components/guest-book.md "guest-book")~~
+- **Spam check** (external system): Says whether a text is spam
+
+## Connections
+
+- [Web shop](../systems/shop/containers/web/components/web-shop.md "web-shop") → **Reviews** (HTTP): Sends a review and shows the stars
+- **Reviews** → **Spam check** (HTTPS): Asks about every text
+
+## Flow: Write a review
+
+1. [Customer](../actors/customer.md "customer") → [Web shop](../systems/shop/containers/web/components/web-shop.md "web-shop"): Writes the review
+2. [Web shop](../systems/shop/containers/web/components/web-shop.md "web-shop") → **Reviews**: Sends it
+```
+
+An ordinary Markdown or OKF reader sees the outcome in prose, the parts as an
+indented list, the connections as sentences, and links that lead to the records
+of existing parts. The lines name C4 systems, containers, components and people.
+The draft itself is no C4 element and no box on the map.
+
+groma.md interprets the lines:
+
+| Line | Meaning |
+| --- | --- |
+| indented below another line | The part stands on that part: a container on a system, a component on a container or in a group, a group on a container. |
+| `**Reviews** (component, TypeScript): Stores …` | A new part with its kind, then its technology, and its description. The kinds are `person`, `external system`, `system`, `container`, `component` and `group`. A quote below the line is its overview. |
+| `` **Opinions** `reviews` (component) `` | A new part whose ID does not follow from its name. |
+| `[Messages](…): Asks for …` | A part that exists, and what changes about it. Without a text, the line only carries the lines below it. |
+| `~~[Guest book](…)~~` | A part that exists and goes away. |
+| `[Reviews](…) (built)` | A part that the draft asked for and that exists by now. |
+| `~~Guest book~~ (gone)` | A part that went away. |
+| `A → B (HTTP): Sends …` | A planned connection between components, people and external systems, whether or not its ends exist. |
+| `## Flow: …` | A planned flow. Each step leads over a connection that exists or that the page plans. |
+
+Any other section is part of the prose, such as open questions. A page is
+refused when a line of the plan stands there, because the map would not show it.
+
+`status` is `draft` until a person approves the page and `stable` from then on.
+A change to the plan sets it back to `draft`. A page without a status waits for
+approval, although OKF reads it as stable: nobody approved it.
+
+Beside `id`, the `groma` mapping can hold `icons`, `colors` and `tags`, which
+give new parts their look by ID, and `places`, which holds where a person put a
+part on the map: whole cells east and south of the corner of the surface it
+stands on. A group has no place, because its zone surrounds its parts. A place is
+presentation: it says nothing about the architecture, and changing it needs no
+new approval.
+
+`groma draft` takes a whole page and stores it in the form above. It also reads
+what is shorter to write: an ID as the target of a link, such as `[API](api)`,
+plain names in connections, and `->` for the arrow. A page with a line it cannot
+read stores nothing.
+
+A page is read against the parts that exist ([`src/drafts/`](../src/drafts)). No
+planned part is copied into the tree before it is built, scans never write a page,
+and other commands only follow renamed and moved parts in its links. When a
+stored page does not fit any more, for example because its container is gone, the
+architecture still loads: the draft keeps its title, names the lines at fault, and
+plans nothing until its page is corrected. `groma accept` writes the record of a
+part that was built and turns its line into a link with `(built)`.
+
+groma 1.0.0 stored each drafted part as its own concept document with
+`status: draft` and the ID of its draft in `groma.draft`, and planned connections
+under `## Draft relationships`. A read turns them into pages in memory
+([`upgradeDraftFiles`](../src/drafts/upgrade.ts)). Parts and connections that
+named no draft go to the page `drafted-parts`. An architecture write saves this
+conversion by writing the pages and removing the old documents and rows. This
+also lets views of old Git revisions show their drafts.
 
 ## Component example
 

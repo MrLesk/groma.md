@@ -11,7 +11,7 @@ import { loadAnnotatedArchitecture } from '../src/core.ts'
 import { editArchitecture } from '../src/edit.ts'
 import { addFlow } from '../src/flow-authoring.ts'
 import { renderPlainRecord } from '../src/plain-world.ts'
-import { addRelation, acceptRelation, editRelation, removeRelation } from '../src/relation.ts'
+import { addRelation, editRelation } from '../src/relation.ts'
 import { inferRelationships } from '../src/relationship-inference.ts'
 import { scanRepository } from '../src/scanner.ts'
 import type { AnnotatedArchitectureModel } from '../src/types.ts'
@@ -241,21 +241,6 @@ test.concurrent('editing a derived interaction takes authorship and preserves it
     await scanRepository(root)
     expect((await loadAnnotatedArchitecture(root)).relationships).toEqual(after.relationships)
     await expect(addRelation(root, { ...ends, description: 'Another', technology: 'Callback' })).rejects.toThrow()
-  } finally { await rm(root, { recursive: true, force: true }) }
-})
-
-test.concurrent('draft interactions stay separate from current derivation and require explicit acceptance', async () => {
-  const root = await repository()
-  try {
-    await scanRepository(root)
-    await addRelation(root, { ...ends, description: 'Publishes the result', technology: 'Callback' }, 'draft')
-    await scanRepository(root)
-    const before = (await loadAnnotatedArchitecture(root)).relationships[0]!
-    expect(new Set(before.connections?.map(row => `${row.authored}:${row.status}`))).toEqual(new Set(['false:stable', 'true:draft']))
-    await acceptRelation(root, ends)
-    const after = (await loadAnnotatedArchitecture(root)).relationships[0]!
-    expect(after.connections).toEqual([expect.objectContaining({ ...ends, authored: true, status: 'stable' })])
-    await expect(removeRelation(root, ends)).rejects.toThrow()
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 

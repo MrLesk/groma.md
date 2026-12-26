@@ -8,15 +8,16 @@ Surface facts stay in the plugin: terminal cells, browser pixels, MCP app
 chrome. Nothing in core or architecture Markdown depends on them.
 
 ```text
-ArchitectureWorld → sheetScene (blueprint sheet) → TUI plugin
-                                             └──→ Web plugin
+ArchitectureWorld → placeMap (blueprint sheet) → TUI plugin
+                            └──→ measuredSheetScene (adds its routes) → Web plugin
 ```
 
 ## What every viewer does
 
-- Show one world, one box per element. Drafted elements are ghosts.
-- Let someone walk System Context, Containers, and Components without
-  moving the architecture.
+- Show one world, one place per element. Drafted parts look different from parts
+  that exist. A box carries what a draft says about it as its `draftMark`.
+- Let someone walk System Context, Containers, and Components with everything
+  on the side where the sheet has it.
 - Leave changes to `groma draft`, `groma edit` and `groma accept`; no
   viewer edits architecture.
 - Leave when asked, without leaving presentation state in the model.
@@ -28,10 +29,11 @@ project profile; the viewer still cannot write architecture records.
 ## The world
 
 Core returns the one architecture with its origin annotations, observed or
-draft, then composes one `SheetScene`: islands, slabs, buildings, zones,
-and routes. Both hosts give that fixed scene to their
-viewer. Keys, pointers, projection, camera, paint, and widgets are plugin
-concerns.
+draft, then composes one sheet. A `Placement` is its islands, slabs, buildings
+and zones; a `SheetScene` adds its routes. The web host gives its viewer the
+scene. The terminal host gives its viewer the placement, because that viewer
+finds its own routes, and computing both would hold up its keys. Keys, pointers,
+projection, camera, paint, and widgets are plugin concerns.
 
 A live host reloads the architecture and composes a new sheet after a
 `groma scan --watch` fold, an architecture Markdown change, or a manual
@@ -43,7 +45,7 @@ architecture and sheet; it does not lay the map out again.
 `groma view` calls `startTerminalViewer` in `src/view-host.ts`. The host loads
 the annotated architecture, composes its sheet, projects the Backlog work read
 so far with `projectActiveWork`, and mounts
-`mountTerminalViewer(renderer, viewModel, { palette, onRefresh })`. It then
+`mountTerminalViewer(renderer, viewModel, options)`. It then
 pulls work with `workSource.read()` and starts three watches: `watchScan` for
 source folds, `watchArchitecture` for architecture Markdown, and
 `workSource.watch` for work-source notifications from the Backlog CLI stream.
@@ -53,19 +55,19 @@ composition before calling the plugin's `update`. Work refreshes read Backlog
 and call `update` with new markers over the cached map. When the plugin's
 `closed` promise settles, the host stops all three watches. The host's
 `destroy` marks the viewer closed, stops the watches and destroys the plugin;
-its `refresh`, `update` and `setView` pass through to the plugin.
+its `refresh` and `update` pass through to the plugin.
 
 The TUI plugin is `mountTerminalViewer(renderer, viewModel, options)` in
-`src/viewers/tui/terminal-viewer.ts`; `options` may carry `level`,
-`currentId`, `camera`, `palette` and `onRefresh`. It returns a handle:
+`src/viewers/tui/terminal-viewer.ts`. Through `options` the host supplies what
+the viewer cannot read itself: `onRefresh`, `openPluginSettings`, and the readers
+of a task, the revision list, a revision, a source file, its structure and a task's
+diffs. It returns a handle:
 
 - `closed`: a promise that settles when the viewer leaves;
 - `destroy()`: leaves, see below;
 - `refresh()`: asks the host for the world again through `onRefresh`;
-- `update(next)`: replaces the view model and repaints, keeping level,
-  selection, focus and camera;
-- `setView({ level, currentId, camera })`: moves the view without a key
-  press; every field is optional.
+- `update(next)`: replaces the view model and repaints, keeping zoom,
+  selection, focus and camera.
 
 Work comes through the public `@groma/work-source` contract: `read()`
 resolves the configured workflow and available Backlog tasks, and
@@ -94,7 +96,7 @@ Leave when asked means `destroy`, which Ctrl+C calls. The plugin marks
 itself closed, removes its frame callback and key listener, settles
 `closed`, and destroys the renderer, which restores the terminal. When
 the renderer is destroyed from outside, the plugin releases the same way
-without destroying it again. Level, selection, focus and camera live only
+without destroying it again. Zoom, selection, focus and camera live only
 in the plugin's state; the world is never changed on the way out.
 
 The [TUI viewer](tui/index.md) is one plugin. The [web

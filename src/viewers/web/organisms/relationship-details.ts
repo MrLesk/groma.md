@@ -1,13 +1,14 @@
 import type {
+  AnnotatedArchitectureModel,
   AnnotatedElement,
   AnnotatedRelationship,
   ArchitectureFlow,
-  ArchitectureGraph,
   RelationshipConnection,
 } from '../../../types.ts'
 import { relationshipRemovalBlocker } from '../../../removable.ts'
 import { heading, paragraph } from '../atoms/text.ts'
-import { acceptEntry, editEntry, removeEntry } from './commands.ts'
+import { editEntry, removeEntry } from './commands.ts'
+import { planRow } from './record-rows.ts'
 import { isWriteViewOpen, paintWriteEntries } from './write-view.ts'
 import { relationshipCard } from './relationship-card.ts'
 import type { RelationWrites } from './writes.ts'
@@ -21,7 +22,7 @@ function derivedInteractions(count: number): string {
 export function paintRelationship(
   host: HTMLElement,
   relationship: AnnotatedRelationship,
-  world: ArchitectureGraph,
+  world: AnnotatedArchitectureModel,
   onSelect: (id: string, additive: boolean) => void,
   writesFor: (source: string, target: string) => RelationWrites,
 ): void {
@@ -44,7 +45,7 @@ export function paintRelationship(
     if (count) body.append(paragraph('relationship-count', `${byId.get(row.source)!.title} → ${byId.get(row.target)!.title}: ${derivedInteractions(count)}`))
   }
   const ends = { source: byId.get(relationship.source)!, target: byId.get(relationship.target)! }
-  body.append(relationshipCard({ ...relationship, ...ends }, onSelect))
+  body.append(relationshipCard({ ...relationship, ...ends }, onSelect), ...planRow(relationship.draft, world.drafts, onSelect))
   if (!connection) return
   const details = document.createElement('div')
   body.append(details)
@@ -56,10 +57,7 @@ export function paintRelationship(
   if (editable) paintWrites(host, relationship, connection, ends, world.flows, writes)
 }
 
-/**
- * The pane's Edit entry: the two fields, Accept for a planned relationship, and Remove where
- * `groma remove relation` would succeed.
- */
+/** The pane's Edit entry: the two fields, and Remove where `groma remove relation` would succeed. */
 function paintWrites(
   host: HTMLElement,
   relationship: AnnotatedRelationship,
@@ -68,12 +66,11 @@ function paintWrites(
   flows: readonly ArchitectureFlow[],
   writes: RelationWrites,
 ): void {
-  const { onAccept, onEdit, onRead, onRemove } = writes
+  const { onEdit, onRead, onRemove } = writes
   if (onEdit === undefined || onRead === undefined) return
-  const planned = connection.authored && connection.status === 'draft'
   const hasVirtualEnd = ends.source.origin === 'virtual' || ends.target.origin === 'virtual'
   const flowIds = flows.filter(flow => flow.steps.some(step => step.relationshipId === relationship.id)).map(flow => flow.id)
-  const removable = relationshipRemovalBlocker(connection, hasVirtualEnd, flowIds) === undefined
+  const removable = relationshipRemovalBlocker(hasVirtualEnd, flowIds) === undefined
   const title = `the relationship from ${ends.source.title} to ${ends.target.title}`
   paintWriteEntries(host, relationship.id, [editEntry(
     [
@@ -81,9 +78,6 @@ function paintWrites(
       { name: 'technology', label: 'Technology', value: connection.technology, required: true },
     ],
     onEdit,
-    [
-      ...(planned && onAccept !== undefined ? [acceptEntry(title, onAccept)] : []),
-      ...(removable && onRemove !== undefined ? [removeEntry(title, onRemove)] : []),
-    ],
+    removable && onRemove !== undefined ? [removeEntry(title, onRemove)] : [],
   )], onRead)
 }

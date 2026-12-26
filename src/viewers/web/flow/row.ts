@@ -16,6 +16,7 @@ export const flowRowCss = `
     display: grid; width: 12px; height: 12px; flex: 0 0 12px;
     place-items: center; border: 1px solid var(--muted); font-size: 9px; line-height: 1;
   }
+  .flow-row.planned .flow-check { border-style: dashed; }
   .flow-row.active .flow-check { border-color: var(--highlight); background: color-mix(in srgb, var(--highlight) 85%, transparent); color: var(--on-colour); }
   .flow-row.active .flow-check::after { content: ''; width: 3px; height: 6px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: translateY(-1px) rotate(45deg); }
   .flow-row .name { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }

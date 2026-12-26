@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Your architecture, alive.</strong><br>
-  A live C4 map of your repo or multi-repo workspace, saved as OKF 0.2 Markdown in Git.
+  A live C4 map of your repo or multi-repo workspace, saved as OKF 0.3 Markdown in Git.
 </p>
 
 <p align="center">
@@ -64,7 +64,7 @@ groma.md scans your code into a first [C4](https://c4model.com) architecture map
 - <img src=".github/assets/features/superprojects.svg" width="20" height="20" alt=""> **Multi-repo projects.** Mount child repos in `groma/config.json` (or run `groma project add`) for one combined C4 map with cross-repo connections and submodule history. [Multi-repo guide](docs/viewers/web/index.md#multi-repository-superprojects-and-linked-external-systems)
 - <img src=".github/assets/features/relationships.svg" width="20" height="20" alt=""> **Cross-repo flows.** Link steps across components and repos into named flows you can step through on the map or print with `groma view <flow-id> --plain`. [Relationships and flows](docs/component-markdown.md)
 - <img src=".github/assets/features/work.svg" width="20" height="20" alt=""> **Live Backlog.md integration.** Pin active Backlog tasks onto the components they touch, read acceptance criteria and file diffs on the map, or embed Groma inside Backlog.md. [Task links](docs/agent-instructions/backlog.md)
-- <img src=".github/assets/features/drafts.svg" width="20" height="20" alt=""> **Drafts, virtual components, and browser editing.** Sketch planned parts as dashed ghosts until a scan matches their code, or edit component descriptions directly in the browser. [Draft lifecycle](docs/product-model.md#drafts)
+- <img src=".github/assets/features/drafts.svg" width="20" height="20" alt=""> **Drafts, virtual components, and browser editing.** See a plan on the map in dashed lines before anyone writes the code, or edit component descriptions directly in the browser. [Draft lifecycle](docs/product-model.md#drafts)
 - <img src=".github/assets/features/live-updates.svg" width="20" height="20" alt=""> **Live updates & Git renames.** Saving code refreshes file links and detected connections right away while keeping your edits intact when files are renamed.
 - <img src=".github/assets/features/lint.svg" width="20" height="20" alt=""> **Drift checks & `groma lint`.** Spot broken source links, outdated references, and possible duplicate code automatically after scans, in Project Review, or in CI. [Architecture findings](docs/architecture-findings.md)
 - <img src=".github/assets/features/terminal.svg" width="20" height="20" alt=""> **Agent-friendly CLI.** Find which component owns any file (`groma view src/orders.ts`), search elements and flows (`groma find`), and pass `--plain` output straight to coding agents. [Agent guides](docs/agent-instructions/index.md)
@@ -201,9 +201,9 @@ Groma.md maps how your system is built. [Backlog.md](https://github.com/MrLesk/B
 
 ---
 
-## Plain Markdown, C4, OKF 0.2
+## Plain Markdown, C4, OKF 0.3
 
-The architecture lives in a `groma/` folder (or `.groma/`) as an [Open Knowledge Format 0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) bundle: one Markdown file per element (with its relationships), plus files for actors, external systems, groups, flows, and drafts. C4 gives the structure, OKF keeps it portable, and every file stays readable on GitHub or in any editor without groma.md. [Architecture Markdown contract](docs/component-markdown.md)
+The architecture lives in a `groma/` folder (or `.groma/`) as an [Open Knowledge Format 0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) bundle: one Markdown file per element (with its relationships), plus files for actors, external systems, groups, flows, and drafts. C4 gives the structure, OKF keeps it portable, and every file stays readable on GitHub or in any editor without groma.md. [Architecture Markdown contract](docs/component-markdown.md)
 
 ---
 

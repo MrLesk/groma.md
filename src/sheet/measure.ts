@@ -1,6 +1,8 @@
-import type { AnnotatedElement, CodeReference, Origin } from '../types.ts'
-import type { BuildingFloor, Shape } from './types.ts'
+import type { AnnotatedElement, CodeReference } from '../types.ts'
+import { NESTED_CONTENT_PAD } from './forces.ts'
+import { PAD } from './grid.ts'
 import { ROUTE_UNIT, portSideCells } from './route/space.ts'
+import type { BuildingFloor, IslandKind, Shape } from './types.ts'
 
 /** Plane pixels per cell: the roof text is laid out in these units and projected with the roof. */
 export const PLANE = ROUTE_UNIT
@@ -110,10 +112,31 @@ export function labelBand(size: number): number {
   return Math.ceil(labelHeight(size * 3) / PLANE)
 }
 
+/** The surfaces of the map, by what they are drawn as. */
+export type SurfaceKind = 'island' | 'slab' | 'zone'
+
+const SURFACE_LETTERS: Record<SurfaceKind, { size: number; spacing: number }> = {
+  island: { size: ISLAND_FONT, spacing: ISLAND_SPACING },
+  slab: { size: CONTAINER_FONT, spacing: 0 },
+  zone: { size: GROUP_FONT, spacing: 0 },
+}
+
+/** Cells along the front edge of a surface that belong to its name. */
+export function nameBand(surface: SurfaceKind): number {
+  return labelBand(SURFACE_LETTERS[surface].size)
+}
+
+/** Cells between what stands on a surface and its edge. Only the islands of people and of external systems stay compact. */
+export function contentInset(island?: IslandKind): number {
+  return island === undefined || island === 'system' ? NESTED_CONTENT_PAD : PAD
+}
+
 /** Cells a surface needs along +gx so its own name, and its icon when it has one, fit in its front band. */
-export function nameCells(name: string, size: number, spacing = 0, icon = false): number {
+export function nameCells(surface: SurfaceKind, name: string, icon: boolean): number {
+  const { size, spacing } = SURFACE_LETTERS[surface]
+  const written = surface === 'island' ? name.toUpperCase() : name
   const lead = icon ? ICON_LEAD * size : 0
-  return Math.ceil((textWidth(name, size, spacing) + lead + 2 * SURFACE_PAD) / PLANE)
+  return Math.ceil((textWidth(written, size, spacing) + lead + 2 * SURFACE_PAD) / PLANE)
 }
 
 /** The name as roof lines: one line, or two split at the space nearest the middle when one line would exceed four cells. */
@@ -137,12 +160,8 @@ export function fileTypeOf(file: string): string {
   return name.slice(dot).toLowerCase()
 }
 
-function rangeShare(
-  origin: Origin,
-  value: number | undefined,
-  range: MeasureRange,
-): number | undefined {
-  if (origin !== 'observed' || value === undefined || range.max <= range.min) return undefined
+function rangeShare(value: number | undefined, range: MeasureRange): number | undefined {
+  if (value === undefined || range.max <= range.min) return undefined
   return Math.max(0, Math.min(1, (value - range.min) / (range.max - range.min)))
 }
 
@@ -174,9 +193,9 @@ interface MeasuredFile {
   footprint: { w: number; d: number }
 }
 
-function visibleFloorCount(origin: Origin, files: number, range: MeasureRange): number {
+function visibleFloorCount(files: number, range: MeasureRange): number {
   if (files === 0) return 0
-  const share = rangeShare(origin, files, range)
+  const share = rangeShare(files, range)
   const count = share === undefined ? 1 : 1 + Math.round((MAX_VISIBLE_FLOORS - 1) * share)
   return Math.min(files, count)
 }
@@ -201,12 +220,7 @@ function compareFileArea(left: MeasuredFile, right: MeasuredFile): number {
 }
 
 /** Compress every unique source file into one to five nested visible floors. */
-export function floorsOf(
-  origin: Origin,
-  code: readonly CodeReference[],
-  ranges: FileMeasureRanges,
-  base: { w: number; d: number },
-): BuildingFloor[] {
+export function floorsOf(code: readonly CodeReference[], ranges: FileMeasureRanges, base: { w: number; d: number }): BuildingFloor[] {
   const files = new Map<string, CodeReference>()
   for (const reference of code) {
     if (!files.has(reference.file)) files.set(reference.file, reference)
@@ -214,14 +228,14 @@ export function floorsOf(
   const measured: MeasuredFile[] = [...files.values()].map(reference => ({
     file: reference.file,
     fileType: fileTypeOf(reference.file),
-    heightUnits: heightUnitsOf(origin, reference.lines, ranges.lines),
+    heightUnits: heightUnitsOf(reference.lines, ranges.lines),
     footprint: {
-      w: base.w + areaUnitsOf(origin, reference.dependents, ranges.dependents),
-      d: base.d + areaUnitsOf(origin, reference.dependencies, ranges.dependencies),
+      w: base.w + areaUnitsOf(reference.dependents, ranges.dependents),
+      d: base.d + areaUnitsOf(reference.dependencies, ranges.dependencies),
     },
   })).sort(compareFileArea)
   if (measured.length === 0) return []
-  const floors = grouped(measured, visibleFloorCount(origin, measured.length, ranges.filesPerComponent)).map(group => ({
+  const floors = grouped(measured, visibleFloorCount(measured.length, ranges.filesPerComponent)).map(group => ({
     files: group.map(file => file.file),
     facadeFileType: group[0]!.fileType,
     heightUnits: Math.max(...group.map(file => file.heightUnits)),
@@ -238,25 +252,17 @@ export function floorsOf(
 }
 
 /**
- * Observed code lines raise a file floor by its share of the project range,
- * in half height units. Draft files and equal ranges stay one unit high.
+ * Code lines raise a file floor by its share of the project range, in half
+ * height units. Equal ranges stay one unit high.
  */
-export function heightUnitsOf(
-  origin: Origin,
-  lines: number | undefined,
-  range: MeasureRange,
-): number {
-  const share = rangeShare(origin, lines, range)
+export function heightUnitsOf(lines: number | undefined, range: MeasureRange): number {
+  const share = rangeShare(lines, range)
   return share === undefined ? 1 : 1 + Math.round(2 * (MAX_HEIGHT_UNITS - 1) * share) / 2
 }
 
 /** Extra footprint cells from a project-relative dependency count. */
-export function areaUnitsOf(
-  origin: Origin,
-  count: number | undefined,
-  range: MeasureRange,
-): number {
-  const share = rangeShare(origin, count, range)
+export function areaUnitsOf(count: number | undefined, range: MeasureRange): number {
+  const share = rangeShare(count, range)
   return share === undefined ? 0 : Math.round(MAX_AREA_UNITS * share)
 }
 

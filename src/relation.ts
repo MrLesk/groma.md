@@ -10,7 +10,7 @@ import { placeRelationships, saveRelationships } from './relationship-storage.ts
 import { hasCheckedOutSourceTree, isStaleRelationshipEndpoint, relationshipRemovalBlocker } from './removable.ts'
 import { sourceIndex } from './source-index.ts'
 import { sourceRelationships } from './source-relationships.ts'
-import type { ArchitectureElement, ArchitectureFlow, ElementStatus, RelationshipConnection } from './types.ts'
+import type { ArchitectureElement, ArchitectureFlow, RelationshipConnection } from './types.ts'
 
 /** Exact source files or the element IDs a relationship names by document. */
 export interface RelationEnds {
@@ -41,7 +41,7 @@ interface LiveEnds {
   target: ArchitectureElement
 }
 
-type Sentence = Pick<RelationshipConnection, 'description' | 'technology' | 'status'>
+type Sentence = Pick<RelationshipConnection, 'description' | 'technology'>
 
 async function loadRelationStore(repositoryRoot: string): Promise<LoadedRelationStore> {
   const records = await loadArchitecture(repositoryRoot)
@@ -120,17 +120,16 @@ async function commitRows(
 }
 
 /** Authored text takes ownership of the current interaction for these exact endpoints. */
-export async function addRelation(repositoryRoot: string, input: RelationInput, status: ElementStatus = 'stable'): Promise<string> {
+export async function addRelation(repositoryRoot: string, input: RelationInput): Promise<string> {
   const description = requireText(input.description, '--description')
   const technology = requireText(input.technology, '--technology')
   const store = await loadRelationStore(repositoryRoot)
   const ends = resolveLiveEnds(store.index, input)
   const existing = findRow(store.rows, ends.input)
   if (existing?.authored) throw new Error(`${ends.input.source} already relates to ${ends.input.target}; use groma edit relation`)
-  const drop = status === 'stable' ? existing : undefined
   const nextRows: StoredRelationship[] = [
-    ...store.rows.filter(row => row !== drop),
-    { ...ends.input, description, technology, status, authored: true, document: ends.source.sourceFilename },
+    ...store.rows.filter(row => row !== existing),
+    { ...ends.input, description, technology, authored: true, document: ends.source.sourceFilename },
   ]
   return commitRows(repositoryRoot, store, nextRows, ends.source.id)
 }
@@ -166,13 +165,11 @@ export async function editRelation(
     technology: input.technology?.trim(),
   })
   const nextSentence: Sentence = {
-    status: current.status,
     description: input.description === undefined ? current.description : requireText(input.description, '--description'),
     technology: input.technology === undefined ? current.technology : requireText(input.technology, '--technology'),
   }
-  const droppedAtDestination = current.status === 'stable' ? targetCollision : undefined
   const nextRows: StoredRelationship[] = [
-    ...store.rows.filter(row => row !== current && row !== droppedAtDestination),
+    ...store.rows.filter(row => row !== current && row !== targetCollision),
     { ...nextEnds.input, ...nextSentence, authored: true, document: nextEnds.source.sourceFilename },
   ]
   const brokenFlows = brokenResolvingFlowIds(store, nextRows, parentFlows)
@@ -180,20 +177,6 @@ export async function editRelation(
     throw new Error(`cannot change relationship: used by flows ${brokenFlows.join(', ')}`)
   }
   return commitRows(repositoryRoot, store, nextRows, nextEnds.source.id)
-}
-
-export async function acceptRelation(repositoryRoot: string, input: RelationEnds): Promise<string> {
-  const store = await loadRelationStore(repositoryRoot)
-  const ends = resolveLiveEnds(store.index, input)
-  const current = findRow(store.rows, ends.input)
-  if (!current) throw new Error(`${ends.input.source} does not relate to ${ends.input.target}`)
-  if (!current.authored || current.status !== 'draft') throw new Error('not a draft relationship')
-  const derivedDuplicate = store.rows.find(row => !row.authored && row.source === ends.input.source && row.target === ends.input.target)
-  const nextRows: StoredRelationship[] = [
-    ...store.rows.filter(row => row !== current && row !== derivedDuplicate),
-    { ...current, status: 'stable', authored: true, document: ends.source.sourceFilename },
-  ]
-  return commitRows(repositoryRoot, store, nextRows, ends.source.id)
 }
 
 /** Removes the row unless `relationshipRemovalBlocker` names a reason to keep it. */
@@ -214,7 +197,7 @@ export async function removeRelation(
     || (targetOwner !== undefined && isVirtualComponent(targetOwner))
   const hasStaleEnd = isStaleRelationshipEndpoint(repositoryRoot, checkedOut, elementIds.has(current.source), sourceOwner !== undefined, current.source)
     || isStaleRelationshipEndpoint(repositoryRoot, checkedOut, elementIds.has(current.target), targetOwner !== undefined, current.target)
-  const blocker = relationshipRemovalBlocker(current, hasVirtualEnd, flowIds, hasStaleEnd)
+  const blocker = relationshipRemovalBlocker(hasVirtualEnd, flowIds, hasStaleEnd)
   if (blocker !== undefined) throw new Error(blocker)
   const hostOwner = store.model.elements.find(element => element.sourceFilename === current.document)
   return commitRows(repositoryRoot, store, nextRows, sourceOwner?.id ?? hostOwner?.id ?? current.source)

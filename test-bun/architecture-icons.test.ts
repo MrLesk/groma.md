@@ -2,8 +2,7 @@ import { expect, test } from 'bun:test'
 import type { IconName } from '../src/icons.ts'
 import { NESTED_CONTENT_PAD } from '../src/sheet/forces.ts'
 import { BASELINE, COMPONENT_FONT, CONTAINER_FONT, GROUP_FONT, ISLAND_FONT, PLANE, buildingFont, iconAbove, labelBand, roofIconSlot, textWidth } from '../src/sheet/measure.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
-import type { AnnotatedElement, ArchitectureGraph, C4Kind } from '../src/types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedElement, C4Kind } from '../src/types.ts'
 import { iconObjects } from '../src/viewers/web/icons/objects.ts'
 import type { IconPart } from '../src/viewers/web/icons/parts.ts'
 import { buildingsSvg } from '../src/viewers/web/iso/painting/buildings.ts'
@@ -12,6 +11,7 @@ import { fromAboveSvg } from '../src/viewers/web/iso/painting/icons.ts'
 import type { SvgNode } from '../src/viewers/web/iso/painting/svg.ts'
 import { surfaceLabelLayout } from '../src/viewers/web/iso/painting/text.ts'
 import { DEFAULT_PROJECTION, projectScene } from '../src/viewers/web/iso/projection/project.ts'
+import { sheetScene } from './helpers.ts'
 
 function element(id: string, kind: C4Kind, parent: string | null, children: string[], icon?: IconName): AnnotatedElement {
   return {
@@ -21,8 +21,9 @@ function element(id: string, kind: C4Kind, parent: string | null, children: stri
 }
 
 /** One system with one container that holds one component; the container and the component may carry an icon. */
-function world(icons: { container?: IconName; component?: IconName } = {}): ArchitectureGraph {
+function world(icons: { container?: IconName; component?: IconName } = {}): AnnotatedArchitectureModel {
   return {
+    drafts: [],
     flows: [],
     groups: [],
     relationships: [],

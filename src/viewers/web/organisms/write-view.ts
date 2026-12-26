@@ -20,6 +20,7 @@ export const writeViewCss = `
     background: transparent; color: var(--ink); white-space: nowrap; transition: background 160ms ease;
   }
   #details .write-entry:hover { background: var(--hover); }
+  #details .write-entry.primary { border-color: var(--accent); color: var(--accent-text); }
   #details .write-entries { display: flex; flex-wrap: wrap; gap: 8px; }
   /* The entries of a reading pane stand in its header, before the pane's own controls. */
   #details .write-entries.of-pane { position: absolute; top: 12px; right: 92px; }
@@ -100,7 +101,7 @@ export function isTagsField(field: WriteField): field is TagsField {
 export interface WriteView {
   /**
    * What the button that approves the write says: Save, unless another word tells better what happens
-   * (Accept, Remove, Create group). No other control of the view writes.
+   * (Approve, Remove, Create group). No other control of the view writes.
    */
   approveLabel: string
   /** What the write needs from the person, in the order shown. A write that needs nothing has none. */
@@ -121,6 +122,8 @@ export interface WriteEntry {
   label: string
   /** Shown on hover, for a label that needs a few more words. */
   hint?: string
+  /** The step that the record waits for, such as the approval of a draft. Its button is outlined in the accent color. */
+  primary?: boolean
   view: WriteView
 }
 
@@ -180,7 +183,7 @@ function entryRow(host: HTMLElement, key: string, entries: readonly WriteEntry[]
   for (const entry of entries) {
     const button = document.createElement('button')
     button.type = 'button'
-    button.className = 'write-entry'
+    button.className = entry.primary === true ? 'write-entry primary' : 'write-entry'
     button.textContent = entry.label
     if (entry.hint !== undefined) button.title = entry.hint
     button.addEventListener('click', () => { if (mayOpen()) openWriteView(host, key, entry.view, read) })

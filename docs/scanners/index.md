@@ -27,13 +27,13 @@ prints every failure in full, including each syntax error that failed a scan.
 Failed scanners contribute no fresh observation; healthy scanners still update the
 architecture.
 
-Core keeps curated file membership authoritative. Files already assigned to one component stay together. An explicit scanner source unit can associate unowned companion files with one component; other unknown files become singleton components. A drafted name match receives Code but stays a draft until `groma accept`.
+Core keeps curated file membership authoritative. Files already assigned to one component stay together. An explicit scanner source unit can associate unowned companion files with one component; other unknown files become singleton components. A scan never matches a file with a drafted part; `groma accept` does.
 
 The first scan with source files creates one system named from the project profile when no internal system is declared. This is groma.md's starting model; curation defines the actual system boundaries. Later scans reuse declared systems and never create additional systems from source roots. If several systems exist and a new file has no identifiable system, the scan reports the file as an error.
 
 Source roots do not establish application boundaries. Core collects placement evidence across scanners before choosing a parent. Existing ownership or a matching declared boundary can identify a container. [Execution-entry evidence](evidence.md#execution-entries-and-container-placement) can establish an application container automatically. Core merges facts about the same physical entry, places its own unambiguous components, and leaves shared or uncertain sources directly under their known system. These components appear in an **Unidentified container** group. File counts and scanner order do not settle conflicting placement.
 
-A rescan can complete a system-parented component's missing container placement. It preserves its ID, Code ownership, authored content, relationships and flows, rebasing Markdown links as its file moves. It never changes an existing container assignment or accepts a draft. No viewer-specific grouping or new stored metadata is needed.
+A rescan can complete a system-parented component's missing container placement. It preserves its ID, Code ownership, authored content, relationships and flows, rebasing Markdown links as its file moves. It never changes an existing container assignment or a draft. No viewer-specific grouping or new stored metadata is needed.
 
 New component titles use the source filename without its final extension.
 Identifier casing such as `ProposalService` is preserved; filename separators
@@ -54,6 +54,9 @@ runtime groups nearby changes and runs only those scanners; scanners that share
 a path run together.
 Changes received during analysis are queued, and scanner runs never overlap.
 
+Every scan of a scanner runs in a thread of its own, which ends with the scan, so
+an open viewer keeps answering meanwhile.
+
 The session retains each scanner's latest successful observation in memory.
 Each batch emits successful evidence, including unchanged scanners' observations,
 and all scanner failures. A failure removes that scanner's cached observation
@@ -67,8 +70,8 @@ The groma.md adapter sends them to core for reconciliation.
 
 `groma scan --watch` publishes after source changes; its first batch establishes
 the session baseline and updates architecture. Starting a watch does not scan
-or require source analysis to succeed. `groma view` and `groma web` run one scan
-before opening, then start a source watch session.
+or require source analysis to succeed. `groma web` runs one scan before it opens
+the map, `groma view` right after. Both keep a source watch session open.
 Source and architecture watch subscriptions are ready before viewer startup
 completes, so the first edit can update the open map.
 

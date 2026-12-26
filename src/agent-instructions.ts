@@ -26,7 +26,7 @@ export const firstScanAgentNote = 'This architecture is still its first scan: no
   + 'Ask the user whether they want you to curate it.'
 
 /** Guides printed by name; running the command without a name prints the index that routes to them. */
-export const agentGuideNames = ['inspect', 'structure', 'describe', 'relationships', 'backlog'] as const
+export const agentGuideNames = ['draft', 'inspect', 'structure', 'describe', 'relationships', 'backlog'] as const
 
 function guideSource(name: string): string | URL {
   return compiledAsset('docs', 'agent-instructions', `${name}.md`)

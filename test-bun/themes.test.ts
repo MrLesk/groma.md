@@ -58,7 +58,7 @@ test.concurrent('the picker offers exactly the enabled themes, and Auto shows th
     await disableTheme(root, 'dark')
     const themes = await loadThemes(root)
     const page = renderPage({
-      project: { title: 'Shop' }, world: { elements: [], relationships: [], flows: [] }, work: { items: [] }, pins: [],
+      project: { title: 'Shop' }, world: { elements: [], relationships: [], flows: [], drafts: [] }, work: { items: [] }, pins: [],
       revisions: [], revision: null, delivery: { kind: 'live' }, themes,
     } as unknown as WebBootPayload)
     const offered = [...page.matchAll(/class="[^"]*theme-option[^"]*"[^>]*data-theme-mode="([^"]+)"/g)].map(match => match[1])

@@ -127,6 +127,9 @@ declare no watch patterns, create no watchers and match no changed paths.
 observation, replacing this scanner's previous observation in the session.
 Unaffected scanners retain their evidence for core's combined view.
 
+Every scan runs in a thread of its own, which ends with the scan. groma.md loads
+the scanner anew each time, so a module variable keeps nothing for the next scan.
+
 ## Explicit source units
 
 `sourceUnits` is an optional array of `{ primary, files }`. Both fields use exact
