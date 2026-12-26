@@ -29,8 +29,12 @@ A trailing `draft:<draft-id>` marks a part, connection, or flow that only that
 draft plans, so no code for it exists yet. A relationship line reads
 `source -> target | description | technology`. The overview lifts each end to
 its actor or system; a drill-down names the stored endpoints, which can sit
-below the listed children. A flow step reads `n. source -> target | action`
-and names the element IDs at its ends. At a superproject root, a
+below the listed children. Under a relationship heading, `none recorded` means
+the map has no matching entry. The code may still contain calls or dependencies
+that the map does not show.
+
+A flow step reads `n. source -> target | action` and names the element IDs at
+its ends. At a superproject root, a
 `<key>::<id>` target that the combined map does not show answers with that
 project's local IDs; follow them with `groma --in <key> view <id> --plain`.
 

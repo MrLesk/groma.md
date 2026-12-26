@@ -58,9 +58,11 @@ test.concurrent('a file lists only the rows whose endpoint is that file, not the
 })
 
 test.concurrent('a file without relationship rows still answers with its owner and the owner record command', async () => {
-  const answer = await renderPlainRecord(plainViewFixture, 'src/routes/orders.ts', false, parseListWindow({}, []))
-  expect(answer.ok).toBe(true)
-  expect(answer.ok ? answer.text.trimEnd() : '').toEndWith('groma view orders')
+  const file = record(plainViewFixture, 'src/routes/orders.ts', false)
+  const text = await file({})
+  expect(blocks(text).filter(block => block.endsWith('\nnone recorded'))).toHaveLength(2)
+  expect(await file({ count: true })).toBe('0')
+  expect(text).toEndWith('groma view orders')
 })
 
 type Render = (input: ListWindowInput) => Promise<string>
