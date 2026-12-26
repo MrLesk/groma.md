@@ -242,7 +242,7 @@ groma:
 ```
 
 Any OKF reader sees the two categories. Groma reads the list on actors, systems,
-external systems, containers, components, groups, and flows. `groma view <id>`
+external systems, containers, components, groups, and flows. `groma view <id> --markdown`
 shows the record's own tags. A tag adds no C4 element, parent, or relationship.
 An element, group or flow has no `groma.tags` field, and there is no separate tag
 catalog.
@@ -730,7 +730,7 @@ to an existing group. `groma edit <group-id>` accepts `--title`, `--description`
 `--overview`, `--add-tags`, `--remove-tags`, `--color`, and `--icon`. `groma edit <component-id> --group <group-id>` puts a component
 in an existing group and takes it out of the group it was in; `--ungroup` only
 takes it out. `groma remove <group-id>` deletes the record and leaves its
-members in place. `groma view <group-id>` prints the record.
+members in place. `groma view <group-id> --markdown` prints the record.
 
 Other commands keep every group loadable and its Members list current:
 

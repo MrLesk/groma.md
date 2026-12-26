@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'bun:test'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -66,13 +66,14 @@ test.concurrent('the terminal shows the first-scan notice only on a live first s
   assert.ok(withScanners('error').includes('About the scanners'))
 })
 
-test.concurrent('setup directs agents to the plain map and keeps changes in the CLI', async () => {
+test.concurrent('setup gives agents the default view and the command for full records', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-first-scan-agents-'))
   try {
     await initializeAgentInstructions(root)
-    assert.ok((await readFile(path.join(root, 'AGENTS.md'), 'utf8'))
-      .includes('`groma view --plain`'))
-    assert.match(await readFile(path.join(root, 'AGENTS.md'), 'utf8'), /`groma\/` only with the `groma` CLI/)
+    const instructions = await readRelative(root, 'AGENTS.md')
+    assert.ok(instructions.includes('`groma view`'))
+    assert.ok(instructions.includes('`groma view <id> --markdown`'))
+    assert.match(instructions, /`groma\/` only with the `groma` CLI/)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -100,7 +101,7 @@ test.concurrent('startup refreshes only older instructions in the selected proje
     await initializeGroma(shop, { projectName: 'Shop', directory: 'groma' })
     const installed = (await readRelative(shop, 'AGENTS.md')).trim()
     await writeTree(shop, {
-      'AGENTS.md': `${header}${block('0.0.1')}\nFooter`,
+      'AGENTS.md': `${header}${block('2.0.0')}\nFooter`,
       'CLAUDE.md': block('999.0.0'),
     })
     await run(workspace, '--in', 'shop', 'agent-instructions')

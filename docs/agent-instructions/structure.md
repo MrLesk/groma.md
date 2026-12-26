@@ -48,9 +48,9 @@ flat plate. The terminal draws a stable component and its details say `virtual`.
 | `groma remove <id>` | an actor, external system, virtual component, or empty system/container |
 
 A group ID is the container's ID followed by the kebab-case group name, such as
-`api-order-checks`. `groma view --plain <component>` shows it as
-`group:<group-id>`, and `groma view <group-id>` prints the group's record. To
-remove a scanned component, delete its source files and run `groma scan` first.
+`api-order-checks`. `groma view <component>` shows it as
+`group:<group-id>`. Use `groma view <group-id> --markdown` for the group's
+record. To remove a scanned component, delete its source files and run `groma scan` first.
 Removal refuses while flows, incoming relationships, children, or a draft
 depend on the element.
 
