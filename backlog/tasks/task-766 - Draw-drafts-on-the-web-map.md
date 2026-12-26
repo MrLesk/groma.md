@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-24T22:49:07Z'
-updated_date: '2026-12-26T00:14:38Z'
+updated_date: '2026-12-26T00:38:56Z'
 field_updated_at:
   status: '2026-12-25T20:07:05.955Z'
   assignee: '2026-12-25T20:07:05.955Z'
-  content: '2026-12-26T00:14:38.067Z'
+  content: '2026-12-26T00:38:56.316Z'
 labels: []
 milestone: m-7
 dependencies:
@@ -142,10 +142,10 @@ Where it belongs. OKF: a drawn draft is the page that `groma draft` stores today
 
 1. A part stays where it was put (`src/sheet/drafts/`). Laying a map again with the places it recorded moved drafted parts in 173 of 420 random steps, because every later part pushed the earlier ones again. New rule: a part with a place stands exactly there. Whatever is in its way moves aside, together with everything of its kind beyond one line. Parts without a place are inserted as before and never push a placed one. A place counts from the corner of what the part stands in, so a group has a place too and its members count from the group. The island that all people share, and the one of all external systems, has a place under its key as long as only drafts put parts on it. `placesOf` reads the places of a draft from a map, and the map can make room for the one part that was just put down. The layout sorts names in one fixed order, so every browser lays the map like the server does.
 2. Editing steps without a screen (`src/drafts/edit.ts`): add, change, move, connect, change a connection, remove. Each takes a draft and returns another one, so undo is a list of drafts. Removing a part removes what stands on it, its connections, its places and the flows through it, so the page can always be stored. While drawing, new parts have internal ids.
-3. Save (`src/drafts/store.ts`, POST /draft). The browser sends the draft as data. The server gives the new parts ids from their names, checks that the existing parts still exist, writes the page and stores it with the checks that `groma draft` uses. It refuses when the stored plan changed since the drawing began, and when a new draft has the name of another one. A changed plan takes the approval back, a moved part does not: that rule exists.
-4. Web map (`src/viewers/web/drawing/`): `control.ts` is the only thing the page talks to. `bar.ts` holds the tools, undo, redo, the name, Cancel and Save, and opens with names on hover. `hand.ts` draws what hangs at the pointer and tells which surface takes it. `gestures.ts` puts down, connects and picks up. `name-tag.ts` asks for a name in place. `pane.ts` holds the fields of the selected part, connection or draft. The browser lays the map after each step with the functions the server uses, so the map on screen is the map that Save stores.
+3. Save (`storeDrawing` in `src/drafts/store.ts`, POST /draw). The browser sends the draft as data. The server gives the new parts ids from their names (`src/drafts/drawn.ts`), checks that the existing parts still exist, writes the page, reads it back with the checks that `groma draft` uses and stores it. It refuses when the stored plan changed since the drawing began, and when another draft has the same name. A part that was built meanwhile is built in the drawing too. A changed plan takes the approval back, a moved part does not: that rule exists.
+4. Web map (`src/viewers/web/drawing/`). `control.ts` begins and ends a drawing and connects its parts; it is the only thing the page talks to. `session.ts` keeps the versions of the draft and lays the map for each. `tools.ts` and `keys.ts` say which tools there are. `bar.ts` holds them with undo, redo, the name, Cancel and Save, and `bar-names.ts` opens it with names on hover. `gestures.ts` puts down, connects and picks up, and `hand.ts` tells which surface takes the part and what comes along (`pieces.ts` cuts it out of the map). `name-tag.ts` asks for a name in place. `pane.ts` and `facts-form.ts` hold the fields of the selected part, connection or draft, and `grouping.ts` puts a component into a group. The browser lays the map after each step with the functions the server uses, so the map on screen is the map that Save stores.
 5. Entries: Draw beside Drafts in the toolbar (draws in the open draft, or in a new one), New draft in the Drafts menu, Draw on the card of an empty project. Only on the current revision of a writable map of one project. Combined maps get no Draw.
-6. Docs: the write rule and the table of writes in `docs/viewers/web/index.md`, places in `docs/component-markdown.md`, one sentence in `docs/agent-instructions/draft.md`, keys under Help.
+6. Docs: a section on drawing, the write rule and the table of writes in `docs/viewers/web/index.md`, places in `docs/component-markdown.md`, one sentence in `docs/agent-instructions/draft.md`, keys under Help.
 
 Tests (rule, wrong result, gap):
 - Places (criterion 3): after a part is put down, renamed or moved in a crowded map, laying the map again with its places gives the same map. Wrong result: parts drift with every load. Today's test lays a page once and never records places.
