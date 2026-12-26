@@ -161,6 +161,13 @@ test.concurrent('what a person placed stays there while the map around it makes 
   }
 })
 
+test.concurrent('the parts that people placed stand in the same places in whichever order the pages of their drafts come', () => {
+  // The agent makes the island of all people so wide that it reaches the bank.
+  const staff = draftOf([planned('agent', 'actor')], [], { id: 'staff', places: { agent: [19, 2] } })
+  const money = draftOf([planned('bank', 'system')], [], { id: 'money', places: { bank: [4, 10] } })
+  assert.deepEqual(rectsOf(sceneOf(shop(), money, staff)), rectsOf(sceneOf(shop(), staff, money)))
+})
+
 test.concurrent('a part without a place makes no placed part move', () => {
   const rows = [0, 1, 2, 3]
   const grid = rows.flatMap(row => rows.map(column => [`part-${row}-${column}`, [4 + 9 * column, 4 + 7 * row]] as const))

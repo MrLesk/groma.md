@@ -15,8 +15,8 @@ export interface Layer {
   world: ArchitectureGraph
   /** Where a person put some of them. */
   places: Places
-  /** The one that a person puts down right now. Its place is a wish, and the rest of its draft gives way to it. */
-  arrival?: string
+  /** What a person puts down right now. Its place is a wish, and everything that its draft placed gives way to it. */
+  arrival?: { key: string; givesWay: Places }
 }
 
 /** A part that a person puts down on the map of a draft, and the draft it belongs to. */
@@ -64,27 +64,38 @@ export function todaysLayer(world: AnnotatedArchitectureModel): Layer {
 }
 
 /**
- * What a draft asks for, as if none of it were built: the page alone says how large a part is and what it connects to.
- * So the plan keeps its arrangement while its parts are built one after another.
+ * The places of some drafts together. People share one island, so two drafts can both say where it stands, and so can two
+ * for external systems. Then the place further from the corner holds: making room only ever moved the island that way.
  */
-function draftLayer({ id: draft, parts, connections, places, project }: ArchitectureDraft, world: ArchitectureGraph, arrival?: Arrival): Layer {
-  const ids = new Set(askedParts(parts).map(part => part.id))
-  const elements = world.elements.map(element =>
-    ids.has(element.representationId) && element.kind === 'component' ? { ...element, origin: 'draft' as const, code: [] } : element)
-  const relationships = connections.map((connection, index): AnnotatedRelationship =>
-    ({ ...connection, id: `${draft}:${index}`, connections: [], origin: 'draft' }))
-  const islands = new Set(world.elements.filter(element => element.parent === null).map(element => element.id))
-  // The islands of a project stand elsewhere on a combined map, so there only the places on them count.
-  const isUsed = ([id]: [string, unknown]): boolean => project === undefined || !islands.has(id)
-  return {
-    ids, world: { ...world, elements, relationships },
-    places: Object.fromEntries(Object.entries(places).filter(isUsed)),
-    ...(arrival?.draft === draft ? { arrival: arrival.part } : {}),
-  }
+function placesOf(drafts: readonly Places[]): Places {
+  const steps = ([, [east, south]]: [string, [number, number]]): number => east + south
+  return Object.fromEntries(drafts.flatMap(places => Object.entries(places)).sort((one, other) => steps(one) - steps(other)))
 }
 
-/** A layer for each draft. Those that a person placed come last, so everything else gives way to them. */
-export function draftLayers(world: AnnotatedArchitectureModel, arrival?: Arrival): Layer[] {
-  const isPlaced = ({ places }: Layer): number => Object.keys(places).length > 0 ? 1 : 0
-  return world.drafts.map(draft => draftLayer(draft, world, arrival)).sort((one, other) => isPlaced(one) - isPlaced(other))
+/**
+ * What some drafts ask for, as if none of it were built: the pages alone say how large a part is and what it connects to.
+ * So a plan keeps its arrangement while its parts are built one after another.
+ */
+function layerOf(drafts: readonly ArchitectureDraft[], world: ArchitectureGraph): Layer {
+  const ids = new Set(drafts.flatMap(({ parts }) => askedParts(parts)).map(part => part.id))
+  const elements = world.elements.map(element =>
+    ids.has(element.representationId) && element.kind === 'component' ? { ...element, origin: 'draft' as const, code: [] } : element)
+  const relationships = drafts.flatMap(({ id, connections }) => connections.map((connection, index): AnnotatedRelationship =>
+    ({ ...connection, id: `${id}:${index}`, connections: [], origin: 'draft' })))
+  const islands = new Set(world.elements.filter(element => element.parent === null).map(element => element.id))
+  // The islands of a project stand elsewhere on a combined map, so there only the places on them count.
+  const usedPlaces = ({ places, project }: ArchitectureDraft): Places =>
+    Object.fromEntries(Object.entries(places).filter(([id]) => project === undefined || !islands.has(id)))
+  return { ids, world: { ...world, elements, relationships }, places: placesOf(drafts.map(usedPlaces)) }
+}
+
+/**
+ * The drafts that Groma arranges come one after another. Those with places come last and all at once: everything else gives
+ * way to what a person placed, and no part stands elsewhere because the pages come in another order.
+ */
+export function draftLayers({ drafts, ...world }: AnnotatedArchitectureModel, arrival?: Arrival): Layer[] {
+  const isPlaced = ({ places }: ArchitectureDraft): boolean => Object.keys(places).length > 0
+  const own = drafts.find(({ id }) => id === arrival?.draft)
+  const placed = { ...layerOf(drafts.filter(isPlaced), world), ...(arrival && own ? { arrival: { key: arrival.part, givesWay: own.places } } : {}) }
+  return [...drafts.filter(draft => !isPlaced(draft)).map(draft => layerOf([draft], world)), placed]
 }

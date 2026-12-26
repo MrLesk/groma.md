@@ -49,12 +49,12 @@ function putAt(box: Box, surface: Box, places: Places): void {
  * Stands new boxes on a surface. Those with a place take it, and what is in their way moves aside. The others wait,
  * because Groma finds their place among everything else.
  */
-function receive(surface: Box, arrivals: readonly Box[], layer: Layer, waiting: Piece[]): void {
-  for (const arrival of arrivals) {
-    const { partners } = connectionsOf(arrival, layer.world.relationships)
-    const box = preparedFor(arrival, layer, waiting)
+function receive(surface: Box, newBoxes: readonly Box[], layer: Layer, waiting: Piece[]): void {
+  for (const newBox of newBoxes) {
+    const { partners } = connectionsOf(newBox, layer.world.relationships)
+    const box = preparedFor(newBox, layer, waiting)
     const key = placeKey(box)
-    if (key in layer.places && key !== layer.arrival) {
+    if (key in layer.places && key !== layer.arrival?.key) {
       putAt(box, surface, layer.places)
       stand(box, surface)
     } else waiting.push({ box, holder: surface.key, partners })
@@ -85,10 +85,10 @@ function nextPiece(waiting: readonly Piece[], map: Boxes, arrival: string | unde
 
 function layPiece(map: Boxes, { box, holder: key, partners }: Piece, { places, arrival }: Layer): void {
   const holder = map.get(key)!
-  if (placeKey(box) === arrival) {
+  if (placeKey(box) === arrival?.key) {
     // Nothing of its draft is fixed now, so the draft makes room like the rest of the map.
-    for (const other of map.values()) if (placeKey(other) in places) other.placed = false
-    const [east, south] = places[arrival]!
+    for (const other of map.values()) if (placeKey(other) in arrival.givesWay) other.placed = false
+    const [east, south] = places[arrival.key]!
     insert(holder, box, { gx: holder.item.rect.gx + east, gy: holder.item.rect.gy + south }, true)
   } else insert(holder, box, wishFor(holder, box, partners.flatMap(partner => map.get(partner) ?? [])))
   enter(map, box)
@@ -126,15 +126,15 @@ function layOver(map: Boxes, layer: Layer, arranged: Boxes): void {
   // The innermost surfaces come first, so each has its size before anything takes its place beside it.
   for (const box of [...arranged.values()].reverse()) {
     const surface = map.get(box.key)
-    const arrivals = box.contents.filter(part => !map.has(part.key))
-    if (surface === undefined || arrivals.length === 0) continue
-    const isPlaced = arrivals.flatMap(withContents).some(part => placeKey(part) in layer.places)
+    const newBoxes = box.contents.filter(part => !map.has(part.key))
+    if (surface === undefined || newBoxes.length === 0) continue
+    const isPlaced = newBoxes.flatMap(withContents).some(part => placeKey(part) in layer.places)
     if (surface.contents.length === 0 && !isPlaced) fillEmpty(surface, box)
-    else receive(surface, arrivals, layer, waiting)
+    else receive(surface, newBoxes, layer, waiting)
     enter(map, surface)
   }
   while (waiting.length > 0) {
-    const next = nextPiece(waiting, map, layer.arrival)
+    const next = nextPiece(waiting, map, layer.arrival?.key)
     waiting.splice(waiting.indexOf(next), 1)
     layPiece(map, next, layer)
   }

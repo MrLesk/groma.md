@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-24T22:49:07Z'
-updated_date: '2026-12-26T00:50:03Z'
+updated_date: '2026-12-26T01:11:35Z'
 field_updated_at:
   status: '2026-12-25T20:07:05.955Z'
   assignee: '2026-12-25T20:07:05.955Z'
-  content: '2026-12-26T00:50:03.815Z'
+  content: '2026-12-26T01:11:35.987Z'
 labels: []
 milestone: m-7
 dependencies:
@@ -103,6 +103,8 @@ modified_files:
   - src/naming.ts
   - src/viewers/web/atoms/text.ts
   - test-bun/web-drawing.test.ts
+  - src/sheet/route/graph.ts
+  - test-bun/sheet-route.test.ts
 priority: medium
 type: feature
 ordinal: 796000

@@ -46,10 +46,10 @@ function take({ mover, axis, by }: Step, box: Box, surface: Box): void {
   for (const other of movers) moveAlong(other, axis, by)
 }
 
-/** The boxes of a surface that have a place, from its corner outwards. */
-function placedOn(surface: Box): Box[] {
-  const fromCorner = (box: Box): number => box.item.rect.gx + box.item.rect.gy
-  return surface.contents.filter(box => box.placed).sort((one, other) => fromCorner(one) - fromCorner(other))
+/** The boxes of a surface from its corner outwards. So only where they stand decides which one moves, not which came first. */
+function fromCorner(surface: Box): Box[] {
+  const steps = ({ item: { rect } }: Box): number => rect.gx + rect.gy
+  return surface.contents.toSorted((one, other) => steps(one) - steps(other) || one.item.rect.gx - other.item.rect.gx)
 }
 
 /**
@@ -57,12 +57,13 @@ function placedOn(surface: Box): Box[] {
  * corner, and always away from it. So no two boxes push each other in turn, and this ends.
  */
 export function settle(surface: Box): void {
-  const placed = placedOn(surface)
+  const boxes = fromCorner(surface)
+  const placed = boxes.filter(box => box.placed)
   const cost = ({ mover, by }: Step): number => mover === undefined ? by : by * PLACE_WORTH
   let index = 0
   while (index < placed.length) {
     const box = placed[index]!
-    const others = inTheWay(groundOf(box), surface.contents.filter(other => other !== box), LEAST_ROOM)
+    const others = inTheWay(groundOf(box), boxes.filter(other => other !== box), LEAST_ROOM)
     if (others.length === 0) {
       index += 1
       continue

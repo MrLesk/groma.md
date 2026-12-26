@@ -227,6 +227,21 @@ test.concurrent('facing ports in a narrow gap keep distinct exits for both relat
   }
 })
 
+test.concurrent('a port whose track meets no line it can turn onto is joined to the lines around it', () => {
+  const building = (key: string, gx: number, gy: number): [string, Endpoint] => [key, { key, kind: 'building', rect: { gx, gy, w: 3, d: 2 } }]
+  const slab: [string, Endpoint] = ['slab', { key: 'slab', kind: 'slab', rect: { gx: 0, gy: 0, w: 10, d: 4 } }]
+  const worlds = {
+    // The middle of the free ground beside the slab is exactly where its port ends.
+    'the only line runs through the port itself': [slab, building('beside', 13, 1), building('target', 20, 1)],
+    // The track passes the top of the target, whose port can only be entered from above.
+    'a port of the target lies across the track': [slab, building('before', -3, 1), building('target', 20, 2.5)],
+  }
+  for (const [world, endpoints] of Object.entries(worlds)) {
+    const request = { id: 'route', source: 'slab', target: 'target', description: '', origin: 'observed' as const }
+    assert.doesNotThrow(() => routeAll(new Map(endpoints), [request]), world)
+  }
+})
+
 test.concurrent('connected elements choose ports independently of their owner surfaces', () => {
   const routeTo = (targetY: number) => routeAll(new Map<string, Endpoint>([
     ['west-owner', { key: 'west-owner', kind: 'slab', rect: { gx: 0, gy: 4, w: 8, d: 8 } }],
