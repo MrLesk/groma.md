@@ -72,12 +72,15 @@ class PageWriter {
     return elementLink(this.draft.sourceFilename, { id, title, sourceFilename: sourceFilename! })
   }
 
-  /** The name of a part at one end of an arrow. Two new parts with one name are told apart by their ids. */
+  /** A bold name can refer to both planned and already built parts on this page. */
   end(id: string): string {
     const planned = this.draft.parts.filter(part => part.state === 'planned')
     const part = planned.find(candidate => candidate.id === id)
     if (part === undefined) return this.link(id)
-    const isOnly = planned.every(other => other === part || !sameName(other.title, part.title))
+    const isOnly = this.draft.parts.every(other => {
+      if (other.state === 'built') return !sameName(this.current.byId.get(other.id)!.title, part.title)
+      return other.state !== 'planned' || other === part || !sameName(other.title, part.title)
+    })
     return isOnly ? `**${escapedTitle(part.title)}**` : `\`${id}\``
   }
 
