@@ -257,6 +257,10 @@ export class GromaFileSystem {
     return existsSync(this.absolute(relative))
   }
 
+  requireVacant(sourceFilename: string): void {
+    if (this.exists(this.relative(sourceFilename))) throw new Error(`Cannot create ${sourceFilename}: the file already exists.`)
+  }
+
   /** OKF leaves names that start with a dot out of a bundle. Groma's own lock and state folder are such names. */
   async list(relative: string): Promise<Dirent[]> {
     const entries = await readdir(this.absolute(relative), { withFileTypes: true })

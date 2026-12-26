@@ -18,17 +18,26 @@ import { draftPageText } from './write-page.ts'
  */
 
 /** Turns the planned rows of a superproject into lines of a page, which an architecture write also saves. */
-export async function withOldRowsOnPage({ root, linkIndex }: LoadedSuperproject, stored: StoredDrafts): Promise<StoredDrafts> {
+export async function withOldRowsOnPage(
+  { root, linkIndex }: LoadedSuperproject, stored: StoredDrafts, pendingUpgrades?: Array<() => Promise<void>>,
+): Promise<StoredDrafts> {
   const document = await readRelationshipsFile(root)
   const rows = document === undefined ? [] : oldDraftRows([document], aliasedSuperElements(linkIndex))
   if (document === undefined || rows.length === 0) return stored
   const page = pageForOldRecords(UNNAMED_DRAFT.id, root, stored)
   for (const row of rows) addOldRow(page, row, storedOwner(linkIndex, row.source), storedOwner(linkIndex, row.target))
   const record = { sourceFilename: page.sourceFilename, markdown: draftPageText(page, stored.current) }
-  await GromaFileSystem.open(root).withRead(async underWriteLock => {
+  const filesystem = GromaFileSystem.open(root)
+  await filesystem.withRead(async underWriteLock => {
     if (!underWriteLock) return
-    await writeDocument(root, record.sourceFilename, record.markdown)
-    await writeDocument(root, document.sourceFilename, withoutDraftRows(await recordText(root, document)))
+    const exists = stored.records.some(page => page.sourceFilename === record.sourceFilename)
+    if (!exists) filesystem.requireVacant(record.sourceFilename)
+    const save = async () => {
+      await writeDocument(root, record.sourceFilename, record.markdown)
+      await writeDocument(root, document.sourceFilename, withoutDraftRows(await recordText(root, document)))
+    }
+    if (pendingUpgrades) pendingUpgrades.push(save)
+    else await save()
   })
   return { ...stored, records: [...stored.records.filter(other => other.sourceFilename !== record.sourceFilename), record] }
 }
