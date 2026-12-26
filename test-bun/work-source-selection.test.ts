@@ -179,13 +179,19 @@ test.concurrent('a plugin id shared by a scanner and a work source is refused wh
 })
 
 /**
- * Runs the interactive wizard with every prompt answered; `installBacklog` answers the Backlog.md install question.
+ * Runs the interactive wizard with every prompt answered.
  * The `backlog` CLI exists and Backlog.md is not initialized unless overridden.
  */
-async function runWizard(root: string, overrides: Partial<InitCommandDependencies>, installBacklog = false) {
+async function runWizard(
+  root: string,
+  overrides: Partial<InitCommandDependencies>,
+  { installBacklog = false, upgrade = true } = {},
+) {
   const errors: string[] = []
   const asked: string[] = []
+  let upgradeOffered = false
   const ui: InitCommandUi = {
+    confirmUpgrade: async () => { upgradeOffered = true; return upgrade },
     cancel() {}, intro() {}, note() {}, outro() {}, error: message => { errors.push(message) },
     confirmInit: async () => true, confirmOpenWeb: async () => false, confirmScan: async () => false,
     confirmBacklogInstall: async () => { asked.push('install Backlog.md'); return installBacklog },
@@ -196,8 +202,22 @@ async function runWizard(root: string, overrides: Partial<InitCommandDependencie
     ui, gitInitialized: async () => true, setupScanners: async () => true,
     backlogAvailable: () => true, backlogInitialized: async () => false, ...overrides,
   })
-  return { asked, errors, outcome }
+  return { asked, errors, outcome, upgradeOffered }
 }
+
+test.concurrent('declining a format change leaves the old bundle intact and accepting it only asks once', async () => {
+  const root = await project()
+  try {
+    const index = path.join(root, 'groma/index.md')
+    const original = await readFile(index, 'utf8')
+    const declined = await runWizard(root, {}, { upgrade: false })
+    expect(declined.outcome).toBe('cancelled')
+    expect(await readFile(index, 'utf8')).toBe(original)
+    expect((await runWizard(root, {})).upgradeOffered).toBe(true)
+    expect(await readFile(index, 'utf8')).toContain('okf_version: "0.3"')
+    expect((await runWizard(root, {})).upgradeOffered).toBe(false)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
 
 test.concurrent('browser setup initializes a named board with the noninteractive Backlog options', async () => {
   const root = await project()
@@ -240,7 +260,7 @@ test.concurrent('without the Backlog.md CLI, groma init offers to install it and
   const root = await project('empty-project')
   let added = 0
   try {
-    const { asked } = await runWizard(root, { backlogAvailable: () => false, addBacklog: async () => { added++ } }, false)
+    const { asked } = await runWizard(root, { backlogAvailable: () => false, addBacklog: async () => { added++ } })
     expect(asked).toEqual(['install Backlog.md'])
     expect(added).toBe(0)
   } finally { await rm(root, { recursive: true, force: true }) }
@@ -265,7 +285,7 @@ for (const installed of [true, false]) {
     const root = await project()
     let added = 0
     try {
-      const { asked, outcome } = await runWizard(root, { backlogAvailable: () => installed, addBacklog: async () => { added++ } }, true)
+      const { asked, outcome } = await runWizard(root, { backlogAvailable: () => installed, addBacklog: async () => { added++ } }, { installBacklog: true })
       expect({ added, asked, outcome }).toEqual({ added: 0, asked: [], outcome: 'completed' })
     } finally { await rm(root, { recursive: true, force: true }) }
   })

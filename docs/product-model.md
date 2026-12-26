@@ -9,7 +9,7 @@ only writer of architecture element and draft files. The project owner
 controls the project title, optional concise description, and long overview in
 `groma/project.md`, directly or through the web map. The
 [architecture Markdown contract](component-markdown.md) defines the strict OKF
-v0.2 groma.md profile.
+v0.3 groma.md profile.
 
 ## What you do
 
@@ -312,7 +312,8 @@ untouched until something is built.
    nothing, and the command names every such line with the form that works.
 2. **Approve it.** A person approves the whole page, in its pane on the browser
    map or with `groma draft --approve <draft-id>`. A later change to the plan
-   needs a new approval. Moving a part on the map changes no plan.
+   needs a new approval. Moving a part on the map changes no plan. Approval
+   records agreement. It starts no build and removes no parts.
 3. **Build it.** The code is written in source, for example through Backlog
    tasks that reference the drafted parts.
 4. **Accept what was built.** `groma accept <part-id> <found...>` says which
@@ -320,7 +321,9 @@ untouched until something is built.
    not know a file. The part becomes a record with the ID, name, text and look
    of the plan, what the scan had found is folded into it, and its line on the
    page says `(built)`. The surfaces it stands on are built with it. A person or
-   an external system needs no code.
+   an external system needs no code. The progress count only covers parts
+   that need code. A scan can find a file with the same name as a planned
+   part. Check the match with `groma find <name> --plain` before linking it.
 
 Planned connections and flows stay dashed until the real ones exist:
 relationship rows come from scans and `groma add relation`, and flows from

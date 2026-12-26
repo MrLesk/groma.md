@@ -44,9 +44,23 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
   const onMap = (at: Point): Point => fromPane(at, camera.current)
   const cellUnder = (at: Point) => cellAt(onMap(at), motion.pose)
 
-  function takesConnection(id: string): boolean {
-    const part = session.now.world.elements.find(element => element.id === id)
-    return part !== undefined && canConnect(part) && isUsable(session.now, id)
+  /** The same set lights the roofs and decides which ends a drag can use. */
+  const endpoints = new Set<string>()
+  function showEndpoints(source?: string): void {
+    for (const roof of map.svg.querySelectorAll<SVGGElement>('.building[data-id]')) {
+      const id = roof.dataset.id!
+      roof.classList.toggle('endpoint', id !== source && endpoints.has(id))
+    }
+  }
+
+  function connectMode(active: boolean): void {
+    endpoints.clear()
+    if (active) {
+      for (const part of session.now.world.elements) {
+        if (canConnect(part) && isUsable(session.now, part)) endpoints.add(part.id)
+      }
+    }
+    showEndpoints()
   }
 
   /** The middle of a roof, where a line starts and ends. */
@@ -89,6 +103,7 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
 
   function choose(next: Tool): void {
     letGo()
+    if (tool === 'connect' || next === 'connect') connectMode(next === 'connect')
     tool = next
     const part = partOf(next)
     if (part !== undefined) held = { hand: takeInHand(newPart(session.nextId(), part, null), session.now, session.nextId) }
@@ -112,13 +127,16 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
     move(point, overId) {
       pointer = point
       if (held !== undefined && 'source' in held) {
-        const lands = overId !== undefined && overId !== held.source && takesConnection(overId)
+        const lands = overId !== undefined && overId !== held.source && endpoints.has(overId)
         held = { source: held.source, ...(lands ? { target: overId } : {}) }
       }
       paint()
     },
     drop: () => { if (held !== undefined) drop() },
-    cancel: letGo,
+    cancel() {
+      letGo()
+      if (tool === 'connect') showEndpoints()
+    },
   }
 
   const mapTool: MapTool = {
@@ -133,8 +151,10 @@ export function createGestures(session: DrawingSession, { map, camera, motion }:
     drag(targetId, start) {
       if (targetId === undefined) return undefined
       const part = plannedPart(session.now.draft, targetId)
-      if (tool === 'connect' && takesConnection(targetId)) held = { source: targetId }
-      else if (tool === 'select' && part !== undefined) {
+      if (tool === 'connect' && endpoints.has(targetId)) {
+        held = { source: targetId }
+        showEndpoints(targetId)
+      } else if (tool === 'select' && part !== undefined) {
         held = { hand: takeInHand(part, session.now, session.nextId, cellUnder(start)) }
         map.lift(new Set(partWithContents(session.now.draft, part.id).map(({ id }) => id)))
       } else return undefined
@@ -166,6 +186,8 @@ export const gesturesCss = `
   #map .in-hand .slab.planned > .face.top, #map .in-hand .island.planned > .ground { fill: color-mix(in srgb, var(--paper) 88%, transparent); }
   #map .lifted { opacity: .22; }
   #map .lifted .lifted { opacity: 1; }
+  #map .building.endpoint:not(.lit) :is(.face.top, .outline) { stroke: var(--highlight); stroke-width: 2px; }
+  #map .building.endpoint:not(.lit) :is(.face.top, .hollow) { fill: color-mix(in srgb, var(--highlight) 18%, var(--paper)); }
   #map .line-in-hand { fill: none; stroke: var(--ink); stroke-width: 1.8px; stroke-dasharray: 7 5; }
   #map .line-in-hand.lands { stroke: var(--highlight); }
 `

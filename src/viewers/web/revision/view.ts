@@ -1,6 +1,6 @@
 import { NARROW_HEADER } from '../atoms/chrome.ts'
 import { escaped } from '../atoms/escape.ts'
-import type { WebPayload, WebRevision } from '../payload.ts'
+import type { WebBootPayload, WebPayload, WebRevision } from '../payload.ts'
 
 /** Which revision field is the commit search: the browsed one, or an endpoint of a comparison. */
 export type RevisionField = 'revision' | 'from' | 'to'
@@ -130,20 +130,31 @@ export function revisionOptions(revisions: WebPayload['revisions'], held: string
 }
 
 /** What a field shows of its revision: the commit message, and the short name a narrow header shows instead. */
-function revisionLabel(revision: WebRevision | null): string {
+function revisionLabel(revision: WebRevision | null, singleSnapshot = false): string {
+  const subject = revision?.subject ?? 'Current working tree'
   const name = revision === null ? 'Working tree' : revision.tag ?? revision.shortId
-  return `<span class="revision-message">${escaped(revision?.subject ?? 'Current working tree')}</span><span class="revision-name">${escaped(name)}</span><span class="chevron" aria-hidden="true"></span>`
+  const message = singleSnapshot ? snapshotTitle(revision) : subject
+  return `<span class="revision-message">${escaped(message)}</span><span class="revision-name">${escaped(singleSnapshot ? 'Read-only snapshot' : name)}</span><span class="chevron" aria-hidden="true"></span>`
 }
 
-function revisionField(field: RevisionField, revision: WebRevision | null): string {
-  return `<button class="revision-field" type="button" data-field="${field}" title="${escaped(revisionTitle(revision))}">${revisionLabel(revision)}</button>`
+function snapshotTitle(revision: WebRevision | null): string {
+  return revision === null ? 'Read-only snapshot' : `Read-only snapshot · ${revision.subject}`
+}
+
+function revisionField(field: RevisionField, revision: WebRevision | null, singleSnapshot = false): string {
+  const title = singleSnapshot ? snapshotTitle(revision) : revisionTitle(revision)
+  return `<button class="revision-field" type="button" data-field="${field}" title="${escaped(title)}">${revisionLabel(revision, singleSnapshot)}</button>`
 }
 
 const versus = '<span class="revision-vs">vs.</span>'
 
+export function isSingleSnapshot(boot: WebBootPayload): boolean {
+  return boot.delivery.kind === 'published' && boot.revisions.length < 2
+}
+
 /** One field while browsing; start and destination around "vs." while comparing. */
-export function revisionFields(payload: WebPayload): string {
-  return payload.comparison === undefined ? revisionField('revision', payload.revision)
+export function revisionFields(payload: WebPayload, singleSnapshot: boolean): string {
+  return payload.comparison === undefined ? revisionField('revision', payload.revision, singleSnapshot)
     : revisionField('from', payload.comparison.from) + versus + revisionField('to', payload.revision)
 }
 
@@ -153,9 +164,9 @@ export function pendingPairFields(destination: WebRevision | null): string {
 }
 
 export function snapshotNotice(revision: WebRevision | null): string {
-  const metadata = revision === null ? '<strong>Current working tree</strong>'
+  const metadata = revision === null ? '<strong>Read-only snapshot</strong>'
     : `<strong>${escaped(revision.subject)}</strong><span class="revision-meta"><code>${revision.shortId}</code><time datetime="${revision.date}">${revision.date}</time></span>${revision.body === '' ? '' : `<p>${escaped(revision.body)}</p>`}`
-  return `<div class="revision-snapshot">${metadata}</div><div class="revision-notice">No other revisions are available in this static Groma.</div>`
+  return `<div class="revision-snapshot">${metadata}</div><div class="revision-notice">This export contains only one revision.</div>`
 }
 
 /** One project the multi-project view offers in its revision field. */
@@ -192,6 +203,6 @@ export function revisionProjectControl(projects: readonly RevisionProject[], his
   return `<details class="time-machine"><summary id="revision" class="chrome-field" aria-label="Revision">${historyIcon}<span class="revision-field">${revisionLabel(null)}</span><span class="revision-prompt">Choose a project…</span></summary><div class="anchored-popover animated revision-menu">${options}</div></details>`
 }
 
-export function revisionControl(payload: WebPayload, icons: { history: string, loader: string }): string {
-  return `<div class="time-machine"><div id="revision" class="chrome-field" role="group" aria-label="Revision">${icons.history}${icons.loader}<span class="revision-fields">${revisionFields(payload)}</span><input class="revision-search" type="search" aria-label="Find revision by commit ID or message" autocomplete="off" spellcheck="false" hidden><span class="revision-compare" hidden>or<button type="button" data-action="compare">compare 2 revisions</button></span></div><div class="anchored-popover animated revision-menu" hidden><div class="revision-error revision-notice" role="alert" hidden></div><div class="revision-results"></div></div><button id="end-comparison" class="chrome-button" type="button" aria-label="End comparison" title="End comparison" hidden>×</button></div>`
+export function revisionControl(payload: WebBootPayload, icons: { history: string, loader: string }): string {
+  return `<div class="time-machine"><div id="revision" class="chrome-field" role="group" aria-label="Revision">${icons.history}${icons.loader}<span class="revision-fields">${revisionFields(payload, isSingleSnapshot(payload))}</span><input class="revision-search" type="search" aria-label="Find revision by commit ID or message" autocomplete="off" spellcheck="false" hidden><span class="revision-compare" hidden>or<button type="button" data-action="compare">compare 2 revisions</button></span></div><div class="anchored-popover animated revision-menu" hidden><div class="revision-error revision-notice" role="alert" hidden></div><div class="revision-results"></div></div><button id="end-comparison" class="chrome-button" type="button" aria-label="End comparison" title="End comparison" hidden>×</button></div>`
 }

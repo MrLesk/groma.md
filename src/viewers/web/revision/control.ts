@@ -3,7 +3,7 @@ import { NARROW_HEADER } from '../atoms/chrome.ts'
 import { bindPopover } from '../atoms/popover.ts'
 import type { WebBootPayload, WebPayload, WebWorkPayload } from '../payload.ts'
 import { asksForRevisions } from '../url.ts'
-import { pendingPairFields, revisionFields, revisionOptions, snapshotNotice, type RevisionField } from './view.ts'
+import { isSingleSnapshot, pendingPairFields, revisionFields, revisionOptions, snapshotNotice, type RevisionField } from './view.ts'
 
 interface RevisionControlOptions {
   box: HTMLElement
@@ -93,7 +93,7 @@ export function createRevisionControl(options: RevisionControlOptions) {
   const { element: tooltip, hide: hideTooltip } = revisionTooltip(menu)
   let current: WebPayload = boot
   let revisions = boot.revisions
-  const singleSnapshot = boot.delivery.kind === 'published' && revisions.length < 2
+  const singleSnapshot = isSingleSnapshot(boot)
   const workingTree = boot.delivery.kind === 'live' || boot.revision === null
   let editing: RevisionField | undefined
   let paintedFields = ''
@@ -118,7 +118,11 @@ export function createRevisionControl(options: RevisionControlOptions) {
   }
 
   function paintResults(): void {
-    if (singleSnapshot) { results.innerHTML = snapshotNotice(current.revision); localizeDates(results); return }
+    if (singleSnapshot) {
+      results.innerHTML = snapshotNotice(current.revision)
+      localizeDates(results)
+      return
+    }
     // Ids use '' for the working tree. A start that is still being chosen holds nothing yet.
     const viewed = selected() ?? ''
     const held = editing === 'from' ? from() : viewed
@@ -153,7 +157,7 @@ export function createRevisionControl(options: RevisionControlOptions) {
     if (editing === undefined || singleSnapshot) delete box.dataset.editing
     else box.dataset.editing = editing
     // Live refreshes repaint often; untouched fields keep their focus and do not replay their entrance.
-    const nextFields = starting() ? pendingPairFields(current.revision) : revisionFields(current)
+    const nextFields = starting() ? pendingPairFields(current.revision) : revisionFields(current, singleSnapshot)
     if (nextFields !== paintedFields) { fields.innerHTML = nextFields; paintedFields = nextFields }
     search.hidden = !opened || singleSnapshot
     search.placeholder = placeholders[editing ?? 'revision']

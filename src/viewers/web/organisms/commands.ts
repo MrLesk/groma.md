@@ -2,6 +2,7 @@ import { changedEdit, type EditValues } from '../../../authoring-conflict.ts'
 import { removalBlocker } from '../../../removable.ts'
 import { carriedTags, knownTags } from '../../../tags.ts'
 import type { AnnotatedArchitectureModel, AnnotatedGroup, ArchitectureDraft, ArchitectureFlow, ArchitectureGraph } from '../../../types.ts'
+import { partLabel } from '../draft/parts-tree.ts'
 import { tagChanges, type TagsField } from '../tags/tags-field.ts'
 import { colorChoices } from './color-swatches.ts'
 import { iconChoices } from './icon-picker.ts'
@@ -131,33 +132,43 @@ export function flowEditEntry(flow: ArchitectureFlow, world: ArchitectureGraph, 
   return editEntry(wordingAndTagFields(flow, world, { overviewRequired: true }), writes.onEdit)
 }
 
-/** What there is to build in a draft, such as "3 new parts" and "1 connection". */
-function plannedWork({ parts, connections, flows }: ArchitectureDraft): string[] {
+/* Count additions, but name each existing part the plan would change or remove. */
+function plannedWork({ parts, connections, flows }: ArchitectureDraft, world: AnnotatedArchitectureModel): string[] {
   const counts = [
     [parts.filter(part => part.state === 'planned').length, 'new part'],
     [connections.length, 'connection'],
     [flows.length, 'flow'],
-    [parts.filter(part => part.state === 'current' && part.change !== undefined).length, 'change'],
-    [parts.filter(part => part.state === 'leaving').length, 'removal'],
   ] as const
-  return counts.filter(([count]) => count > 0).map(([count, one]) => `${count} ${one}${count === 1 ? '' : 's'}`)
+  const additions = counts.filter(([count]) => count > 0).map(([count, one]) => `${count} ${one}${count === 1 ? '' : 's'}`)
+  const lines = additions.length ? [`Planned additions · ${additions.join(', ')}`] : []
+  const records = [...world.elements, ...world.groups]
+  for (const part of parts) {
+    if (part.state !== 'leaving' && !(part.state === 'current' && part.change !== undefined)) continue
+    const record = records.find(record => record.id === part.id)
+    const name = record ? partLabel(record, world) : part.id
+    const action = part.state === 'leaving' ? 'Remove' : 'Change'
+    lines.push(`${action} ${name}${part.change ? ` — ${part.change}` : ''}`)
+  }
+  return lines
 }
 
 /**
  * Approve: a person agrees to exactly the plan in the pane. A draft that is approved, has a problem or is empty has
  * nothing to approve.
  */
-export function approveEntries(draft: ArchitectureDraft, writes: DraftWrites): WriteEntry[] {
+export function approveEntries(draft: ArchitectureDraft, world: AnnotatedArchitectureModel, writes: DraftWrites): WriteEntry[] {
   const { approved, plan } = draft
-  const work = plannedWork(draft)
-  if (approved || plan === undefined || work.length === 0) return []
+  if (approved || plan === undefined) return []
+  const work = plannedWork(draft, world)
+  if (work.length === 0) return []
   return [{
     label: 'Approve',
     primary: true,
     view: {
       approveLabel: 'Approve',
       fields: [],
-      question: `Build exactly this: ${work.join(', ')}. Changing the draft later takes the approval back.`,
+      purpose: draft.outcome,
+      question: `${work.join('\n')}\n\nThis records the plan as approved. Nothing is built or removed. If the plan changes, it needs approval again.`,
       write: () => writes.onApprove(plan),
     },
   }]

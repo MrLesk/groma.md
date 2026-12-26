@@ -129,6 +129,7 @@ takes that space. Closing the reader restores the normal pane layout.
 The details list each ordered pair of the chosen element and a peer of its own
 level once, with the distinct descriptions of every relationship it combines. A row
 starts with `→` and the name of a peer it uses, or `←` and the name of one that uses it.
+The footer shows the Space action for the focused pair.
 Browsing a relationship row moves only its cursor, and shows the row with all its lines.
 Up from the first one returns to the text above the list. Space toggles its highlight:
 the map lights that pair alone, and the row lists each of its relationships with
@@ -169,7 +170,8 @@ selected task moves the cursor to its header.
 
 The task under the cursor lights every element it touches and gives the mark
 there, and the window moves to show them all, or the first one when they do not
-fit. The row below the map names them.
+fit. The row below the map names them. When available, the preview shows one
+line from the task description above the file paths.
 
 Each status with a task on the map has one toggle: Space on its header shows or
 hides those tasks on the map. The default and intermediate statuses start shown,
@@ -196,7 +198,8 @@ web reader.
 
 `h` gives the hierarchy pane to the current branch commits that changed the
 architecture directory, newest first. They are read each time the list opens.
-Each row shows the subject, short hash, and date. `h` or Escape closes the list.
+Each row shows the subject, short hash, and date. The selected subject wraps
+so you can read it before opening the commit. `h` or Escape closes the list.
 
 Enter opens a commit as a read-only world, and the list closes when the map shows
 it. The top row names that revision, source inspection reads from the same commit,

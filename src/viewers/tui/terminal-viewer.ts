@@ -9,7 +9,6 @@ import { mapColors } from './atoms/colors.ts'
 import { MAP_KEYS } from './keys.ts'
 import { terminalLayout } from './layout.ts'
 import { nextCamera, type MapView } from './map/camera.ts'
-import type { Lit } from './map/lit.ts'
 import { MovingMap } from './map/moving-map.ts'
 import { nextZoom } from './map/zoom.ts'
 import type { TerminalViewModel } from './model.ts'
@@ -22,12 +21,12 @@ import { clickTreeRow, initialState, reduceViewer, withNewWorld } from './naviga
 import type { ViewerAction, ViewerState } from './navigation.ts'
 import { mountScreen } from './panes/screen.ts'
 import { screenView } from './panes/view.ts'
-import { taskMarks } from './work/model.ts'
+import { selectedWorkItem, taskMarks } from './work/model.ts'
 
 interface ViewerOptions {
   openPluginSettings?: () => Promise<void>
   onRefresh?: () => void | Promise<void>
-  /** The full record of one task, read when the details pane opens it. */
+  /** The full record of one task, read when its preview or record opens. */
   readTask?: (id: string) => Promise<WorkItemDetails>
   /** The source outline of a component's Code files, read when its How tab shows. */
   readStructure?: (elementId: string) => Promise<CodeFile[] | undefined>
@@ -94,14 +93,14 @@ export function mountTerminalViewer(
     state = { ...state, screen: { width: renderer.width, height: renderer.height } }
     const lit = litOf(viewModel, state)
     const view = mapViewOf(viewModel, state, lit)
+    const empty = isEmptyWorld(viewModel)
+    const visible = !empty && terminalLayout(state).map
+    // Draw the movement hint and the map from the same camera position.
+    if (visible) state = { ...state, camera: nextCamera(shown, view, pointed) }
     screen.apply(screenView({ world: viewModel, state, lit, layout: view.layout }, colors))
-    if (isEmptyWorld(viewModel)) map.showEmpty(viewModel.project?.title ?? '', colors)
-    else if (terminalLayout(state).map) showMap(view, lit, moves, pointed)
-  }
-
-  function showMap(view: MapView, lit: Lit | undefined, moves: boolean, pointed: string | undefined): void {
-    const camera = nextCamera(shown, view, pointed)
-    state = { ...state, camera }
+    if (empty) map.showEmpty(viewModel.project?.title ?? '', colors)
+    if (!visible) return
+    const { camera } = state
     shown = { ...view, camera }
     // While a flow is lit, its ends carry the marks.
     const tasks = lit?.isFlow ? [] : taskMarks(viewModel, view.layout, state.work, state.workList)
@@ -181,15 +180,33 @@ export function mountTerminalViewer(
     )
   }
 
+  /** Browsing and opening the same task share one read, even when Enter comes before the description. */
+  let preview: { id: string; updatedAt: string; read: Promise<WorkItemDetails | undefined> } | undefined
+  function loadTaskPreview(): void {
+    const { work } = state
+    if (!work) preview = undefined
+    if (!work || state.taskRecord || !options.readTask || !terminalLayout(state).details) return
+    const item = selectedWorkItem(viewModel.work, work)
+    if (!item || (preview?.id === item.id && preview.updatedAt === item.updatedAt)) return
+    // Keep the summary when the task source cannot supply its description.
+    const read = options.readTask(item.id).catch(() => undefined)
+    preview = { id: item.id, updatedAt: item.updatedAt, read }
+    void read.then(details => {
+      if (!closed && state.work && preview?.read === read) take({ work: { ...state.work, preview: details } })
+    })
+  }
+
   /** Whatever the reader opened and the viewer still lacks: the revision list, a revision, record, structure, source file, or diff. */
   function loadPending(): void {
     loadPendingHistory()
     loadPendingRevision()
+    loadTaskPreview()
     const { taskRecord, sourceView, currentId } = state
     if (taskRecord !== undefined && taskRecord.diff === undefined) {
+      const details = taskRecord.details ?? (preview?.id === taskRecord.id ? preview.read : options.readTask?.(taskRecord.id))
       state = { ...state, taskRecord: { ...taskRecord, diff: null } }
       void Promise.all([
-        taskRecord.details ?? options.readTask?.(taskRecord.id),
+        details,
         options.readTaskDiff?.(taskRecord.id),
       ]).then(([details, diff]) => {
         if (!closed && state.taskRecord?.id === taskRecord.id) take({ taskRecord: { ...state.taskRecord, details, diff: diff ?? null } })

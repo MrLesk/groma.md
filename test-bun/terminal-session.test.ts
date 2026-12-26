@@ -196,6 +196,28 @@ async function openHow(session: Session): Promise<void> {
   assert.ok(await session.shows('savePart'))
 }
 
+test.concurrent('Work previews the current task reason before its paths even when an earlier read finishes last', async () => {
+  const items = ['one', 'two'].map(id => ({
+    id, title: id, status: 'Active', assignees: [], references: [], modifiedFiles: [`${id}.ts`],
+    acceptanceCriteriaCount: 0, acceptanceCriteriaCompleted: 0, updatedAt: '',
+  }))
+  const work = { statuses: ['New', 'Active', 'Done'], defaultStatus: 'New', items }
+  const first = Promise.withResolvers<void>()
+  const readTask = async (id: string) => {
+    if (id === 'one') await first.promise
+    return { id, description: `Reason for ${id}`, acceptanceCriteria: [], definitionOfDone: [], implementationPlan: '', implementationNotes: '', comments: [] }
+  }
+  await Session.run({ ...navigationWorld(), work }, async session => {
+    session.keys.pressKey('w')
+    session.keys.pressArrow('down')
+    first.resolve()
+    const rows = await session.rows()
+    const reason = rows.findIndex(row => row.includes('Reason for two'))
+    assert.ok(reason >= 0 && reason < rows.findIndex(row => row.includes('two.ts')))
+    assert.ok(!rows.some(row => row.includes('Reason for one')))
+  }, { readTask })
+})
+
 const revision = { id: 'a1b2c3', shortId: 'a1b2', date: '2026-01-01', subject: 'Earlier', body: '' }
 
 test.concurrent('the How tab reads its declarations again from a revision that opens slowly', async () => {
@@ -216,7 +238,7 @@ test.concurrent('the How tab reads its declarations again from a revision that o
 })
 
 test.concurrent('the commits are listed only when the reader asks for them, and one that cannot be read leaves the map as it is', async () => {
-  const unreadable = { ...revision, id: 'd4e5f6', shortId: 'd4e5', subject: 'Before Groma' }
+  const unreadable = { ...revision, id: 'd4e5f6', shortId: 'd4e5', subject: 'Record the previous architecture of Payments' }
   let lists = 0
   const host: Host = {
     listRevisions: async () => {
@@ -233,10 +255,11 @@ test.concurrent('the commits are listed only when the reader asks for them, and 
     keys.pressKey('h')
     await session.rows()
     keys.pressArrow('down')
+    assert.ok(await session.shows('Payments'))
     keys.pressEnter()
     const rows = await session.rows()
     const marked = rows.findIndex(row => row.includes('Unsupported'))
-    assert.ok(rows[marked - 1]?.includes('Before Groma'), 'the list marks that commit')
+    assert.ok(rows[marked - 1]?.includes('Payments'), 'the list marks that commit')
     keys.pressKey('h')
     assert.deepEqual(await session.placeOf('pmid'), place)
   }, host)

@@ -128,12 +128,14 @@ export function findRecords(world: ArchitectureGraph, input: readonly string[]):
     }
   }
 
+  const hasPlans = world.elements.some(element => element.origin === 'draft')
   for (const element of world.elements) {
     const { id, kind, title, parent, group } = element
     const file = kind === 'component' ? element.code.map(ref => ref.file).sort()[0] : undefined
-    const label = [id, kind, title, parent ?? '-', file ?? '-'].join('  ')
+    const fields = [id, kind, title, parent ?? '-', file ?? '-']
+    if (hasPlans) fields.push({ draft: 'Draft', observed: 'Observed', virtual: 'Virtual' }[element.origin])
     const description = [element.description, group && groups.get(group)].filter(Boolean).join(' ')
-    match(id, label, title, description, element.overview)
+    match(id, fields.join('  '), title, description, element.overview)
   }
   for (const flow of world.flows) {
     const prose = [flow.overview, ...flow.steps.map(step => step.action)].join(' ')

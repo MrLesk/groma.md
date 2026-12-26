@@ -47,7 +47,9 @@ function readingView(theme: ViewerTheme, world: TerminalViewModel, state: Viewer
 function taskView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView | undefined {
   if (state.work === undefined) return undefined
   const item = selectedWorkItem(world.work, state.work)
-  const lines = item === undefined ? [] : taskLines(theme, item, detailsContentWidth(state))
+  const preview = state.work.preview
+  const reason = preview && preview.id === item?.id ? preview.description : undefined
+  const lines = item === undefined ? [] : taskLines(theme, item, detailsContentWidth(state), reason)
   return { title: item?.id ?? 'Task', titleColor: item === undefined ? theme.foreground : theme.selected, lines: { lines }, scroll: state.detailsScroll }
 }
 
@@ -135,7 +137,7 @@ export function screenView(facts: BandFacts, colors: MapColors): ScreenView {
     focus: state.focus,
     path: pathLine(band, facts, width - zooms.reduce((sum, name) => sum + lineWidth(name), 0)),
     zooms,
-    rows: [aboutLine(band, facts, width), linksLine(band, facts, width), keysLine(band, world, state, width)],
+    rows: [aboutLine(band, facts, width), linksLine(band, facts, width), keysLine(band, facts, width)],
     hierarchy: hierarchyView(theme, world, state),
     legend: isTree ? legendLines(theme, HIERARCHY_CONTENT_WIDTH) : undefined,
     details: detailsView(theme, world, state),

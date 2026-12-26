@@ -1,5 +1,6 @@
 import { connectionBetween, isBetween, plannedPart, withConnection, withFacts, withoutConnection, withoutPart, type Ends } from '../../../drafts/edit.ts'
 import type { StoreDrawingInput } from '../../../drafts/store.ts'
+import { EXTERNAL_ISLAND } from '../../../shared-islands.ts'
 import { givesId } from '../../../naming.ts'
 import type { AnnotatedArchitectureModel, AnnotatedRelationship, ArchitectureDraft, Point } from '../../../types.ts'
 import { isTextField } from '../chrome/shortcuts.ts'
@@ -7,7 +8,7 @@ import type { DraftReading } from '../draft/pane.ts'
 import { fromPane, toPane } from '../iso/camera/camera.ts'
 import type { MapTool } from '../iso/camera/pointer.ts'
 import type { createCameraSession } from '../iso/camera/session.ts'
-import { project } from '../iso/projection/project.ts'
+import { boundsOf, boxFaces, project } from '../iso/projection/project.ts'
 import { withPieces } from '../iso/view-motion/morph.ts'
 import type { MapAnimator, MapMotion } from '../iso/view-motion/presentation.ts'
 import type { WebPayload } from '../payload.ts'
@@ -20,6 +21,7 @@ import { createNameTag, nameTagCss, NAMING_ROOM } from './name-tag.ts'
 import { createDrawingPane, drawingPaneCss } from './pane.ts'
 import { difference, rectOf } from './pieces.ts'
 import { createDrawingSession, type DrawingSession, type Step } from './session.ts'
+import type { Tool } from './tools.ts'
 
 /** What drawing needs of the page. */
 export interface DrawingPage extends Canvas {
@@ -55,16 +57,24 @@ export function createDrawing(page: DrawingPage) {
   /** The button that began the drawing, when the keyboard was on it. */
   let opener: HTMLElement | null = null
   const nameTag = createNameTag(page.host)
-  const pane = createDrawingPane(page.detailsHost, { take, rename })
+  const pane = createDrawingPane(page.detailsHost, { take, rename, preview })
   const bar = createDrawBar(page.host.parentElement!, {
-    choose: tool => open?.gestures.choose(tool),
+    choose,
     undo: () => goTo(session => session.undo()),
     redo: () => goTo(session => session.redo()),
-    rename: title => take(draft => ({ ...draft, title })),
+    previewTitle: title => preview(title !== open!.session.now.draft.title),
+    rename: title => {
+      if (title !== open!.session.now.draft.title) take(draft => ({ ...draft, title }))
+    },
     cancel,
     save,
     onSaving: pane.wait,
   })
+
+  function choose(tool: Tool): void {
+    bar.chosen()
+    open?.gestures.choose(tool)
+  }
 
   function setOpen(next: typeof open): void {
     open = next
@@ -85,7 +95,7 @@ export function createDrawing(page: DrawingPage) {
     if (open !== undefined) return
     opener = document.querySelector(':focus-visible')
     const session = createDrawingSession(page.stored(), opened)
-    setOpen({ session, gestures: createGestures(session, page, { onTool: paintBar, onPutDown: putDown, onConnect: connect }) })
+    setOpen({ session, gestures: createGestures(session, page, { onTool: () => paintBar(), onPutDown: putDown, onConnect: connect }) })
     bar.show(opener !== null)
     show(noSelection)
     if (isBlank()) page.camera.centre()
@@ -113,14 +123,21 @@ export function createDrawing(page: DrawingPage) {
     stop(id)
   }
 
-  function paintBar(): void {
+  function preview(changed: boolean): void {
+    if (!open) return
+    pane.preview(open.session, changed)
+    paintBar(changed)
+  }
+
+  function paintBar(editing = false): void {
     const { session, gestures } = open!
     const { draft } = session.now
     // A new draft asks for something. One that was opened can also lose its last part.
     const canBeStored = session.opened !== undefined || draft.parts.length + draft.connections.length > 0
     bar.paint({
       tool: gestures.tool, title: draft.title, canUndo: session.canUndo, canRedo: session.canRedo,
-      canSave: session.canUndo && canBeStored,
+      canSave: (session.canUndo || editing) && canBeStored,
+      needsReapproval: session.opened?.approved === true && (editing || !draft.approved),
     })
   }
 
@@ -171,13 +188,13 @@ export function createDrawing(page: DrawingPage) {
   }
 
   /** Asks for a few words about a thing on the map, beside it. The thing may still move until it is at `settled`. */
-  function ask(placeholder: string, pointOnMap: () => Point | undefined, settled: Point, answer: (text: string) => void): void {
+  function ask(placeholder: string, pointOnMap: () => Point | undefined, settled: Point, answer: (text: string) => void, room = NAMING_ROOM): void {
     const inPane = (): Point | undefined => {
       const point = pointOnMap()
       return point && toPane(point, page.camera.current)
     }
     nameTag.ask({ placeholder, at: inPane, answer })
-    page.camera.reveal(settled, NAMING_ROOM)
+    page.camera.reveal(settled, room)
   }
 
   /** Where the anchor of a part will be once the map has settled. */
@@ -188,12 +205,27 @@ export function createDrawing(page: DrawingPage) {
     return { x: anchor.x + x, y: anchor.y + y }
   }
 
-  function putDown({ part, isNew }: Hand, { step, arrival, pieces }: Landing): void {
-    open!.session.take(step, arrival)
+  /** An external system lands on a shared island that can be much wider than its name field. */
+  function externalRoom(anchor: Point) {
+    const rect = rectOf(open!.session.now.sheet, EXTERNAL_ISLAND)
+    const bounds = boundsOf(boxFaces(rect, 0, 0, page.motion.pose).flatMap(face => face.points))
+    const { k } = page.camera.target
+    return {
+      ...NAMING_ROOM,
+      left: Math.max(NAMING_ROOM.left, (anchor.x - bounds.x) * k),
+      right: Math.max(NAMING_ROOM.right, (bounds.x + bounds.width - anchor.x) * k),
+    }
+  }
+
+  function putDown({ part, isNew }: Hand, { step, arrival, pieces, missing }: Landing): void {
+    open!.session.take(step, arrival, missing)
     // The part moves on from where the person let go of it.
     page.motion.jump(withPieces(page.motion.sheet, pieces))
     show(page.isPhone() ? noSelection : selectOne(part.id))
-    if (isNew) ask(part.title, () => page.map.anchorOf(part.id), settledAnchor(part.id), title => rename(part.id, title))
+    if (!isNew) return
+    const anchor = settledAnchor(part.id)
+    const room = part.external ? externalRoom(anchor) : NAMING_ROOM
+    ask(part.title, () => page.map.anchorOf(part.id), anchor, title => rename(part.id, title), room)
   }
 
   function connectionOnMap(ends: Ends): AnnotatedRelationship | undefined {
@@ -234,7 +266,7 @@ export function createDrawing(page: DrawingPage) {
     if (action === 'undo') goTo(session => session.undo())
     else if (action === 'redo') goTo(session => session.redo())
     else if (action === 'remove') removeSelected()
-    else open!.gestures.choose(action)
+    else choose(action)
     return true
   }
 
@@ -249,6 +281,7 @@ export function createDrawing(page: DrawingPage) {
   window.addEventListener('beforeunload', event => { if (open?.session.canUndo) event.preventDefault() })
 
   return {
+    get defaultNames(): ReadonlySet<string> | undefined { return open?.session.defaultNames },
     get isOpen(): boolean { return open !== undefined },
     start,
     /** The tools take the pointer before the map does. */

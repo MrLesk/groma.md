@@ -4,7 +4,7 @@ import type { WorkSource } from '@groma/work-source'
 import { watchArchitecture } from '../../architecture-watch.ts'
 import { assetGetResponse, assetUploadResponse } from '../../assets.ts'
 import { writes } from '../../authoring.ts'
-import { EditConflict } from '../../authoring-conflict.ts'
+import { DraftConflict, EditConflict } from '../../authoring-conflict.ts'
 import { GromaBusyError } from '../../groma-filesystem.ts'
 import type { StructuralResult } from '../../curate.ts'
 import { createScannerSession } from '../../scanner/session.ts'
@@ -335,6 +335,7 @@ export async function createWebMapSession(
       worldChain = run.then(() => {}, () => {})
       return await run
     } catch (error) {
+      if (error instanceof DraftConflict) return new Response(error.message, { status: 409 })
       if (error instanceof EditConflict) return Response.json({ code: error.code, message: error.message, conflicts: error.conflicts }, { status: 409 })
       if (error instanceof GromaBusyError) return Response.json({ code: error.code, message: error.message }, { status: 503 })
       return new Response(error instanceof Error ? error.message : String(error), { status: 400 })

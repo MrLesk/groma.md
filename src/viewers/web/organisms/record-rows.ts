@@ -39,9 +39,15 @@ export function groupRow(group: { id: string; title: string }, onSelect: (id: st
   return factRow('Group', [recordLink(group, onSelect)])
 }
 
+function draftLink({ id, title }: DraftAboutPart, onSelect: (id: string, additive: boolean) => void): HTMLElement {
+  const link = recordLink({ id, title: `Open ${title}` }, onSelect)
+  link.style.textDecoration = 'underline'
+  return link
+}
+
 /** The draft that plans a connection or a flow, as a link that opens it. */
 export function planRow(draftId: string | undefined, drafts: readonly ArchitectureDraft[], onSelect: (id: string, additive: boolean) => void): HTMLElement[] {
-  return drafts.filter(({ id }) => id === draftId).map(draft => factRow('Draft', [recordLink(draft, onSelect)]))
+  return drafts.filter(({ id }) => id === draftId).map(draft => factRow('Draft', [draftLink(draft, onSelect)]))
 }
 
 /** Each draft that speaks about a part: the part as the map draws it for the draft, a link that opens the draft, and what it changes. */
@@ -49,7 +55,7 @@ export function draftRows(
   part: { kind: PartKind; external: boolean }, drafts: readonly DraftAboutPart[], onSelect: (id: string, additive: boolean) => void,
 ): HTMLElement[] {
   return drafts.map(draft => factRow('Draft', [
-    miniature({ ...part, mark: draft.mark }), recordLink(draft, onSelect),
+    miniature({ ...part, mark: draft.mark }), draftLink(draft, onSelect),
     ...(draft.change === undefined ? [] : [node('span', draft.change, 'note')]),
   ]))
 }

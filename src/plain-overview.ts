@@ -97,21 +97,21 @@ function partCount(n: number): string {
 }
 
 function scanNotice(title: string, elements: AnnotatedElement[]): PlainAnswer {
-  const parts = elements.filter(element => element.kind === 'component')
+  const parts = elements.filter(element => element.kind === 'component' && element.origin === 'observed')
   const counts = new Map<string | null, number>()
   for (const part of parts) counts.set(part.parent, (counts.get(part.parent) ?? 0) + 1)
-  const containers = elements.filter(element => element.kind === 'container')
+  const containers = elements.filter(element => element.kind === 'container' && counts.has(element.id))
   let outside = parts.length
   const items = containers.map(container => {
     const count = counts.get(container.id) ?? 0
     outside -= count
     return `  ${container.id}  ${short(container.title)}  (${partCount(count)})`
   })
-  if (outside) items.push(`  (${partCount(outside)} outside these containers)`)
+  if (outside && containers.length) items.push(`  (${partCount(outside)} outside these containers)`)
   return {
     head: [...title ? [title] : [], `Uncurated first scan: ${parts.length} scanned ${parts.length === 1 ? 'part' : 'parts'}, with no descriptions or flows yet.\n`
-      + 'Drilling deeper here lists only raw scan entries; to understand the code today, search and read the source files directly.'],
-    sections: [{ title: 'Containers found by the scan', items }],
+      + 'Read the source files to understand what the scanned parts do.'],
+    sections: containers.length ? [{ title: 'Containers found by the scan', items }] : [],
     tail: ['To curate this map later: groma agent-instructions'],
   }
 }

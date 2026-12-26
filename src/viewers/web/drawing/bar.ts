@@ -1,3 +1,4 @@
+import { DraftConflict } from '../../../authoring-conflict.ts'
 import { node } from '../atoms/text.ts'
 import { approvalBar } from '../atoms/write-form.ts'
 import { bindBarNames } from './bar-names.ts'
@@ -7,6 +8,7 @@ export interface BarActions {
   choose(tool: Tool): void
   undo(): void
   redo(): void
+  previewTitle(title: string): void
   rename(title: string): void
   cancel(): void
   /** Stores the drawing. A refusal shows its message in the bar and leaves the drawing open. */
@@ -22,6 +24,7 @@ export interface BarState {
   canUndo: boolean
   canRedo: boolean
   canSave: boolean
+  needsReapproval: boolean
 }
 
 function toolButton({ name, label, key, icon }: { name: string; label: string; key: string; icon: string }, act: () => void): HTMLButtonElement {
@@ -67,22 +70,54 @@ export function createDrawBar(page: HTMLElement, actions: BarActions) {
   toolRow.append(select!, rule(), ...others, rule(), connect)
   const steps = node('div', '', 'steps')
   steps.append(rule(), undo, redo, rule())
-  bar.append(toolRow, steps, title, approval.bar)
+  const cue = node('div', '', 'cue')
+  cue.setAttribute('role', 'status')
+  const drag = node('span', 'Drag from source to destination')
+  const warning = node('span', 'Saving will require approval again')
+  cue.append(drag, warning)
+  bar.append(cue, toolRow, steps, title, approval.bar)
   space.append(bar)
   page.append(space)
   const names = bindBarNames(bar)
 
-  title.addEventListener('input', () => title.classList.remove('missing'))
+  // The drawing keeps the page it opened. Retrying against that same page cannot resolve a conflict.
+  let conflict = false
+  async function save(): Promise<void> {
+    try {
+      await actions.save()
+    } catch (error) {
+      if (error instanceof DraftConflict) {
+        conflict = true
+        warning.hidden = true
+        approval.approveButton.disabled = true
+      }
+      throw error
+    }
+  }
+
+  function clearMissing(): void {
+    if (title.hasAttribute('aria-invalid') && title.value.trim() !== '') {
+      title.removeAttribute('aria-invalid')
+      approval.clear()
+    }
+  }
+
+  title.addEventListener('input', () => {
+    clearMissing()
+    actions.previewTitle(title.value.trim())
+  })
   title.addEventListener('change', () => actions.rename(title.value.trim()))
   approval.cancel.addEventListener('click', actions.cancel)
   bar.addEventListener('submit', event => {
     event.preventDefault()
+    if (conflict) return
     // Enter in the field comes before its change event.
     title.blur()
     if (title.value.trim() === '') {
-      title.classList.add('missing')
+      title.setAttribute('aria-invalid', 'true')
+      approval.showError('Draft name required')
       title.focus()
-    } else void approval.approve(actions.save)
+    } else void approval.approve(save)
   })
 
   return {
@@ -91,10 +126,13 @@ export function createDrawBar(page: HTMLElement, actions: BarActions) {
     /** `isFocused` puts the keyboard on the first tool. */
     show(isFocused: boolean): void {
       approval.clear()
-      title.classList.remove('missing')
+      title.removeAttribute('aria-invalid')
+      conflict = false
+      names.begin()
       bar.hidden = false
       if (isFocused) select!.focus()
     },
+    chosen: names.chosen,
     hide(): void {
       names.close()
       bar.hidden = true
@@ -103,8 +141,11 @@ export function createDrawBar(page: HTMLElement, actions: BarActions) {
       for (const { tool, button } of tools) button.setAttribute('aria-pressed', String(tool === state.tool))
       undo.disabled = !state.canUndo
       redo.disabled = !state.canRedo
-      approval.approveButton.disabled = !state.canSave
+      approval.approveButton.disabled = conflict || !state.canSave
+      drag.hidden = state.tool !== 'connect'
+      warning.hidden = conflict || !state.needsReapproval
       if (document.activeElement !== title) title.value = state.title
+      clearMissing()
     },
   }
 }
@@ -118,7 +159,7 @@ export const drawBarCss = `
   @property --apart { syntax: '<number>'; inherits: true; initial-value: 0; }
   #draw-bar {
     --icon: 38px; --name-row: 16px; --spread: max(var(--open), var(--apart)); --glide: cubic-bezier(.32, .72, 0, 1);
-    display: grid; grid-template: 'error error error error' 'tools steps title buttons'; align-items: start;
+    display: grid; grid-template: 'cue cue cue cue' 'error error error error' 'tools steps title buttons'; align-items: start;
     max-width: 100%; padding: 6px; border-radius: 26px; pointer-events: auto;
     /* It opens downwards, so the icons keep their height. */
     margin-bottom: calc(var(--name-row) * (1 - var(--open))); translate: calc(var(--aside, 0px) * var(--open)) 0;
@@ -164,7 +205,10 @@ export const drawBarCss = `
     grid-area: title; width: 134px; height: 34px; margin: 2px 6px 2px 0; border: 0; border-radius: 17px; padding: 0 12px; background: transparent; font: inherit;
   }
   #draw-bar .title:is(:hover, :focus) { background: var(--hover); outline: 0; }
-  #draw-bar .title.missing { box-shadow: inset 0 0 0 1.5px var(--ink); }
+  #draw-bar .title[aria-invalid] { box-shadow: inset 0 0 0 1.5px var(--diff-removed); }
+  #draw-bar .cue { grid-area: cue; display: flex; flex-wrap: wrap; justify-content: space-between; white-space: normal; }
+  #draw-bar .cue span { padding: 4px 12px; }
+  #draw-bar .cue span:last-child { margin-left: auto; }
   #draw-bar .approval-bar { display: contents; }
   /* The message of a refused Save never makes the bar wider. */
   #draw-bar .approval-bar .error { grid-area: error; width: 0; min-width: 100%; padding: 4px 12px; white-space: pre-line; }
@@ -173,8 +217,8 @@ export const drawBarCss = `
   @container draw-space (max-width: 880px) { #draw-bar { --apart: 1; } }
   /* Too narrow for one row: the tools get a row of their own, and the names still have the room below them. */
   @container draw-space (max-width: 790px) {
-    #draw-bar { grid-template: 'error error error' 'steps title buttons' 'tools tools tools' / auto 1fr auto; row-gap: 2px; animation-name: draw-bar-folds; }
-    #draw-bar .title { width: 100%; }
+    #draw-bar { grid-template: 'cue cue cue' 'error error error' 'steps title buttons' 'tools tools tools' / auto minmax(0, 1fr) auto; row-gap: 2px; animation-name: draw-bar-folds; }
+    #draw-bar .title { width: calc(100% - 6px); min-width: 0; }
     #draw-bar .steps :is(.rule, .name) { display: none; }
     #draw-bar .steps .tool { height: var(--icon); }
   }
@@ -182,6 +226,8 @@ export const drawBarCss = `
     #draw-bar { --icon: 36px; }
     #draw-bar .tool { --named: max(var(--icon), calc(var(--letters) * 1ch + 3px)); font-size: 9.5px; }
     #draw-bar .tools { gap: 0; }
+    #draw-bar .approval-bar button { padding: 0 8px; }
+    #draw-bar .title { padding: 0 6px; }
   }
   /* A finger cannot hover, so there the names are always open. */
   @media (hover: none) {

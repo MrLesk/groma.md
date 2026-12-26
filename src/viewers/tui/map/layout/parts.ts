@@ -78,11 +78,13 @@ function webBounds({ gx, gy, w, d }: CellRect): Bounds {
 
 class SheetReader {
   private readonly elements: ReadonlyMap<string, AnnotatedElement>
+  private readonly draftTitles: Set<string>
   private readonly sheet: Placement
   private readonly zoom: Zoom
 
   constructor(model: TerminalViewModel, zoom: Zoom) {
     this.elements = new Map(model.elements.map(element => [element.representationId, element]))
+    this.draftTitles = new Set(model.elements.filter(part => part.origin === 'draft').map(part => part.title))
     this.sheet = model.sheet
     this.zoom = zoom
   }
@@ -104,7 +106,7 @@ class SheetReader {
   }
 
   private system(island: Island, element: SheetItem): MapPart {
-    const item = { ...this.item(element, 'system'), title: island.name, web: webBounds(island.rect) }
+    const item = { ...this.item(element, 'system'), title: this.title(element, island.name), web: webBounds(island.rect) }
     const containers = this.sheet.slabs.filter(slab => slab.island === island.key)
     const unplaced = this.zonesOn(island.key)
     const description = this.describe(element)
@@ -113,11 +115,11 @@ class SheetReader {
       const surfaces = [island.key, ...containers.map(slab => slab.representationId)]
       const components = surfaces.flatMap(surface => this.buildingsOn(surface))
       const count = `${countOf(containers.length, 'container')}, ${countOf(components.length, 'component')}`
-      return { ...item, look: 'card', text: { description, holds: { count, names: containers.map(slab => slab.title) } } }
+      return { ...item, look: 'card', text: { description, holds: { count, names: containers.map(slab => this.title(slab)) } } }
     }
     // As on the web map, an open system has its name in capitals.
     return {
-      ...item, title: island.name.toUpperCase(),
+      ...item, title: this.title(element, island.name.toUpperCase()),
       look: 'frame', parts: [...containers.map(slab => this.container(slab)), ...unplaced.map(zone => this.group(zone))],
     }
   }
@@ -131,7 +133,7 @@ class SheetReader {
     if (!draws(this.zoom, 'component') || components.length === 0) {
       const names = [
         ...inReadingOrder(groups).map(zone => zone.name),
-        ...inReadingOrder(ungrouped).map(building => building.title),
+        ...inReadingOrder(ungrouped).map(building => this.title(building)),
       ]
       const { technology } = this.elements.get(slab.representationId)!
       return {
@@ -154,7 +156,7 @@ class SheetReader {
     } as const
     const members = this.buildingsOn(zone.parent).filter(building => zone.members.includes(building.representationId))
     if (!draws(this.zoom, 'component')) {
-      const names = inReadingOrder(members).map(building => building.title)
+      const names = inReadingOrder(members).map(building => this.title(building))
       return { ...item, look: 'card', text: { description: '', holds: { count: countOf(members.length, 'component'), names } } }
     }
     if (this.zoom === 'components') return { ...item, look: 'list', names: this.names(members, 'component') }
@@ -172,9 +174,16 @@ class SheetReader {
     }))
   }
 
+  /** Keep a plan distinct from an existing namesake, even when a selection or task replaces its mark. */
+  private title(element: SheetItem, name = element.title): string {
+    if (element.origin === 'draft') return `Draft · ${name}`
+    if (element.origin === 'observed' && this.draftTitles.has(element.title)) return `Observed · ${name}`
+    return name
+  }
+
   private item(element: SheetItem, kind: MapItem['kind']): MapItem {
     return {
-      key: element.representationId, kind, title: element.title, draft: element.origin === 'draft',
+      key: element.representationId, kind, title: this.title(element), draft: element.origin === 'draft',
       ...(element.color === undefined ? {} : { color: element.color }),
     }
   }

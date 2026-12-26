@@ -76,7 +76,14 @@ function aboutLit(world: TerminalViewModel, state: ViewerState, lit: Lit | undef
 }
 
 function sizeOf(world: TerminalViewModel): string {
-  const components = countOf(world.elements.filter(element => element.kind === 'component').length, 'component')
+  const parts = world.elements.filter(element => element.kind === 'component')
+  const planned = parts.filter(part => part.origin === 'draft').length
+  const components = countOf(parts.length, 'component')
+  if (planned) {
+    const virtual = parts.filter(part => part.origin === 'virtual').length
+    const observed = parts.length - planned - virtual
+    return `${components} · ${observed} observed · ${planned} draft${virtual ? ` · ${virtual} virtual` : ''}`
+  }
   const containers = world.sheet.slabs.length
   return containers === 0 ? components : `${components} in ${countOf(containers, 'container')}`
 }

@@ -1,3 +1,4 @@
+import { isDrawnId } from '../../../drafts/edit.ts'
 import { draftState } from '../../../drafts/progress.ts'
 import type { AnnotatedArchitectureModel, ArchitectureDraft } from '../../../types.ts'
 import { menuButton } from '../atoms/floating-bar.ts'
@@ -27,7 +28,8 @@ export function bindDraftList(host: HTMLElement, { open, draw }: DraftListAction
   const button = menuButton('Drafts', '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" stroke-dasharray="3 2.4"/>')
   const count = node('span', '', 'count')
   button.append(count)
-  const drawButton = menuButton('Draw', '<path d="m4 20 1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1Z"/>')
+  const drawButton = menuButton('New draft', '<path d="m4 20 1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1Z"/>')
+  drawButton.removeAttribute('aria-expanded')
   drawButton.className = 'menu-button draw'
   const bar = node('div', '', 'floating-map-bar menu-bar')
   bar.append(button, drawButton)
@@ -38,15 +40,15 @@ export function bindDraftList(host: HTMLElement, { open, draw }: DraftListAction
   host.append(bar, list)
 
   let isOpen = false
-  let world: AnnotatedArchitectureModel | undefined
+  let elements: Elements = []
+  let saved: ArchitectureDraft[] = []
   /** The draft whose pane is open. */
   let current: ArchitectureDraft | undefined
   let canDraw = false
 
   function paintOptions(): void {
-    if (world === undefined || !isOpen) return
-    const { drafts, elements } = world
-    const options = drafts.map(draft => {
+    if (!isOpen) return
+    const options = saved.map(draft => {
       const option = draftOption(draft, elements, draft === current)
       option.addEventListener('click', () => {
         close()
@@ -98,15 +100,19 @@ export function bindDraftList(host: HTMLElement, { open, draw }: DraftListAction
     close,
     /** `opened` is the draft whose pane is open. Draw goes on with that one. */
     paint(next: AnnotatedArchitectureModel, opened: ArchitectureDraft | undefined, isDrawable: boolean): void {
-      world = next
+      elements = next.elements
       current = opened
       canDraw = isDrawable
-      button.hidden = next.drafts.length === 0
+      saved = next.drafts.filter(draft => !isDrawnId(draft.id))
+      button.hidden = saved.length === 0
+      const label = opened === undefined ? 'New draft' : 'Edit draft'
+      drawButton.querySelector('span')!.textContent = label
+      drawButton.title = label
       drawButton.hidden = !isDrawable
       // A page that Groma cannot read has to be repaired in its text first.
       drawButton.disabled = opened?.problem !== undefined
       host.hidden = button.hidden && drawButton.hidden
-      count.textContent = String(next.drafts.length)
+      count.textContent = String(saved.length)
       paintOptions()
     },
   }

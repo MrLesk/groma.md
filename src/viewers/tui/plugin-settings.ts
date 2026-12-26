@@ -4,7 +4,16 @@ import { createScannerSession, type ScannerSession } from '../../scanner/session
 import { pluginGroups, pluginSettingAction, scannerMatchReason, pluginSettingLabel, type PluginSetting, type PluginSettingsAction } from '../../plugins/settings-model.ts'
 import { loadWelcomeModel, welcomeSheet } from '../../welcome/model.ts'
 import { paintShell } from '../../welcome/view.ts'
-import { text, wrap } from './atoms/text.ts'
+import { fitted, text, wrap } from './atoms/text.ts'
+
+function pluginSummary(plugin: PluginSetting): string {
+  if (plugin.kind !== 'scanner') return pluginSettingLabel(plugin)
+  if (!plugin.listed) return scannerMatchReason(plugin)
+  if (plugin.status !== 'blocked') return pluginSettingLabel(plugin)
+  if (plugin.message.includes('_WORKER_MISSING:')) return 'Install or build the scanner package'
+  if (plugin.message.includes('runtime package is missing')) return 'Reinstall with optional dependencies'
+  return 'Scan failed · [d] Details'
+}
 
 /** A keyboard-only settings page, shared by the launcher and the live terminal map. */
 export async function mountPluginSettings(renderer: CliRenderer, session: ScannerSession, root: string): Promise<void> {
@@ -31,23 +40,23 @@ export async function mountPluginSettings(renderer: CliRenderer, session: Scanne
     text(frame.frameBuffer, value, 4, y, frame.width - 8, color, background)
   }
   function paintDetails(plugin: PluginSetting | undefined, y: number, height: number) {
-    if (!plugin) return
-    const rows = [
-      `Source: ${plugin.source ?? plugin.installSource ?? plugin.name}`,
+    if (!plugin && !message) return
+    const values = plugin ? [
       message || plugin.message,
+      `Source: ${plugin.source ?? plugin.installSource ?? plugin.name}`,
       ...(plugin.kind === 'scanner' ? plugin.matches : []),
-    ].flatMap(value => wrap(value, frame.width - 8))
+    ] : [message]
+    const rows = values.flatMap(value => value.split('\n').flatMap(line => wrap(line, frame.width - 8)))
     detailScroll = Math.max(0, Math.min(detailScroll, rows.length - height))
     rows.slice(detailScroll, detailScroll + height).forEach((value, index) => { line(value, y + index) })
   }
   function paintRow(plugin: PluginSetting, y: number) {
     const action = pluginSettingAction(plugin)
     const label = action ? (action.action === 'retry' ? '[Retry]' : '[Install]') : ''
-    const nameWidth = 30, descriptionWidth = Math.max(18, frame.width - nameWidth - 26)
+    const nameWidth = Math.min(30, Math.floor(frame.width / 4))
     const name = `${plugin.id}${plugin.version ? ` ${plugin.version}` : ''}`
-    // An unlisted scanner is a recommendation; its row says where the project matched.
-    const description = plugin.kind === 'scanner' && !plugin.listed ? scannerMatchReason(plugin) : pluginSettingLabel(plugin)
-    line(`${plugin.id === selectedId ? '> ' : '  '}${name.slice(0, nameWidth).padEnd(nameWidth)} ${description.slice(0, descriptionWidth).padEnd(descriptionWidth)} ${label}`,
+    const prefix = `${plugin.id === selectedId ? '> ' : '  '}${fitted(name, nameWidth).padEnd(nameWidth)} ${label.padEnd(9)} `
+    line(prefix + fitted(pluginSummary(plugin), frame.width - 8 - prefix.length),
       y, plugin.id === selectedId ? green : foreground)
   }
   function paintList(y: number, height: number) {
@@ -70,14 +79,14 @@ export async function mountPluginSettings(renderer: CliRenderer, session: Scanne
   }
   function paintFooter() {
     const state = session.state
-    line(message || state.notice.message, frame.height - 3, state.notice.tone === 'hint' ? blue : amber)
+    line(message ? 'Action failed · [r] Retry  [d] Details' : state.notice.message, frame.height - 3, state.notice.tone === 'hint' ? blue : amber)
     const controls = details ? '[d] Hide details  [PgUp/PgDn] Scroll details' : '[d] Details  [/] Search'
     line(input ? `${input.action === 'add' ? 'Plugin source' : 'New version source'}: ${input.value}▌`
       : `[↑↓] Select  [Enter] Action  ${controls}  [Esc] Back`, frame.height - 2)
     line(busy ? 'Working…' : '[x] Remove from project  [u] Update  · Saved architecture is kept.', frame.height - 1)
   }
   function paintControls(y: number) {
-    line(`Plugins                  [a] Add plugin${failedAction ? '  [r] Retry installation' : ''}`, y, green)
+    line('Plugins                  [a] Add plugin', y, green)
     const recommended = session.state.plugins.filter(item => item.kind === 'scanner' && !item.listed && item.installSource).length
     const missing = session.state.plugins.filter(item => item.status === 'missing').length
     line(`[t] Automatic updates: ${session.state.automaticUpdates ? 'On' : 'Off'}`, y + 1)

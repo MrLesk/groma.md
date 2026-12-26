@@ -3,6 +3,7 @@ import type { Comparison } from '../../../history/comparison.ts'
 import { chromeButton } from '../atoms/button.ts'
 import { comparisonTree, changeStatuses, changeMarks, changeLabels, isChange, type ChangeCounts, type VisibleStatus } from '../comparison/tree.ts'
 import type { ArchitectureGraph } from '../../../types.ts'
+import { isDrawnId } from '../../../drafts/edit.ts'
 import { initialTree, semanticTreeRows, toggleExpansion, type TreeRow } from '../../tui/tree.ts'
 import { replaceTreeChildren, sidebarBranches, sidebarRow } from './sidebar-row.ts'
 import { sectionHeading } from './sidebar-section.ts'
@@ -137,8 +138,26 @@ function paintHierarchy(
   replaceComparisonTree(host, heading, list, comparison !== undefined)
 }
 
+function labelledRows(rows: TreeRow[], automatic?: ReadonlySet<string>): TreeRow[] {
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const { title } of rows) {
+    if (seen.has(title)) duplicates.add(title)
+    seen.add(title)
+  }
+  return rows.map(row => {
+    if (automatic?.has(row.id)) return { ...row, title: `${row.title} · Default name` }
+    if (!duplicates.has(row.title) || isDrawnId(row.id)) return row
+    return { ...row, title: `${row.title} (${row.id})` }
+  })
+}
+
 /** The architecture tree beside the map; it keeps the branches a person opened or closed across repaints. */
-export function createHierarchy(host: HTMLElement, onSelect: (id: string, additive: boolean) => void) {
+export function createHierarchy(
+  host: HTMLElement,
+  onSelect: (id: string, additive: boolean) => void,
+  defaultNames: () => ReadonlySet<string> | undefined,
+) {
   let tree = initialTree()
   let changesOnly = true
   let lastSelection = ''
@@ -158,7 +177,7 @@ export function createHierarchy(host: HTMLElement, onSelect: (id: string, additi
     })
     const rows = changes !== undefined && changesOnly ? semanticTreeRows(changes.world, selectedIds, { expanded: new Set(changes.world.elements.map(element => element.representationId)), collapsed: tree.collapsed })
       : semanticTreeRows(world, selectedIds, tree).filter(row => row.kind !== 'actor')
-    paintHierarchy(host, rows, new Set(selectedIds), onSelect, row => {
+    paintHierarchy(host, labelledRows(rows, defaultNames()), new Set(selectedIds), onSelect, row => {
       tree = toggleExpansion(tree, row)
       paint(world, selectedIds, comparison, enabled)
     }, comparison, changesOnly ? changes : changes === undefined ? undefined : { ...changes, relationships: [] })

@@ -13,8 +13,8 @@ import {
 } from './initialize.ts'
 import { gromaInitialization } from './project-state.ts'
 import { formatScanSummary, scanRepository } from './scanner.ts'
-import { NOT_INITIALIZED, type GromaDirectory } from './groma-filesystem.ts'
-import { c4Kind } from './okf-profile.ts'
+import { GromaFileSystem, NOT_INITIALIZED, type GromaDirectory } from './groma-filesystem.ts'
+import { c4Kind, OKF_VERSION } from './okf-profile.ts'
 import { addPlugin } from './plugins/management.ts'
 import { readGromaConfig } from './config.ts'
 import { setupScanners, type ScannerSetupUi } from './scanner/modules/setup.ts'
@@ -30,6 +30,7 @@ export interface InitCommandInput {
 
 export interface InitCommandUi extends ScannerSetupUi {
   cancel(message: string): void
+  confirmUpgrade(): Promise<boolean | undefined>
   confirmInit(): Promise<boolean | undefined>
   confirmOpenWeb(): Promise<boolean | undefined>
   confirmScan(): Promise<boolean | undefined>
@@ -295,6 +296,20 @@ async function hasObservedComponents(repositoryRoot: string): Promise<boolean> {
   return records.documents.some(document => c4Kind(document.frontmatter.type) === 'component')
 }
 
+async function announceFormatChange(input: InitCommandInput, dependencies: InitCommandDependencies): Promise<boolean> {
+  const filesystem = GromaFileSystem.find(input.repositoryRoot)
+  if (!await filesystem?.needsOkfUpgrade()) return false
+  const change = `Open Knowledge Format (OKF) 0.2 → ${OKF_VERSION}`
+  const warning = `Groma 1.0 cannot read OKF ${OKF_VERSION}. Update other readers before sharing.`
+  if (input.interactive) {
+    dependencies.ui.note(warning, change)
+    if (!await dependencies.ui.confirmUpgrade()) cancelled()
+  } else {
+    dependencies.output(`${change}\n${warning}`)
+  }
+  return true
+}
+
 export async function runInitCommand(
   input: InitCommandInput,
   actions: InitCommandActions,
@@ -304,6 +319,7 @@ export async function runInitCommand(
   const ui = dependencies.ui
   try {
     if (input.interactive) await ui.intro()
+    const upgrade = await announceFormatChange(input, dependencies)
     const result = await initializeRepository(
       input.repositoryRoot,
       { projectName: input.projectName, directory: input.directory },
@@ -311,6 +327,7 @@ export async function runInitCommand(
       input.interactive ? interactivePrompts(ui) : undefined,
     )
     const completed = completionMessage(result.status, result.projectName)
+      + (upgrade ? ` (OKF ${OKF_VERSION})` : '')
     if (!input.interactive) {
       dependencies.output(completed)
       dependencies.output(`Groma folder: ${result.directory}/`)

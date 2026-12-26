@@ -27,7 +27,7 @@ export const writeFormCss = `
   .write-form :is(input, select, textarea):focus { outline: 2px solid var(--highlight); outline-offset: -1px; }
 
   .approval-bar { display: grid; gap: 10px; }
-  .approval-bar .error { margin: 0; color: var(--highlight-text); overflow-wrap: anywhere; }
+  .approval-bar .error { margin: 0; color: var(--diff-removed); overflow-wrap: anywhere; }
   .approval-bar .error:empty { display: none; }
   .approval-bar .buttons { display: flex; justify-content: flex-end; gap: 8px; }
   .approval-bar button {
@@ -80,6 +80,7 @@ export interface ApprovalBar {
   readonly writing: boolean
   /** Empties the line of a failed write, for a form that is shown again. */
   clear(): void
+  showError(message: string): void
   /**
    * Runs the write the person approved and says what became of it: `'stored'` once it succeeded, `'failed'`
    * when it threw, or `'ignored'` when an earlier write of this bar is still in flight. While the write
@@ -120,6 +121,7 @@ export function approvalBar(approveLabel: string, onWriting: (writing: boolean) 
     approveButton: approve,
     get writing(): boolean { return writes.writing },
     clear(): void { error.textContent = '' },
+    showError(message): void { error.textContent = message },
     async approve(write): Promise<'stored' | 'failed' | 'ignored'> {
       const focused = document.activeElement
       error.textContent = ''

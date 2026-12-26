@@ -1,3 +1,4 @@
+import { isDrawnId } from '../../../drafts/edit.ts'
 import { marksOf, type DraftMark } from '../../../drafts/marks.ts'
 import { isOnlySurface } from '../../../drafts/names.ts'
 import { partsNeedingCode, progressOf, type DraftProgress } from '../../../drafts/progress.ts'
@@ -42,6 +43,13 @@ export function partsOnMap({ elements, groups }: AnnotatedArchitectureModel, dra
     }),
     ...elements.map(({ id, title, kind, external, parent, group }) => ({ id, title, kind, external, parent: group ?? parent })),
   ]
+}
+
+/** Show the stored ID when a name could mean more than one part of the map. */
+export function partLabel({ id, title }: Pick<MapPart, 'id' | 'title'>, { elements, groups }: AnnotatedArchitectureModel): string {
+  const other = (part: Pick<MapPart, 'id' | 'title'>) => part.title === title && part.id !== id
+  if (isDrawnId(id) || !(elements.some(other) || groups.some(other))) return title
+  return `${title} (${id})`
 }
 
 /** The parts that a draft names, each inside its surface. */
@@ -99,8 +107,12 @@ function addProgress(parts: readonly TreePart[], draft: ArchitectureDraft, world
 }
 
 /** Everything a draft names as a tree: the tree of the map with only this draft in it. */
-export function draftTree(draft: ArchitectureDraft, world: AnnotatedArchitectureModel): TreePart[] {
+export function draftTree(draft: ArchitectureDraft, world: AnnotatedArchitectureModel, defaultNames?: ReadonlySet<string>): TreePart[] {
   const parts = withoutPlainSystem(partsBySurface(draft, world))
+  for (const part of flattened(parts)) {
+    part.title = partLabel(part, world)
+    if (defaultNames?.has(part.id)) part.note = part.note ? `Default name · ${part.note}` : 'Default name'
+  }
   if (draft.approved) addProgress(parts, draft, world)
   return parts
 }

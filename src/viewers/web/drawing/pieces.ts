@@ -3,7 +3,7 @@ import { withPlannedParts } from '../../../drafts/graph.ts'
 import { placeMap } from '../../../sheet/drafts/lay.ts'
 import { translate } from '../../../sheet/grid.ts'
 import type { CellRect, Placement, RoutePoint, SheetScene } from '../../../sheet/types.ts'
-import type { PlannedPart } from '../../../types.ts'
+import type { AnnotatedElement, PlannedPart } from '../../../types.ts'
 import type { Version } from './session.ts'
 
 /*
@@ -11,8 +11,10 @@ import type { Version } from './session.ts'
  */
 
 /** True for what exists and for what this draft plans. What another draft plans may never be built, so nothing uses it. */
-export function isUsable({ world, draft }: Version, id: string): boolean {
-  const part = world.elements.find(element => element.id === id) ?? world.groups.find(group => group.id === id)
+export function isUsable({ world, draft }: Version, item: string | AnnotatedElement): boolean {
+  const part = typeof item === 'string'
+    ? world.elements.find(element => element.id === item) ?? world.groups.find(group => group.id === item)
+    : item
   return part !== undefined && (part.draft === undefined || part.draft === draft.id)
 }
 

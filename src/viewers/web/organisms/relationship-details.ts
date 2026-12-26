@@ -7,6 +7,7 @@ import type {
 } from '../../../types.ts'
 import { relationshipRemovalBlocker } from '../../../removable.ts'
 import { heading, paragraph } from '../atoms/text.ts'
+import { partLabel } from '../draft/parts-tree.ts'
 import { editEntry, removeEntry } from './commands.ts'
 import { planRow } from './record-rows.ts'
 import { isWriteViewOpen, paintWriteEntries } from './write-view.ts'
@@ -44,7 +45,11 @@ export function paintRelationship(
       .map(connection => `${connection.source}\0${connection.target}`)).size
     if (count) body.append(paragraph('relationship-count', `${byId.get(row.source)!.title} → ${byId.get(row.target)!.title}: ${derivedInteractions(count)}`))
   }
-  const ends = { source: byId.get(relationship.source)!, target: byId.get(relationship.target)! }
+  const endpoint = (id: string) => {
+    const element = byId.get(id)!
+    return { ...element, title: partLabel(element, world) }
+  }
+  const ends = { source: endpoint(relationship.source), target: endpoint(relationship.target) }
   body.append(relationshipCard({ ...relationship, ...ends }, onSelect), ...planRow(relationship.draft, world.drafts, onSelect))
   if (!connection) return
   const details = document.createElement('div')

@@ -59,7 +59,7 @@ export const emptyStateCss = `
 type World = Pick<ArchitectureGraph, 'elements'>
 
 function emptyMessage(world: World) {
-  if (isEmptyWorld(world)) return { title: 'Your map starts here', hint: "Add code when you're ready. Set up scanners to bring it into your map." }
+  if (isEmptyWorld(world)) return { title: 'Your map starts here', hint: "Scan existing code to map it, or draw a draft to plan before you write code." }
   return hasComponents(world) ? { title: firstScanTitle, hint: firstScanHint } : { title: noComponentsTitle, hint: noComponentsHint }
 }
 
@@ -80,7 +80,7 @@ export function emptyState(payload: WebBootPayload): string {
     + `<div class="curation"><p class="curation-prompt">${escaped(curationPrompt)}</p>`
     + '<button class="copy-prompt chrome-button" type="button" aria-live="polite">Copy prompt</button></div>'
     + '<button id="empty-scanners" class="empty-action" type="button" aria-haspopup="dialog" aria-controls="project-settings" hidden>Set up scanners</button>'
-    + '<button id="empty-draw" class="empty-action second" type="button" hidden>Draw</button>'
+    + '<button id="empty-draw" class="empty-action second" type="button" hidden>Draw a draft</button>'
     + '<button class="dismiss" type="button" aria-label="Dismiss message">×</button></div></section>'
 }
 

@@ -1,6 +1,7 @@
 import type { PluginSettings, PluginSettingsAction } from '../../plugins/settings-model.ts'
 import type { SavedAsset } from '../../assets.ts'
 import type { AddInput, EditArchitectureInput, RemoveInput } from '../../authoring.ts'
+import { DraftConflict } from '../../authoring-conflict.ts'
 import type { ApproveDraftInput, StoreDrawingInput } from '../../drafts/store.ts'
 import type { WorkItemDetails } from '../../types.ts'
 import { PUBLISHED_EVENT, PUBLISHED_VERSION_EVENT } from './payload.ts'
@@ -48,6 +49,7 @@ async function post(path: string, body: unknown): Promise<Response> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+  if (path === 'draw' && response.status === 409) throw new DraftConflict()
   if (!response.ok) {
     const message = response.headers.get('Content-Type')?.includes('application/json')
       ? (await response.json() as { message: string }).message

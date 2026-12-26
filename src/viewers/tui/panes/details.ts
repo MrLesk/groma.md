@@ -4,7 +4,7 @@ import { copiesOfSymbol, type OperationCopies } from '../../../architecture-find
 import { pairDescriptions, type RelationshipPair } from '../../relationship-text.ts'
 import { kindLabel } from '../../atoms/kind.ts'
 import type { ProjectProfile } from '../../../project-profile.ts'
-import { textWidth, wrap } from '../atoms/text.ts'
+import { fitted, textWidth, wrap } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
 import type { Choice } from '../choices.ts'
 import type { TerminalViewModel } from '../model.ts'
@@ -277,8 +277,10 @@ export function flowLines(theme: ViewerTheme, world: TerminalViewModel, flow: Ar
 }
 
 /** A task summary starts with its title before execution facts. */
-export function taskLines(theme: ViewerTheme, item: WorkItem, width: number): Line[] {
+export function taskLines(theme: ViewerTheme, item: WorkItem, width: number, description?: string): Line[] {
   const lines: Line[] = wrap(item.title, width).map(row => [bold(theme, row)])
+  const reason = description?.trim().replace(/\s+/g, ' ')
+  if (reason) lines.push([], [plain(theme, fitted(reason, width))])
   if (item.acceptanceCriteriaCount > 0) {
     lines.push([], heading(theme, `Acceptance criteria · ${item.acceptanceCriteriaCompleted}/${item.acceptanceCriteriaCount}`, width))
   }
@@ -312,23 +314,39 @@ function taskExecutionLines(theme: ViewerTheme, item: WorkItem, width: number, d
 /** The project profile, read-only: its description, then the overview. */
 export function profileLines(theme: ViewerTheme, project: ProjectProfile, width: number): Line[] {
   const description = project.description === undefined ? [] : wrap(project.description, width).map(row => [dim(theme, row)])
-  return [...description, ...(description.length === 0 ? [] : [[]]), ...wrap(project.overview, width).map(row => [plain(theme, row)])]
+  const lines: Line[] = [...description]
+  if (!project.overviewBlocks.length) {
+    const overview = wrap(project.overview, width).map(row => [plain(theme, row)])
+    return [...lines, ...overview]
+  }
+  for (const { marker, spans } of project.overviewBlocks) {
+    if (lines.length && !marker) lines.push([])
+    const paint = spans.every(span => span.styles.includes('strong')) ? bold : plain
+    const text = spans.map(span => span.text).join('').replace(/\s+/g, ' ')
+    const prefix = marker ? `${marker} ` : ''
+    lines.push(...wrap(prefix + text, width).map(row => [paint(theme, row)]))
+  }
+  return lines
 }
 
-/** Each label in bold, with its meaning dim in a column beside it. */
+/** Each label in bold, with its meaning in a column beside it. */
 function labelledLines(theme: ViewerTheme, rows: typeof KEYS_BOX, width: number): Line[] {
   const labelWidth = Math.max(...rows.map(row => row.label.length)) + 2
   return rows.flatMap(row => wrap(row.meaning, width - labelWidth).map((line, index) => [
     bold(theme, (index === 0 ? row.label : '').padEnd(labelWidth)),
-    dim(theme, line),
+    plain(theme, line),
   ]))
 }
 
 /** The keys box: what the marks on the map say, then every key the viewer handles. */
 export function keysLines(theme: ViewerTheme, width: number): Line[] {
   return [
-    heading(theme, 'Marks', width), ...labelledLines(theme, MARKS_BOX, width),
-    [], heading(theme, 'Keys', width), ...labelledLines(theme, KEYS_BOX, width),
+    ...MARKS_BOX.flatMap(({ title, marks }) => [
+      heading(theme, title, width),
+      ...labelledLines(theme, marks.map(({ glyph, meaning }) => ({ label: glyph, meaning })), width),
+      [],
+    ]),
+    heading(theme, 'Keys', width), ...labelledLines(theme, KEYS_BOX, width),
   ]
 }
 

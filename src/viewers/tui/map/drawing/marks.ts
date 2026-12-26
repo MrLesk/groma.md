@@ -14,14 +14,19 @@ interface Mark {
 }
 
 /** What a name has to do with what is chosen, or with the step of a flow. A box shows the two of a step. */
-export const ROLE_MARKS: Readonly<Partial<Record<Role, Mark>>> = {
+export const SELECTION_MARKS = {
   chosen: { glyph: '●', meaning: 'Chosen' },
   uses: { glyph: '▶', meaning: 'The chosen one uses it' },
   'used by': { glyph: '◀', meaning: 'It uses the chosen one' },
-  'both ways': { glyph: '↔', meaning: 'Both' },
+  'both ways': { glyph: '↔', meaning: 'Each uses the other' },
+}
+
+export const STEP_MARKS = {
   'step source': { glyph: '●', meaning: 'Start of a flow step' },
   'step target': { glyph: '▶', meaning: 'End of a flow step' },
 }
+
+export const ROLE_MARKS: Readonly<Partial<Record<Role, Mark>>> = { ...SELECTION_MARKS, ...STEP_MARKS }
 
 export const TASK_MARKS: Readonly<Record<WorkStage, Mark>> = {
   todo: { glyph: '◇', meaning: 'Task not started' },
@@ -62,5 +67,5 @@ export function drawTask({ taskId, others, stage, selected }: TaskMark, { bounds
 
 /** Marks one end of a flow's step in front of a box's title. Names carry these marks themselves. */
 export function drawStepEnd({ bounds }: MapBox, end: 'source' | 'target', pen: Pen): void {
-  pen.put(bounds, ROLE_MARKS[end === 'source' ? 'step source' : 'step target']!.glyph, pen.colors.accent, true)
+  pen.put(bounds, STEP_MARKS[end === 'source' ? 'step source' : 'step target'].glyph, pen.colors.accent, true)
 }
