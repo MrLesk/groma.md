@@ -323,7 +323,7 @@ jobs:
           architecture: x64
       - name: Check npm installation under Rosetta
         if: runner.os == 'macOS'
-        run: GROMA_TEST_CLI=dist/groma bun test --timeout 60000 test-bun/npm-packaging.test.ts
+        run: GROMA_TEST_CLI=dist/groma bun test --max-concurrency 1 --timeout 60000 test-bun/npm-packaging.test.ts
 
   # Build each release executable on its release runner the way release.yml's build job does, then run the packaged
   # checks on it, so a release build problem shows up in the pull request instead of during the release.
