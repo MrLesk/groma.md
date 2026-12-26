@@ -62,15 +62,13 @@ export async function parentGitRevision(
   return (await runGit(['rev-parse', `${revisionId}^`], repositoryRoot)).trim()
 }
 
-/** Finds the newest current-branch commit whose subject exactly matches the task convention. */
-export async function findGitCommitBySubject(
-  repositoryRoot: string,
-  subject: string,
-): Promise<string | undefined> {
+/** A GitHub squash merge appends the pull request number to the task's exact subject. */
+export async function findGitCommitBySubject(repositoryRoot: string, subject: string): Promise<string | undefined> {
   const output = await runGit(['log', '--format=%H%x00%s%x00'], repositoryRoot)
   const fields = output.split('\0')
   for (let index = 0; index + 1 < fields.length; index += 2) {
-    if (fields[index + 1] === subject) return fields[index]!.trimStart()
+    const title = fields[index + 1]!
+    if (title === subject || title.replace(/ \(#\d+\)$/, '') === subject) return fields[index]!.trimStart()
   }
   return undefined
 }
