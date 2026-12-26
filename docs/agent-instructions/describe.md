@@ -1,6 +1,6 @@
 # Describing elements
 
-Read a record with `groma view <id>` before changing it.
+Read a record with `groma view <id> --markdown` before changing it.
 
 ## Writing useful annotations
 
@@ -74,6 +74,6 @@ groma edit entry --description 'Request coordinator' \
 ## Completion check
 
 Every visible element has a responsibility a new reader can understand. Read
-the result with `groma view <id>` and check its name and explanation in the map.
+the result with `groma view <id> --markdown` and check its name and explanation in the map.
 The short description and overview should complement each other, and the
 record should remain useful as ordinary Markdown outside groma.md.

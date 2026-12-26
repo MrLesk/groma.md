@@ -136,7 +136,7 @@ async function continueWhenReady(repositoryRoot: string, interactive: boolean): 
 
 async function openTerminalView(target: string | undefined, plain: boolean, window: ListWindow): Promise<void> {
   const root = await resolveCommandRoot(process.cwd(), selectedInOption())
-  if (!await continueWhenReady(root, interactiveTerminal() && target === undefined && !plain)) return
+  if (!await continueWhenReady(root, target === undefined && !plain)) return
   if (target) {
     const { renderPlainRecord } = await import('./plain-world.ts')
     const result = await renderPlainRecord(root, target, plain, window)
@@ -146,7 +146,7 @@ async function openTerminalView(target: string | undefined, plain: boolean, wind
       return
     }
     process.stdout.write(result.text)
-  } else if (plain || !process.stdout.isTTY) {
+  } else if (plain) {
     const { renderPlainWorld } = await import('./plain-world.ts')
     console.log(await renderPlainWorld(root, window))
   } else {
@@ -332,10 +332,7 @@ program
   })
   .addHelpText('after', '\nLink Backlog tasks to the map with groma agent-instructions backlog.')
   .action(async () => {
-    const interactive = process.stdin.isTTY === true
-      && process.stdout.isTTY === true
-      && !program.opts().plain
-    if (!interactive) {
+    if (program.opts().plain || !interactiveTerminal()) {
       const root = await resolveCommandRoot(process.cwd(), selectedInOption())
       if (!await continueWhenReady(root, false)) return
       console.log(await renderPlainWelcome(root))
@@ -413,13 +410,16 @@ withListWindowOptions(program
 
 withListWindowOptions(program
   .command('view')
-  .description('Open the terminal map or inspect a saved element or source file')
-  .argument('[target]', 'element or flow id for complete Markdown, draft id, or exact source file for its owner and file relationships')
-  .option('--plain', 'show a bounded overview, the parts and connections of an element or group, or the numbered steps of a flow'))
+  .description('Open the terminal map or inspect saved architecture')
+  .argument('[target]', 'element, group, flow or draft ID, or an exact source path for its owner and connections')
+  .option('--plain', 'show the map overview, parts and connections, or numbered flow steps (default outside interactive terminals)')
+  .option('--markdown', 'print the complete Markdown record for an ID (default with an ID in an interactive terminal)'))
   .action(async (target: string | undefined, options) => {
     try {
-      // A window pages the plain answers; with a record target, --plain alone chooses them over its Markdown.
-      const plain = Boolean(program.opts().plain || options.plain)
+      const forcePlain = Boolean(program.opts().plain || options.plain)
+      if (options.markdown && forcePlain) throw new Error('--markdown cannot be combined with --plain.')
+      if (options.markdown && !target) throw new Error('--markdown requires a record ID.')
+      const plain = forcePlain || (!options.markdown && !interactiveTerminal())
         || (target === undefined && listWindowRequested(options))
       await openTerminalView(target, plain, parseListWindow(options, process.argv.slice(2)))
     } catch (error) {
@@ -459,11 +459,7 @@ program
       process.exitCode = 1
       return
     }
-    const interactive = guide === undefined
-      && process.stdin.isTTY === true
-      && process.stdout.isTTY === true
-      && !program.opts().plain
-    if (!interactive) {
+    if (guide !== undefined || program.opts().plain || !interactiveTerminal()) {
       console.log(selected.content)
       return
     }

@@ -17,7 +17,7 @@ source code ──scan──▶ groma|.groma/*.md ──view──▶ maps
 ## Workflow
 
 1. groma web — scan this repo and open the browser map.
-2. groma view --plain prints the existing world as text without scanning. groma view <id> prints one existing record; groma view <path> prints the file's owner and the file's relationships.
+2. groma view --plain prints the saved map without scanning. Add an ID to see parts and connections or numbered flow steps. Outside an interactive terminal, groma view and groma view <id> use plain text automatically. Use groma view <id> --markdown for the full record, or groma view <path> for a file's owner and connections.
 3. groma scan — scan this repo. Prints ok, a short summary and any unresolved file links. Core creates one project-named system if none is declared and preserves existing architecture boundaries. Scanners report execution-entry facts; core uses them to create application containers and complete unidentified placement without changing existing container assignments, IDs, source ownership or authored meaning. Components with no identified container appear in an Unidentified container group inside their known system. Core also derives map connections from supported interactions and their current component owners.
 4. Change the architecture through Groma, not by editing its files.
    - groma add — declare an actor, an external system, a virtual component, a flow, a relation, or a group; the scanner never sees those.

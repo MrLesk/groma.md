@@ -254,7 +254,7 @@ async function fileAnswer(
       plainRelationshipSection('Incoming relationships', incoming),
       plainRelationshipSection('Outgoing relationships', outgoing),
     ],
-    tail: [`Complete owner record: groma view ${owner.id}`],
+    tail: [`Complete owner record: groma view ${owner.id} --markdown`],
   }, window)
   return { ok: true, text: `${text}\n` }
 }
