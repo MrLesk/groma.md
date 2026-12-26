@@ -44,10 +44,14 @@ function withSurfaces(parts: readonly DraftPart[], current: CurrentParts): Draft
   })
 }
 
+/** The id of a new part, unless its name gives it. A group always has it: its id starts with its container's, which can change. */
+function idText(part: PlannedPart): string {
+  return part.kind !== 'group' && part.id === idFromName(part) ? '' : ` \`${part.id}\``
+}
+
 function plannedText(part: PlannedPart): string {
-  const id = part.id === idFromName(part) ? '' : ` \`${part.id}\``
   const facts = [kindWord(part), ...part.technology === undefined ? [] : [escapedFact(part.technology)]]
-  return `**${escapedTitle(part.title)}**${id} (${facts.join(', ')})${textAfterColon(part.description)}`
+  return `**${escapedTitle(part.title)}**${idText(part)} (${facts.join(', ')})${textAfterColon(part.description)}`
 }
 
 function existingText(part: ExistingPart, link: string): string {
