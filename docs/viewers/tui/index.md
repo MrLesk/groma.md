@@ -170,8 +170,8 @@ selected task moves the cursor to its header.
 
 The task under the cursor lights every element it touches and gives the mark
 there, and the window moves to show them all, or the first one when they do not
-fit. The row below the map names them. When available, the preview shows one
-line from the task description above the file paths.
+fit. The row below the map names them. Above the file paths, the preview shows
+up to eight lines of the first paragraph of the task description.
 
 Each status with a task on the map has one toggle: Space on its header shows or
 hides those tasks on the map. The default and intermediate statuses start shown,

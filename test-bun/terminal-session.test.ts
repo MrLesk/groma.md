@@ -205,7 +205,11 @@ test.concurrent('Work previews the current task reason before its paths even whe
   const first = Promise.withResolvers<void>()
   const readTask = async (id: string) => {
     if (id === 'one') await first.promise
-    return { id, description: `Reason for ${id}`, acceptanceCriteria: [], definitionOfDone: [], implementationPlan: '', implementationNotes: '', comments: [] }
+    const description = `Reason for ${id}: filtering the list of trusted authorities removes valid certificates
+from the local configuration. Developers then lose access to the repository.
+
+More details`
+    return { id, description, acceptanceCriteria: [], definitionOfDone: [], implementationPlan: '', implementationNotes: '', comments: [] }
   }
   await Session.run({ ...navigationWorld(), work }, async session => {
     session.keys.pressKey('w')
@@ -213,7 +217,10 @@ test.concurrent('Work previews the current task reason before its paths even whe
     first.resolve()
     const rows = await session.rows()
     const reason = rows.findIndex(row => row.includes('Reason for two'))
-    assert.ok(reason >= 0 && reason < rows.findIndex(row => row.includes('two.ts')))
+    const consequence = rows.findIndex(row => row.includes('repository.'))
+    assert.ok(reason >= 0 && consequence > reason)
+    assert.ok(consequence < rows.findIndex(row => row.includes('two.ts')))
+    assert.ok(!rows.some(row => row.includes('More details')))
     assert.ok(!rows.some(row => row.includes('Reason for one')))
   }, { readTask })
 })

@@ -610,6 +610,10 @@ under a tag focus: its parts, the parts it connects to, and the surfaces they
 stand on. A tag focus that a person sets wins over the open draft. The camera
 frames what stays clear
 ([`draft/focus.ts`](../../../src/viewers/web/draft/focus.ts)).
+When roof names are too small to read, the map draws horizontal names beside
+the exposed components of the draft. Select a name to open its component.
+Zooming in returns to the names on the roofs.
+
 The draft's pane ([`draft/pane.ts`](../../../src/viewers/web/draft/pane.ts)) shows
 its outcome, its state, and what its page plans:
 

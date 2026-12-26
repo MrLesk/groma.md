@@ -4,7 +4,7 @@ import { copiesOfSymbol, type OperationCopies } from '../../../architecture-find
 import { pairDescriptions, type RelationshipPair } from '../../relationship-text.ts'
 import { kindLabel } from '../../atoms/kind.ts'
 import type { ProjectProfile } from '../../../project-profile.ts'
-import { fitted, textWidth, wrap } from '../atoms/text.ts'
+import { startOf, textWidth, wrap } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
 import type { Choice } from '../choices.ts'
 import type { TerminalViewModel } from '../model.ts'
@@ -276,11 +276,20 @@ export function flowLines(theme: ViewerTheme, world: TerminalViewModel, flow: Ar
   return { lines, cursor }
 }
 
+/** Keep room for the task facts and paths below the opening paragraph. */
+function taskReason(description: string, width: number): string[] {
+  const paragraph = description.trim().split(/\n\s*\n/, 1)[0]!.replace(/\s+/g, ' ')
+  const rows = wrap(paragraph, width)
+  const limit = 8
+  if (rows.length <= limit) return rows
+  return [...rows.slice(0, limit - 1), `${startOf(rows[limit - 1]!, width - 1)}…`]
+}
+
 /** A task summary starts with its title before execution facts. */
 export function taskLines(theme: ViewerTheme, item: WorkItem, width: number, description?: string): Line[] {
   const lines: Line[] = wrap(item.title, width).map(row => [bold(theme, row)])
-  const reason = description?.trim().replace(/\s+/g, ' ')
-  if (reason) lines.push([], [plain(theme, fitted(reason, width))])
+  const reason = taskReason(description ?? '', width)
+  if (reason.length) lines.push([], ...reason.map(row => [plain(theme, row)]))
   if (item.acceptanceCriteriaCount > 0) {
     lines.push([], heading(theme, `Acceptance criteria · ${item.acceptanceCriteriaCompleted}/${item.acceptanceCriteriaCount}`, width))
   }

@@ -4,6 +4,7 @@ import { layerLabelsSvg, layerPlanesSvg } from './layer-planes.ts'
 import type { LayeredScene } from '../projection/separation.ts'
 import type { Camera } from '../camera/camera.ts'
 import { type CameraView, createCameraLayer } from '../camera/layer.ts'
+import { draftNames } from './drafts.ts'
 import { createGlows } from './glow.ts'
 import { buildingsSvg, facadeDefs } from './buildings.ts'
 import { islandsSvg, sheetSvg, slabsSvg } from './ground.ts'
@@ -24,6 +25,7 @@ interface RouteNode {
 
 /** What stays clear while the rest of the map steps back, for the tags in focus or for an open draft. */
 export interface MapFocus {
+  draft?: boolean
   lit: ReadonlySet<string>
   /** The surfaces that lit elements stand on. */
   parents: ReadonlySet<string>
@@ -135,12 +137,13 @@ export function createMap(host: HTMLElement): IsoMap {
     slabs: svg('g', {}, 'slabs'),
     routes: svg('g', {}, 'routes'),
     items: svg('g', {}, 'items'),
+    draftNames: svg('g', { 'aria-hidden': 'true' }, 'draft-names'),
     layerLabels: svg('g', {}, 'layer-labels'),
     overlay: svg('g', {}, 'overlay'),
   }
   const ground = paintSurface('ground-surface', [layers.sheet, layers.islands, layers.slabs])
   const routeSurface = paintSurface('route-surface', [layers.routes])
-  const foreground = paintSurface('foreground-surface', [layers.items, layers.layerLabels])
+  const foreground = paintSurface('foreground-surface', [layers.items, layers.layerLabels, layers.draftNames])
   // On its own, so that following the pointer repaints nothing of the map below.
   const overlay = paintSurface('overlay-surface', [layers.overlay])
   const definitions = svg('defs')
@@ -156,6 +159,7 @@ export function createMap(host: HTMLElement): IsoMap {
 
   let items = new Map<string, Element>()
   let painted: LayeredScene | undefined
+  let draftParts: ReadonlySet<string> | undefined
   let routes = new Map<string, RouteNode>()
   /** Each drawn zone with the ids that light it: its member components and the stored group it draws. */
   let zones: { group: Element; litBy: string[] }[] = []
@@ -242,10 +246,16 @@ export function createMap(host: HTMLElement): IsoMap {
     surfaces = new Map(inputs.surfaces)
   }
 
+  const drawDraftNames = (zoom: number): void => {
+    if (painted && draftParts) patch(layers.draftNames, draftNames(painted, draftParts, zoom))
+    else if (layers.draftNames.hasChildNodes()) patch(layers.draftNames, [])
+  }
+
   /** Writes the SVG for a camera: surface titles at its zoom's step, glows, world transforms, stroke weight and pattern attributes. */
   const drawCamera = ({ camera, zoomRatio }: CameraView): void => {
     // Surface titles move to the settled zoom's step through the same painters; only their attributes change.
     if (painted !== undefined && surfaceLabelStep(camera.k) !== labelStep) drawSurfaces(painted, camera.k)
+    drawDraftNames(camera.k)
     glows.move(camera)
     for (const { world } of paintSurfaces) {
       world.setAttribute('transform', `translate(${camera.x} ${camera.y}) scale(${camera.k})`)
@@ -354,6 +364,8 @@ export function createMap(host: HTMLElement): IsoMap {
       }
     },
     focusOn(focus) {
+      draftParts = focus?.draft ? focus.lit : undefined
+      drawDraftNames(cameraLayer.drawn?.k ?? 1)
       cameraLayer.element.toggleAttribute('data-focus', focus !== undefined)
       const lit = focus?.lit ?? new Set<string>()
       const parents = focus?.parents ?? new Set<string>()
