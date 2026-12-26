@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-24T22:49:07Z'
-updated_date: '2026-12-25T23:44:29Z'
+updated_date: '2026-12-26T00:13:17Z'
 field_updated_at:
   status: '2026-12-25T20:07:05.955Z'
   assignee: '2026-12-25T20:07:05.955Z'
-  content: '2026-12-25T23:44:29.133Z'
+  content: '2026-12-26T00:13:17.589Z'
 labels: []
 milestone: m-7
 dependencies:
@@ -27,8 +27,6 @@ modified_files:
   - src/sheet/drafts/places.ts
   - src/sheet/drafts/layer.ts
   - src/sheet/drafts/wish.ts
-  - src/sheet/drafts/map.ts
-  - src/sheet/scene.ts
   - test-bun/sheet-drafts.test.ts
   - src/sheet/name-order.ts
   - src/sheet/place.ts
@@ -93,6 +91,8 @@ modified_files:
   - src/viewers/web/atoms/floating-bar.ts
   - src/viewers/web/tags/tag-focus.ts
   - src/viewers/web/iso/camera/session.ts
+  - docs/viewers/web/index.md
+  - docs/index.md
 priority: medium
 type: feature
 ordinal: 796000

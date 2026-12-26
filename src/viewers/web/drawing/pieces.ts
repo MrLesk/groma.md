@@ -1,8 +1,7 @@
 import { partWithContents, withoutPlace, withSurface, type Surface } from '../../../drafts/edit.ts'
 import { withPlannedParts } from '../../../drafts/graph.ts'
-import { placeMap } from '../../../sheet/drafts/map.ts'
-import type { Placement } from '../../../sheet/place.ts'
-import type { CellRect, RoutePoint } from '../../../sheet/types.ts'
+import { placeMap } from '../../../sheet/drafts/lay.ts'
+import type { CellRect, Placement, RoutePoint } from '../../../sheet/types.ts'
 import type { PlannedPart } from '../../../types.ts'
 import type { Version } from './session.ts'
 

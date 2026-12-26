@@ -1,7 +1,7 @@
 import { drawnId, emptyDraft, isSamePlan } from '../../../drafts/edit.ts'
 import { withDraft } from '../../../drafts/graph.ts'
 import { settledPlaces } from '../../../sheet/drafts/places.ts'
-import { sheetScene } from '../../../sheet/scene.ts'
+import { measuredSheetScene } from '../../../sheet/scene.ts'
 import type { SheetScene } from '../../../sheet/types.ts'
 import type { AnnotatedArchitectureModel, ArchitectureDraft } from '../../../types.ts'
 
@@ -41,7 +41,7 @@ export function createDrawingSession(stored: StoredMap, opened?: ArchitectureDra
       approved: opened?.approved === true && isSamePlan(opened, next),
     }
     const world = withDraft(stored.world, draft)
-    return { draft, world, sheet: sheetScene(world) }
+    return { draft, world, sheet: measuredSheetScene(world).scene }
   }
 
   function step(from: Version[], to: Version[]): void {

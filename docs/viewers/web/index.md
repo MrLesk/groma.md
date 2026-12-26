@@ -197,6 +197,7 @@ exactly one internal system opens on that system instead, with its details open.
 
 - An empty world shows a welcome card with the project name. On a map with
   **Settings -> Plugins**, it also offers **Set up scanners**, which opens that dialog.
+  **Draw** begins a first [drawing](#drawing).
 - A world with existing architecture but no components shows a dismissible notice
   pointing to `groma scanner setup`.
 - When components exist but no element has a description or overview, the
@@ -225,7 +226,8 @@ One rule decides where a write lives in the web map:
   alone. While the write is in flight the view waits, and a failed write leaves
   the view as it was with its message in the bar. No write has a layout or an
   approval step of its own. The dialogs that write (Add, the project editor)
-  end with the same approval bar.
+  end with the same approval bar. [Drawing](#drawing) is a write view as well:
+  the map is its form, and the drawing bar holds its Cancel and Save.
 - **Unsaved input keeps the selection.** While a write view holds input that
   is not stored, nothing else can be selected: a click on the map, in the
   hierarchy, on a task, a flow or a search result, and the pane's close button
@@ -251,10 +253,11 @@ One rule decides where a write lives in the web map:
   first.
 - **Several selected elements share one Edit view.** It offers Tags, Color and
   Icon. A selection made entirely of components also offers **Group** and **Combine**.
-- **A draft has one write entry, Approve,** while it waits for approval. The
-  button approves exactly the plan that the pane showed. If the draft's page
-  changed since then, nothing is approved and the bar asks the person to read it
-  again. The page itself is written with `groma draft`.
+- **The pane of a draft has one write entry, Approve,** while it waits for
+  approval. The button approves exactly the plan that the pane showed. If the
+  draft's page changed since then, nothing is approved and the bar asks the
+  person to read it again. The page itself is written with `groma draft` or by
+  [drawing](#drawing).
 
 | Write | Entry | The view shows | Approving button |
 |---|---|---|---|
@@ -267,6 +270,7 @@ One rule decides where a write lives in the web map:
 | Group components | Group, in the pane of several components | a field for the group name | Create group |
 | Combine components | Combine, in the pane of several components | a list to pick the component that stays | Combine |
 | Approve a draft | Approve, in its pane | one line that counts what will be built | Approve |
+| Draw a draft | Draw, beside Drafts | the map with the drawing bar | Save |
 
 Every write of a pane is one function in
 [`organisms/commands.ts`](../../../src/viewers/web/organisms/commands.ts) that
@@ -282,7 +286,9 @@ write form: one atom,
 its fields one look (the class `write-form`: a small label over its control)
 and builds its approval bar, which holds Cancel and the approving button, runs
 one write at a time, and shows a failed write's message. A form that writes
-styles no field and builds no approval button of its own. A new editable field
+styles no field and builds no approval button of its own. Only the drawing bar
+draws the field and the two buttons its own way, as round as every bar that
+floats on the map. A new editable field
 is one entry in its Edit view's field list. For an element this is `elementFields` in
 [`organisms/details.ts`](../../../src/viewers/web/organisms/details.ts). Groups and flows share
 `wordingAndTagFields` in [`organisms/commands.ts`](../../../src/viewers/web/organisms/commands.ts).
@@ -315,7 +321,7 @@ button is pressed and a failed action shows above the plugin list.
 - **Flow steps** are edited with `groma edit <flow-id> --steps`.
 - **Drafted parts:** A part that only a [draft](../../product-model.md#drafts)
   plans has no record yet, so its pane offers no Edit. Its **Draft** row opens
-  the draft that plans it.
+  the draft that plans it, and [drawing](#drawing) changes it.
 - **Removal:** **Remove** is offered
   only where `groma remove` would succeed: an unreferenced actor, external
   system or virtual component, a group, and a
@@ -346,6 +352,74 @@ button is pressed and a failed action shows above the plugin list.
 
 Historical and exported maps are read-only and expose no write controls.
 
+### Drawing
+
+**Draw** turns the map into one write view, and the map itself is the form. A
+person takes a part from the drawing bar, puts it on a surface, names it in
+place and connects it, and the map shows every step at once. **Save** stores the
+whole drawing as one [draft](../../product-model.md#drafts). Until then nothing
+is stored: **Cancel** drops the drawing, and the browser asks before the page
+closes on it.
+
+- **Entries:** **Draw** stands beside **Drafts** and on the card of an empty
+  project. It goes on with the draft whose pane is open, and otherwise begins a
+  new one. **New draft**, at the end of the list of drafts, always begins a new
+  one. Only the live current map of a single project can be drawn on: a drawing
+  becomes a page of one project, and a combined map shows several.
+- **The bar** holds the tools, undo and redo, the name of the draft, and the
+  approval. It opens while the pointer or the keyboard is on a tool, and then
+  every icon has its name below it. On a touch screen the names always show.
+
+  | Tool | Key |
+  |---|---|
+  | Select and move | `V` |
+  | Person, External system, System, Container, Component | `1` to `5` |
+  | Connect | `C` |
+  | Undo, Redo | `Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z` |
+
+- **Putting a part down:** The part hangs at the pointer as it would stand
+  there, and the surface that would take it is lit. A click puts it down.
+  Components stand in containers and containers in systems, so over ground that
+  has none the missing surfaces come along. A component that is put down on a
+  group joins it. People and external systems always go to the island they share.
+- **Connecting:** A drag from one component, person or external system to another
+  one connects them. If they are connected already, that connection is selected.
+- **Changing:** A drag moves a part of this draft with everything on it. The pane
+  shows the facts of the selected part, connection or draft as fields. Such a
+  field stores nothing: it is a step of the drawing, which undo takes back.
+  Everything that this draft does not plan is only read, also the parts of other
+  drafts.
+- **Places:** A part stays where it was put, and the map
+  [makes room for it](../../product-model.md#one-world). Save
+  stores the [place](../../component-markdown.md#drafts) of every part.
+- **Approval:** A changed plan has to be approved again. Moving a part changes no
+  plan. If the draft's page changed since the drawing began, Save stores nothing,
+  says so in the bar, and leaves the drawing open.
+- **Escape** closes the name field, then lets go of a tool or a drag, then of the
+  selection. It never ends a drawing.
+- **What waits:** The revision picker, the list of drafts, **Add** and **Layers**
+  are dimmed until the drawing ends. Task pins, the tasks bar and the C4 filter
+  are hidden. What a scan or an agent stores meanwhile appears after the drawing.
+
+A drawing is a list of drafts, one after each step. A step is a function of
+[`src/drafts/edit.ts`](../../../src/drafts/edit.ts): it takes a draft, answers
+with the next one, and knows nothing of the map.
+[`drawing/session.ts`](../../../src/viewers/web/drawing/session.ts) keeps the
+list and lays the map for each draft, so undo is a step back in the list.
+[`drawing/control.ts`](../../../src/viewers/web/drawing/control.ts) begins and
+ends a drawing and connects its parts:
+
+| To change | Look in |
+|---|---|
+| the tools, their names and keys | [`drawing/tools.ts`](../../../src/viewers/web/drawing/tools.ts), [`drawing/keys.ts`](../../../src/viewers/web/drawing/keys.ts) |
+| the bar and how it opens | [`drawing/bar.ts`](../../../src/viewers/web/drawing/bar.ts), [`drawing/bar-names.ts`](../../../src/viewers/web/drawing/bar-names.ts) |
+| what the pointer does | [`drawing/gestures.ts`](../../../src/viewers/web/drawing/gestures.ts) |
+| where a part in hand would stand, and what comes along | [`drawing/hand.ts`](../../../src/viewers/web/drawing/hand.ts) |
+| how the rest of the map makes room | [`src/sheet/drafts/`](../../../src/sheet/drafts) |
+| the field on the map that asks for a name | [`drawing/name-tag.ts`](../../../src/viewers/web/drawing/name-tag.ts) |
+| the fields in the pane | [`drawing/pane.ts`](../../../src/viewers/web/drawing/pane.ts) |
+| what Save writes | `storeDrawing` in [`src/drafts/store.ts`](../../../src/drafts/store.ts) |
+
 ### Header, search, and controls
 
 The top header groups the groma.md lockup (on a project
@@ -365,7 +439,8 @@ picker, **Search**, and the view controls (**Fit**, `-`, zoom readout, `+`,
   [draft](../../product-model.md#drafts). Its list names every draft with its
   state: waiting for approval, approved with how many of its components are
   discovered, or that its page does not fit the architecture. A click opens the draft
-  ([`draft/list.ts`](../../../src/viewers/web/draft/list.ts)).
+  ([`draft/list.ts`](../../../src/viewers/web/draft/list.ts)). On a map that can
+  be drawn on, **Draw** stands beside it and begins a [drawing](#drawing).
 - **Tags** appears beside the view switch when an element, group, or flow carries
   a tag. Open it with a click or `T`. The list shows tags alphabetically and
   counts the records that carry each tag directly. Type to find a tag. Point at a row or use ↑ and ↓
