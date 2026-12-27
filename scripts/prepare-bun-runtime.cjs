@@ -53,6 +53,7 @@ async function main() {
 	if (process.env.BUN_VERSION && process.env.BUN_VERSION !== version) {
 		throw new Error("Update the verified Bun release digests together with BUN_VERSION");
 	}
+	// Use the proxy from HTTPS_PROXY when one is set. setGlobalProxyFromEnv needs Node.js 24.14 or later.
 	setGlobalProxyFromEnv();
 	const host = `bun-${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
 	const target = process.argv[2] ?? host;
