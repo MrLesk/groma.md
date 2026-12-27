@@ -91,10 +91,10 @@ async function startInTerminal({ project, bin, started }: Fixture, ...options: s
 }
 
 /** Backlog keeps the input pipe open for the life of its Architecture viewer. */
-async function startAsBacklog({ project, bin, started }: Fixture) {
+async function startAsBacklog({ project, bin, started }: Fixture, ...options: string[]) {
   const decoder = new TextDecoder()
   let output = ''
-  const child = Bun.spawn([process.execPath, cli, 'web', '--port', '0', '--no-scan'], {
+  const child = Bun.spawn([process.execPath, cli, 'web', '--port', '0', '--no-scan', ...options], {
     cwd: project,
     stdin: 'pipe',
     stdout: 'pipe',
@@ -119,6 +119,15 @@ test.concurrent('the embedded map releases its port when Backlog disappears with
     assert.equal(await Promise.race([child.exited, Bun.sleep(2000).then(() => 'still running')]), 0)
     await events.text()
     await assert.rejects(fetch(`${url}/ready`))
+  })
+})
+
+// The default address is 127.0.0.1, so only a start that uses the option prints localhost.
+test.concurrent('groma web --host listens on the given host', async () => {
+  await withFixture(undefined, async fixture => {
+    const web = await startAsBacklog(fixture, '--host', 'localhost')
+    assert.equal(new URL(web.url).hostname, 'localhost')
+    assert.equal(await web.stop(), 0)
   })
 })
 

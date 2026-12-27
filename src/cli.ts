@@ -50,6 +50,7 @@ function interactiveTerminal(): boolean {
 /** How `groma web` starts. */
 interface WebStartOptions {
   port?: number
+  host?: string
   /** False for --no-scan. */
   scan: boolean
   /** False for --no-open. */
@@ -59,8 +60,8 @@ interface WebStartOptions {
 
 /**
  * Every start of `groma web` prints through here: the address, then on standard error the warning the server gives
- * when config.json's webHost lets other computers use it. A person at a terminal then gets the map in the browser,
- * while the initial scan still runs.
+ * when its host lets other computers use it. A person at a terminal then gets the map in the browser, while the
+ * initial scan still runs.
  */
 function announceWeb({ url, networkWarning }: WebListening, open: boolean): void {
   console.log(`groma web at ${url}`)
@@ -75,12 +76,12 @@ function selectedInOption(): string | undefined {
 /**
  * Starts `groma web` for the discovered project or superproject, respecting `--in <project>` when provided.
  */
-async function startWeb({ port, scan, open, themeFiles }: WebStartOptions) {
+async function startWeb({ port, host, scan, open, themeFiles }: WebStartOptions) {
   const root = await resolveCommandRoot(process.cwd(), selectedInOption())
   const resolvedThemeFiles = themeFiles?.map(file => path.resolve(file))
   const { startWebViewer } = await import('./viewers/web/server.ts')
   return startWebViewer(root, {
-    port, scan, themeFiles: resolvedThemeFiles, onListening: listening => announceWeb(listening, open),
+    port, host, scan, themeFiles: resolvedThemeFiles, onListening: listening => announceWeb(listening, open),
   })
 }
 
@@ -354,6 +355,7 @@ program
   .command('web')
   .description('Scan this repo and open the browser map')
   .option('--port <number>', 'port to listen on', Number)
+  .option('--host <address>', 'host name or address to listen on for this launch, instead of webHost in config.json')
   .option('--no-scan', 'start without running an initial scan')
   .option('--no-open', 'do not open the browser (only a start from an interactive terminal opens it)')
   .option(
@@ -363,7 +365,9 @@ program
     [],
   )
   .action(async options => {
-    await openWeb({ port: options.port, scan: options.scan, open: options.open, themeFiles: options.themeFile })
+    await openWeb({
+      port: options.port, host: options.host, scan: options.scan, open: options.open, themeFiles: options.themeFile,
+    })
   })
 
 program

@@ -50,7 +50,8 @@ owns temporary startup state and streams updates through `startup-events`;
 forms and live progress.
 
 The server listens on this computer only. A project can set another host with
-[`webHost` in `config.json`](../../config.md#web-host); `groma web` then warns at
+[`webHost` in `config.json`](../../config.md#web-host), and `--host` sets one for a
+single launch. When other computers can reach that host, `groma web` warns at
 every start that the map is served without sign-in.
 
 If startup reports an occupied port, an interactive terminal asks whether to try
