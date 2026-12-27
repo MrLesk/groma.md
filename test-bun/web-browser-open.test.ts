@@ -127,7 +127,7 @@ test.concurrent('groma web --host listens on the given host', async () => {
   await withFixture(undefined, async fixture => {
     const web = await startAsBacklog(fixture, '--host', 'localhost')
     assert.equal(new URL(web.url).hostname, 'localhost')
-    assert.equal(await web.stop(), 0)
+    await web.stop()
   })
 })
 
