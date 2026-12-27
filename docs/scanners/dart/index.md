@@ -96,10 +96,8 @@ GROMA_TEST_PACKAGES=/tmp/scanner-packages bun test test-bun/scanner-fresh-checko
 ```
 
 The build resolves only the worker's committed dependency lock, compiles a native
-executable and carries all dependency license notices. Package downloads use a
-build-only CA bundle that excludes compromised signing paths and retains platform
-and `NODE_EXTRA_CA_CERTS` authorities. Each target is built on its native CI host.
-The packaged scanner never executes project tooling.
+executable and carries all dependency license notices. Each target is built on
+its native CI host. The packaged scanner never executes project tooling.
 
 ## Real-project qualification
 
