@@ -143,17 +143,21 @@ into a new project's `config.json`; a file without `webHost` means the same.
 Any other host can serve the map over the network. The server has no sign-in:
 a computer that can reach it can read the project's source and use the editing
 and plugin controls. `groma web` prints a warning on standard error at every
-start unless `webHost` is exactly `127.0.0.1`, `localhost` or `::1`.
+start unless the host is exactly `127.0.0.1`, `localhost` or `::1`.
 
 `config.json` is shared, so the host applies to everyone who pulls the project.
 A specific address works only on the computer that has it.
 
-`webHost` applies to the project's own server. A server that serves
-[several projects](viewers/web/index.md#several-projects) always listens on this
-computer only.
+`groma web --host <address>` uses another host for one launch and leaves
+`config.json` unchanged. For example, `groma web --host 127.0.0.1` serves this
+computer only, whatever `webHost` says. If the server cannot listen on that host,
+`groma web` stops with an error.
+
+A project that lists [other projects](viewers/web/index.md#multi-repository-superprojects-and-linked-external-systems)
+serves all of them on its own host.
 
 `groma web` prints an address it listens on: `http://127.0.0.1:<port>` by
-default, and the configured host otherwise. `0.0.0.0` and `::` listen on every
+default, and the host you set otherwise. `0.0.0.0` and `::` listen on every
 network interface and are printed as their loopback address,
 `http://127.0.0.1:<port>` and `http://[::1]:<port>`.
 
