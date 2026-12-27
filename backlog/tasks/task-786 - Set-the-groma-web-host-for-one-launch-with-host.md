@@ -1,13 +1,14 @@
 ---
 id: TASK-786
 title: Set the groma web host for one launch with --host
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-27T12:54:34Z'
-updated_date: '2026-12-27T12:56:52Z'
+updated_date: '2026-12-27T12:57:44Z'
 field_updated_at:
-  content: '2026-12-27T12:56:52.346Z'
+  content: '2026-12-27T12:57:44.789Z'
+  status: '2026-12-27T12:57:44.789Z'
 labels: []
 dependencies: []
 references:
@@ -29,6 +30,10 @@ workflow_history:
     status: In Progress
   - at: '2026-12-27T12:56:52Z'
     checked: {ac: [1, 2, 3, 4]}
+  - at: '2026-12-27T12:57:44Z'
+    from: In Progress
+    status: Done
+    checked: {dod: [1, 2, 3, 4]}
 ---
 
 ## Description
@@ -47,10 +52,10 @@ Issue 274: a desktop app embeds the live map and must stay on this computer, whi
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria have objective verification evidence.
-- [ ] #2 Relevant checks pass and changes remain task-scoped.
-- [ ] #3 Public contracts or documentation are updated when behavior changes.
-- [ ] #4 Implementation Plan reflects the final approach; correction history and verification are recorded in Implementation Notes.
+- [x] #1 Acceptance criteria have objective verification evidence.
+- [x] #2 Relevant checks pass and changes remain task-scoped.
+- [x] #3 Public contracts or documentation are updated when behavior changes.
+- [x] #4 Implementation Plan reflects the final approach; correction history and verification are recorded in Implementation Notes.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -65,4 +70,12 @@ startWebViewer takes the host option and listeningHost picks it before webHost, 
 Real starts of the command, with the listening address read from lsof: webHost 0.0.0.0 alone listens on every interface; with --host 127.0.0.1 it listens on 127.0.0.1 only and config.json keeps its checksum; --host 0.0.0.0 warns and names --host; --host "" and --host 203.0.113.7 stop with an error that names --host; an occupied port on 127.0.0.1 stops as before. The three new tests fail when the server ignores the option or the command drops it.
 
 docs/config.md said that a server for several projects always listens on this computer only. That stopped being true with TASK-691: the server uses the webHost of the project that lists the others (measured with 0.0.0.0). The text now says so; the behavior is unchanged.
+
+Lint, the scrollbar check, types, 26 Node tests and 1106 viewer tests pass; 69 viewer tests are skipped on this computer because their scanner packages are not built here.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+groma web --host <address> sets the host for one launch and leaves config.json unchanged. It decides over webHost, an empty value is refused, and the error and the network warning name the setting that chose the host.
+<!-- SECTION:FINAL_SUMMARY:END -->
