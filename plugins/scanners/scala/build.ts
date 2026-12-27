@@ -5,8 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { runtimeCertificates } from '../../../src/certificate-trust.ts'
-import { buildJvmPackage, jdkTool, prepareJavaTrustStore } from '../jvm-package.ts'
+import { buildJvmPackage, jdkTool } from '../jvm-package.ts'
 
 const execute = promisify(execFile)
 const pluginRoot = fileURLToPath(new URL('./', import.meta.url))
@@ -23,7 +22,7 @@ export async function buildWorker(destination: string): Promise<void> {
       await cp(path.join(pluginRoot, 'worker', entry), output, { recursive: true })
     }
     const version = (await readFile(path.join(project, 'project/build.properties'), 'utf8')).trim().split('=')[1]!
-    const response = await fetch(`https://repo.maven.apache.org/maven2/org/scala-sbt/sbt-launch/${version}/sbt-launch-${version}.jar`, { tls: { ca: runtimeCertificates() }, decompress: false, headers: { 'Accept-Encoding': 'identity' } })
+    const response = await fetch(`https://repo.maven.apache.org/maven2/org/scala-sbt/sbt-launch/${version}/sbt-launch-${version}.jar`)
     if (!response.ok) throw new Error(`Could not download the build launcher: ${response.status}`)
     const jar = Buffer.from(await response.arrayBuffer())
     if (createHash('sha256').update(jar).digest('hex') !== launcherHash) throw new Error('Unexpected sbt launcher checksum')
@@ -31,8 +30,7 @@ export async function buildWorker(destination: string): Promise<void> {
     await writeFile(launcher, jar)
     const repositories = path.join(project, 'repositories')
     await writeFile(repositories, '[repositories]\nlocal\nmaven-central: https://repo.maven.apache.org/maven2/\n')
-    const trustStore = await prepareJavaTrustStore(path.join(project, 'cacerts'))
-    await execute(jdkTool('java'), [`-Djavax.net.ssl.trustStore=${trustStore}`, '-Dsbt.override.build.repos=true', `-Dsbt.repository.config=${repositories}`,
+    await execute(jdkTool('java'), ['-Dsbt.override.build.repos=true', `-Dsbt.repository.config=${repositories}`,
       '-Dsbt.supershell=false', '-Dsbt.log.noformat=true', '-Dsbt.server.autostart=false', '-jar', launcher, 'assembly'],
     { cwd: project, maxBuffer: 8 * 1024 * 1024 })
     await mkdir(path.dirname(destination), { recursive: true })

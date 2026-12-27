@@ -57,7 +57,9 @@ so they follow the same npm settings. They read the default registry
 `npm_config_registry` environment variable. A proxy comes from the `HTTP_PROXY`
 and `HTTPS_PROXY` environment variables, including credentials in the proxy URL.
 The `proxy` and `https-proxy` keys of `.npmrc` are not read, and neither is a
-`.npmrc` inside the project.
+`.npmrc` inside the project. The package manager also decides which certificates
+to trust. A private certificate can come from `cafile=` in the `.npmrc` in your
+home directory, `NODE_EXTRA_CA_CERTS`, or the operating system.
 
 Git scanner sources and Git dependencies use native Git settings unchanged, including
 CA files and directories, certificate verification, HTTPS and HTTP proxies, URL

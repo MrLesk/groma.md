@@ -14,7 +14,7 @@ Keep each contribution focused on one approved outcome and one supported example
 
 ## Set up the repository
 
-Developing groma.md requires Bun 1.4.4 or newer and Node.js 26.12.1 or newer. Published macOS binaries are Apple Silicon only; Intel Macs are not a supported architecture.
+Developing groma.md requires Bun 1.4.4 or newer and Node.js 24 or newer. Published macOS binaries are Apple Silicon only; Intel Macs are not a supported architecture.
 
 ```sh
 bun install
