@@ -5,10 +5,10 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-11-02T16:18:00Z'
-updated_date: '2026-12-28T20:37:33Z'
+updated_date: '2026-12-28T20:52:37Z'
 field_updated_at:
-  status: '2026-12-28T20:37:33.462Z'
-  content: '2026-12-28T20:37:33.463Z'
+  status: '2026-12-28T20:52:37.505Z'
+  content: '2026-12-28T20:52:37.505Z'
 labels: []
 dependencies: []
 references:
@@ -51,6 +51,12 @@ workflow_history:
     from: In Progress
     status: Done
     checked: {ac: [8], dod: [2]}
+  - at: '2026-12-28T20:49:48Z'
+    from: Done
+    status: In Progress
+  - at: '2026-12-28T20:52:37Z'
+    from: In Progress
+    status: Done
 ---
 
 ## Description
@@ -99,6 +105,10 @@ A separate checkout showed added, modified and removed components, plus five uno
 With npm 11 and an isolated test home, bun run check passed (29 Node, 1,030 Bun, 67 skipped). Codehygiene flagged no changed lines. The map scan matched the baseline and changed no records. Both scans kept saved C#, Go, Java and Rust data because their workers were absent, and reported the same unresolved relationship.
 
 The core revision history code resolves both endpoints and reads committed Markdown through Git without checking out source. Verified HEAD, one commit, two in either order, identical endpoints, staged and untracked files, ignored files, changed records, counts, pagination and errors. A requirements-only record edit first produced No changes. The regression now passes because the owner is identified by its saved record path. Checked that a nested system named assets is read normally. The two real main revisions returned 41 changes in each direction and 0 against the same commit, and three arguments failed with one reason. Five focused tests passed with 44 assertions. The full bun run check passed (1,106 Bun tests passed, 60 skipped). Readability and both simplicity reviews are complete.
+
+Windows checked out the Markdown fixture with CRLF. The requirements-only test looked for an LF immediately after the heading and never wrote its edit. Reproduced the failing No changes result with a separate CRLF fixture and core.autocrlf enabled. Match the heading alone so the same scenario runs on both checkouts.
+
+The three CLI tests passed with 37 assertions in each of the LF and CRLF checkouts. The repository check passed again with 1,106 Bun tests and 60 conditional skips. The corrected test still exercises a requirements-only edit before any source changes. The implementation and assertions are unchanged.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

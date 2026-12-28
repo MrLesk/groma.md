@@ -43,7 +43,7 @@ test.concurrent('view --changed groups source edits and record edits before unow
 
     const record = 'groma/systems/shop/containers/api/components/orders.md'
     const original = await readRelative(root, record)
-    await writeTree(root, { [record]: original.replace('## Requirements\n', '## Requirements\n\nEvery item has a price.\n') })
+    await writeTree(root, { [record]: original.replace('## Requirements', '## Requirements\n\nEvery item has a price.') })
     expect((await changed(root)).out).toMatch(/^modified +orders +Orders/m)
 
     await writeTree(root, { 'src/orders.ts': 'export const amount = 2\n' })
