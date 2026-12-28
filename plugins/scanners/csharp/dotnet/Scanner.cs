@@ -71,9 +71,12 @@ public sealed class RoslynScanner
     /// <summary>The compiler's entry point when it is a scanned repository source, with the scanned files this project compiles.</summary>
     private static ScanEntryPoint? EntryPoint(Compilation compilation, ProjectNode node, ProjectGraph graph, CancellationToken cancellationToken)
     {
-        string? entry = compilation.GetEntryPoint(cancellationToken)?.Locations.FirstOrDefault(location => location.IsInSource)?.SourceTree?.FilePath;
+        // A template's Main would compete with Program.Main. Only entry selection excludes templates.
+        var templates = compilation.SyntaxTrees.Where(tree => RazorTemplate.IsTemplate(tree.FilePath));
+        var program = compilation.RemoveSyntaxTrees(templates);
+        var entry = program.GetEntryPoint(cancellationToken)?.Locations.FirstOrDefault(location => location.IsInSource)?.SourceTree?.FilePath;
         bool Scanned(string file) => graph.CompilingProjects.ContainsKey(file);
-        if (entry is null || !Scanned(entry) || RazorTemplate.IsTemplate(entry)) return null;
+        if (entry is null || !Scanned(entry)) return null;
         return new ScanEntryPoint(SourcePath.Relative(graph.Root, entry), SourcePath.Relative(graph.Root, node.File.Path), node.Name,
             [.. node.Sources.Where(Scanned).Select(file => SourcePath.Relative(graph.Root, file)).Order(StringComparer.Ordinal)]);
     }

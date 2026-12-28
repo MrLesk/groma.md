@@ -61,5 +61,9 @@ packaged('C# reads authored Razor and Blazor code at its template lines', async 
     const onlyTemplate = (await scanner.scan(root, {}, ['Shop.csproj', 'Start.razor']))!
     expect(onlyTemplate.files).toMatchObject([{ file: 'Start.razor', symbols: [{ name: 'Main' }] }])
     expect(onlyTemplate.entryPoints).toEqual([])
+
+    await writeFile(path.join(root, 'Program.cs'), 'class Program { public static void Main() {} }')
+    const app = await scanner.scan(root, {}, ['Shop.csproj', 'Program.cs', 'Start.razor'])
+    expect(app?.entryPoints).toMatchObject([{ file: 'Program.cs', files: ['Program.cs', 'Start.razor'] }])
   } finally { await rm(root, { recursive: true, force: true }) }
 }, 60000)
