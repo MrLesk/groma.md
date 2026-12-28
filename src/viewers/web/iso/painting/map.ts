@@ -43,6 +43,12 @@ export interface IsoMap {
    * read changed.
    */
   paint(scene: LayeredScene): boolean
+  /** An empty layer over the map, in its coordinates, for what hangs at the pointer. It takes no clicks. */
+  readonly overlay: SVGGElement
+  /** Lights what would take the thing that hangs at the pointer: a part by its id, or a shared island by its key. */
+  lightTaking(id: string | undefined): void
+  /** Dims the parts that hang at the pointer, with their connections, while the map still draws them where they stood. */
+  lift(ids: ReadonlySet<string>): void
   /** Marks a selected group's zone, or the selected elements and routes in an ordered selection. */
   select(ids: readonly string[]): void
   changes(comparison: Comparison | undefined): void
@@ -56,6 +62,8 @@ export interface IsoMap {
   setLitRoutes(litRouteIds: ReadonlySet<string>, onPath: (id: string) => boolean, focusedRouteId?: string): void
   /** What a click on this target selects: the group whose zone it lies on, else the element, route or placement group it belongs to. */
   hitId(target: EventTarget | null): string | undefined
+  /** The same for a point of the window. A drag needs it, because the map captures its pointer. */
+  idAt(x: number, y: number): string | undefined
   /** True when a click hit nothing but the sheet. */
   isSheet(target: EventTarget | null): boolean
   /** True when a click or key target is the project plate's pencil action. */
@@ -118,7 +126,7 @@ export function createMap(host: HTMLElement): IsoMap {
       // A drag held still keeps its hover: the point under the pointer is the drag cover, not the map.
       if (dragCover.hidden) hover(pointer === undefined ? undefined : document.elementFromPoint(pointer.x, pointer.y))
       updateGlows()
-      glows.hide(false)
+      glows.hide(isLifted)
     },
   })
   const layers = {
@@ -128,13 +136,16 @@ export function createMap(host: HTMLElement): IsoMap {
     routes: svg('g', {}, 'routes'),
     items: svg('g', {}, 'items'),
     layerLabels: svg('g', {}, 'layer-labels'),
+    overlay: svg('g', {}, 'overlay'),
   }
   const ground = paintSurface('ground-surface', [layers.sheet, layers.islands, layers.slabs])
   const routeSurface = paintSurface('route-surface', [layers.routes])
   const foreground = paintSurface('foreground-surface', [layers.items, layers.layerLabels])
+  // On its own, so that following the pointer repaints nothing of the map below.
+  const overlay = paintSurface('overlay-surface', [layers.overlay])
   const definitions = svg('defs')
   foreground.scene.prepend(definitions)
-  const paintSurfaces = [ground, routeSurface, foreground]
+  const paintSurfaces = [ground, routeSurface, foreground, overlay]
   cameraLayer.element.append(...paintSurfaces.map(({ surface }) => surface))
   const glows = createGlows(cameraLayer.element, routeSurface.surface)
   const dragCover = document.createElement('div')
@@ -156,6 +167,10 @@ export function createMap(host: HTMLElement): IsoMap {
   /** The element carrying the hover look, and where the mouse last was over the map. */
   let hovered: Element | undefined
   let pointer: Point | undefined
+  /** What would take the thing that hangs at the pointer. */
+  let taking: Element | undefined
+  /** True while drawn parts hang at the pointer. */
+  let isLifted = false
 
   /** Selection and flow focus share one glow per visible body, including their overlapping endpoints. Glows wait while the map moves. */
   const updateGlows = (): void => {
@@ -169,15 +184,22 @@ export function createMap(host: HTMLElement): IsoMap {
   /**
    * The hover look is a class on the one hoverable element under a resting mouse. It keeps its element while the map
    * moves and updates when it settles: changing the look of a large island or slab repaints everything drawn over it,
-   * which stalls Safari on a zoomed-out map.
+   * which stalls Safari on a zoomed-out map. While something hangs at the pointer, what would take it is lit instead.
    */
   const hover = (target: EventTarget | null | undefined): void => {
     if (cameraLayer.moving) return
-    const next = target instanceof Element ? target.closest(HOVERABLE) ?? undefined : undefined
+    const hoverable = target instanceof Element && !layers.overlay.hasChildNodes()
+    const next = hoverable ? target.closest(HOVERABLE) ?? undefined : undefined
     if (next === hovered) return
     hovered?.classList.remove('hovered')
     next?.classList.add('hovered')
     hovered = next
+  }
+
+  const hitId = (target: EventTarget | null): string | undefined => {
+    if (!(target instanceof Element)) return undefined
+    const hit = target.closest<HTMLElement>('[data-group], [data-id]')
+    return hit?.dataset.group ?? hit?.dataset.id
   }
 
   /** Islands and slabs carry the surface titles, the only drawing that depends on the zoom's title step. */
@@ -267,6 +289,20 @@ export function createMap(host: HTMLElement): IsoMap {
       index(inputs)
       return true
     },
+    overlay: layers.overlay,
+    lightTaking(id) {
+      const next = id === undefined ? undefined : items.get(id) ?? layers.islands.querySelector(`[data-island="${id}"]`) ?? undefined
+      if (next === taking) return
+      taking?.classList.remove('lit')
+      next?.classList.add('lit')
+      taking = next
+    },
+    lift(ids) {
+      isLifted = ids.size > 0
+      glows.hide(isLifted || cameraLayer.moving)
+      for (const [id, node] of items) node.classList.toggle('lifted', ids.has(id))
+      for (const { group, source, target } of new Set(routes.values())) group.classList.toggle('lifted', ids.has(source) || ids.has(target))
+    },
     changes(comparison) {
       const apply = (node: Element, status: string | undefined) => {
         if (status === undefined || status === 'unchanged') node.removeAttribute('data-change')
@@ -346,11 +382,8 @@ export function createMap(host: HTMLElement): IsoMap {
       }
       updateGlows()
     },
-    hitId(target) {
-      if (!(target instanceof Element)) return undefined
-      const hit = target.closest<HTMLElement>('[data-group], [data-id]')
-      return hit?.dataset.group ?? hit?.dataset.id
-    },
+    hitId,
+    idAt: (x, y) => hitId(document.elementFromPoint(x, y)),
     isSheet(target) {
       return target === root || target === cameraLayer.element
     },

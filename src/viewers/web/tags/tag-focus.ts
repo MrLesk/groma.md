@@ -175,4 +175,7 @@ export const tagFocusCss = `
   @container (max-width: 520px) {
     #tag-control { position: static; }
   }
+  @container (max-width: 360px) {
+    #tag-control .menu-button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
 `

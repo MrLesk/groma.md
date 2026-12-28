@@ -105,14 +105,15 @@ function zoneGroup({ zone, polygon, text }: ProjectedZone, view: ProjectionView,
 }
 
 /**
- * System islands carry their architecture identity; actor and external grounds do not. `zoom` picks the titles'
+ * System islands carry their architecture identity. The island of all people and the one of all external systems are no
+ * elements, so they carry the key of the island. `zoom` picks the titles'
  * size step. `still` is set for a drawing without a live stylesheet, such as a cover; the live map passes none.
  */
 export function islandsSvg(scene: ProjectedScene, zoom = 1, still?: Still): SvgNode[] {
   return [
     ...scene.islands.map(({ island, polygon, text }) => {
       const attributes: Record<string, string> = island.element === null
-        ? {} : { 'data-id': island.element.representationId, 'aria-label': island.name, ...colorAttribute(island.element) }
+        ? { 'data-island': island.key } : { 'data-id': island.element.representationId, 'aria-label': island.name, ...colorAttribute(island.element) }
       return node('g', { ...attributes, ...draftAttribute(island) }, `island ${island.kind}${plannedClass(island)}`, [
         node('polygon', { points: pointsAttribute(polygon) }, 'ground'),
         ...(island.kind === 'system' ? [] : [node('polygon', { points: pointsAttribute(polygon) }, 'pattern')]),

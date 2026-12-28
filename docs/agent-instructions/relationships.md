@@ -48,7 +48,7 @@ endpoints may be element IDs.
 ## Missing or unowned files
 
 A scan follows confirmed Git renames. Run `groma lint` to see any remaining
-broken links. For a file without an owner, check `groma view <file> --plain`
+broken links. For a file without an owner, check `groma view <file>`
 and scan if the file is waiting for ownership. If a file was split, check
 the new implementation before choosing a replacement.
 

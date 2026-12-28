@@ -129,6 +129,20 @@ test.concurrent('a page with the title of a stored draft replaces it, and a rena
   })
 })
 
+test.concurrent('accepting a part preserves an explicit connection to another planned part with the same title', async () => {
+  await withFixture(okfFixtureRoot, async root => {
+    const { id } = await store(root, '---\ntitle: Twin plans\n---\n## Parts\n- **Pay** (external system)\n- **Pay** `other-pay` (external system)\n## Connections\n- [Orders](orders) -> `other-pay` (HTTP): Requests\n')
+    await writes.approve(root, { id })
+    await writes.accept(root, { id: 'pay' })
+    const world = await loadAnnotatedArchitecture(root)
+    const draft = world.drafts.find(page => page.id === id)
+    expect(draft?.approved).toBe(true)
+    expect(draft?.problem).toBeUndefined()
+    expect(world.relationships.some(row => row.source === 'orders' && row.target === 'other-pay')).toBe(true)
+    await writes.accept(root, { id: 'other-pay' })
+  })
+})
+
 test.concurrent('two pages that plan a part of the same name keep the ids the map shows when they are stored and approved again', async () => {
   await withFixture(okfFixtureRoot, async root => {
     // Two branches planned the same part without seeing each other, and Git merged them.
@@ -201,7 +215,7 @@ test.concurrent('an approval holds for the plan a person saw: a moved part keeps
     await writes.approve(root, { id, plan: read.plan })
     expect((await loaded()).approved).toBe(true)
     const approved = await draftPage(root, id)
-    await store(root, approved.replace('groma:\n', 'groma:\n  places: {reviews: [4, 2]}\n'))
+    await store(root, approved.replace('groma:\n', 'groma:\n  places: {reviews: [4, 2]}\n').replace('Reads the reviews', 'Reads  the reviews'))
     expect((await loaded()).approved).toBe(true)
     expect(await draftPage(root, id)).toContain('reviews: [4, 2]')
 
@@ -209,6 +223,18 @@ test.concurrent('an approval holds for the plan a person saw: a moved part keeps
     expect((await loaded()).approved).toBe(false)
     await expect(writes.approve(root, { id, plan: read.plan })).rejects.toThrow('changed')
     expect((await loaded()).approved).toBe(false)
+  })
+})
+
+test.concurrent('an agent that sends a page again moves nothing that a person placed, except a part it gives another surface', async () => {
+  await withFixture(okfFixtureRoot, async root => {
+    const { id } = await store(root, reviews)
+    const placed = (await draftPage(root, id)).replace('groma:\n', 'groma:\n  places: {"island:external": [40, 2], api-community: [6, 1], badges: [1, 1], discounts: [4, 2]}\n')
+    await store(root, placed)
+    // Discounts leaves its group and stands on the container now, so its old place in the group means nothing.
+    await store(root, reviews.replace('    - **Discounts** (component)\n', '  - **Discounts** (component)\n'))
+    const draft = (await loadAnnotatedArchitecture(root)).drafts.find(candidate => candidate.id === id)!
+    expect(draft.places).toEqual({ 'island:external': [40, 2], 'api-community': [6, 1], badges: [1, 1] })
   })
 })
 
@@ -249,11 +275,14 @@ test.concurrent('a page that no longer fits says so and plans nothing, while the
 test.concurrent('a draft follows what changes under it: a renamed surface, and a part that it wants to go', async () => {
   await withFixture(okfFixtureRoot, async root => {
     const { id } = await store(root, [
-      '---', 'title: Reviews over orders', '---', '', '## Parts', '', '- [Api](api)', '  - **Reviews**', '  - ~~[Orders](orders)~~', '',
+      '---', 'title: Reviews over orders', 'groma:', '  icons: {api-community: star}', '---', '',
+      '## Parts', '', '- [Api](api)', '  - **Community** (group)', '    - **Reviews**', '  - ~~[Orders](orders)~~', '',
       '## Connections', '', '- [Buyer](buyer) → Reviews: Writes a review', '',
     ].join('\n'))
     await writes.edit(root, { id: 'api', newId: 'backend' })
-    expect(part(await loadAnnotatedArchitecture(root), 'reviews')?.parent).toBe('backend')
+    const renamed = await loadAnnotatedArchitecture(root)
+    expect(part(renamed, 'reviews')).toMatchObject({ parent: 'backend', group: 'api-community' })
+    expect(renamed.groups.find(group => group.id === 'api-community')).toMatchObject({ draft: id, icon: 'star' })
 
     // The plan names both. It needs the person, and it wants the component to go.
     await writes.edit(root, { id: 'orders', detach: ['src/core.ts'] })

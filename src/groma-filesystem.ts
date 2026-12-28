@@ -257,6 +257,10 @@ export class GromaFileSystem {
     return existsSync(this.absolute(relative))
   }
 
+  requireVacant(sourceFilename: string): void {
+    if (this.exists(this.relative(sourceFilename))) throw new Error(`Cannot create ${sourceFilename}: the file already exists.`)
+  }
+
   /** OKF leaves names that start with a dot out of a bundle. Groma's own lock and state folder are such names. */
   async list(relative: string): Promise<Dirent[]> {
     const entries = await readdir(this.absolute(relative), { withFileTypes: true })
@@ -325,9 +329,11 @@ export class GromaFileSystem {
    */
   async upgradeOkfVersion(): Promise<boolean> {
     const index = await this.read('index.md')
-    const upgraded = index.replace('okf_version: "0.2"', `okf_version: "${OKF_VERSION}"`)
-    if (upgraded === index) return false
-    await this.write('index.md', upgraded)
+    const { frontmatterText } = parseFrontmatter(index)
+    const updated = frontmatterText.replace(/^(okf_version:[ \t]*)(['"])0\.2\2(?=[ \t]*(?:#|$))/m,
+      (_, key, quote) => `${key}${quote}${OKF_VERSION}${quote}`)
+    if (updated === frontmatterText) return false
+    await this.write('index.md', index.replace(frontmatterText, () => updated))
     return true
   }
 

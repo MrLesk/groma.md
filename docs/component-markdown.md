@@ -242,7 +242,7 @@ groma:
 ```
 
 Any OKF reader sees the two categories. Groma reads the list on actors, systems,
-external systems, containers, components, groups, and flows. `groma view <id>`
+external systems, containers, components, groups, and flows. `groma view <id> --markdown`
 shows the record's own tags. A tag adds no C4 element, parent, or relationship.
 An element, group or flow has no `groma.tags` field, and there is no separate tag
 catalog.
@@ -730,7 +730,7 @@ to an existing group. `groma edit <group-id>` accepts `--title`, `--description`
 `--overview`, `--add-tags`, `--remove-tags`, `--color`, and `--icon`. `groma edit <component-id> --group <group-id>` puts a component
 in an existing group and takes it out of the group it was in; `--ungroup` only
 takes it out. `groma remove <group-id>` deletes the record and leaves its
-members in place. `groma view <group-id>` prints the record.
+members in place. `groma view <group-id> --markdown` prints the record.
 
 Other commands keep every group loadable and its Members list current:
 
@@ -801,6 +801,7 @@ groma.md interprets the lines:
 | indented below another line | The part stands on that part: a container on a system, a component on a container or in a group, a group on a container. |
 | `**Reviews** (component, TypeScript): Stores …` | A new part with its kind, then its technology, and its description. The kinds are `person`, `external system`, `system`, `container`, `component` and `group`. A quote below the line is its overview. |
 | `` **Opinions** `reviews` (component) `` | A new part whose ID does not follow from its name. |
+| `` **Community** `api-community` (group) `` | A new group. Its ID starts with the ID of its container and stands on its stored line, so the group keeps it when the container gets another one. |
 | `[Messages](…): Asks for …` | A part that exists, and what changes about it. Without a text, the line only carries the lines below it. |
 | `~~[Guest book](…)~~` | A part that exists and goes away. |
 | `[Reviews](…) (built)` | A part that the draft asked for and that exists by now. |
@@ -818,9 +819,14 @@ approval, although OKF reads it as stable: nobody approved it.
 Beside `id`, the `groma` mapping can hold `icons`, `colors` and `tags`, which
 give new parts their look by ID, and `places`, which holds where a person put a
 part on the map: whole cells east and south of the corner of the surface it
-stands on. A group has no place, because its zone surrounds its parts. A place is
-presentation: it says nothing about the architecture, and changing it needs no
-new approval.
+stands on. A component in a group counts from its group, and a system from the
+corner of today's map. All people share one island and all external systems
+another. While only drafted parts stand on such an island, its own place stands
+under `island:actors` or `island:external`.
+
+A place is presentation: it says nothing about the architecture, and changing it
+needs no new approval. A page that is sent again without places keeps the stored
+ones, except the place of a part that it gives another surface.
 
 `groma draft` takes a whole page and stores it in the form above. It also reads
 what is shorter to write: an ID as the target of a link, such as `[API](api)`,

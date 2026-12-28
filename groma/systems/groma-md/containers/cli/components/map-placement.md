@@ -46,6 +46,23 @@ groma:
       file: src/sheet/scene.ts
     - scanner: typescript
       file: src/sheet/types.ts
+    - scanner: typescript
+      file: src/sheet/drafts/layer.ts
+    - scanner: typescript
+      file: src/sheet/drafts/places.ts
+      symbol: settledPlaces
+    - scanner: typescript
+      file: src/sheet/drafts/seam.ts
+    - scanner: typescript
+      file: src/sheet/drafts/settle.ts
+      symbol: settle
+    - scanner: typescript
+      file: src/sheet/drafts/wish.ts
+      symbol: wishFor
+    - scanner: typescript
+      file: src/sheet/name-order.ts
+    - scanner: typescript
+      file: src/shared-islands.ts
   color: blue
   icon: blueprint
 description: Places systems, containers, groups and components on the shared map sheet

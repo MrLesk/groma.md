@@ -386,7 +386,10 @@ export interface ArchitectureDraft {
   parts: DraftPart[]
   connections: DraftConnection[]
   flows: DraftFlow[]
-  /** Where a person put a new part, by its id: cells from the corner of the surface it stands on. */
+  /**
+   * Where a person put a new part, by its id: whole cells from the corner of what it stands on. The islands that all
+   * people and all external systems share have one under their keys, see src/shared-islands.ts.
+   */
   places: Record<string, [gx: number, gy: number]>
   /** Frontmatter that Groma keeps and does not interpret. */
   otherFields: Record<string, unknown>

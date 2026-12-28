@@ -67,9 +67,17 @@ defmodule Tool.Copies do
     end
   end
 
-  def framed_other(data, _size, wait) do
+  def framed_size(data, size, wait) do
     receive do
       <<head::binary-size(wait), _rest::binary>> -> {data, head}
+    after
+      size -> :timeout
+    end
+  end
+
+  def framed_timeout(data, size, wait) do
+    receive do
+      <<head::binary-size(size), _rest::binary>> -> {data, head}
     after
       wait -> :timeout
     end
@@ -82,6 +90,10 @@ defmodule Tool.Copies do
       size -> :timeout
     end
   end
+
+  def store(order, user), do: authorize(order, user) |> normalize |> save
+  def store_again(item, actor), do: authorize(item, actor) |> normalize |> save
+  def remove(order, user), do: authorize(order, user) |> normalize |> delete
 
   defdelegate count(items), to: Enum
 end

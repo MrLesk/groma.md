@@ -1,13 +1,14 @@
+import { PEOPLE_ISLAND } from '../shared-islands.ts'
 import type { AnnotatedRelationship } from '../types.ts'
 import { MARGIN, translate, unionRects } from './grid.ts'
 import { nameBand, nameCells } from './measure.ts'
+import { compareNames } from './name-order.ts'
 import type { CellRect, Placement } from './types.ts'
 import { connectionCounts, portSideCells, routeReach } from './route/space.ts'
 
 const SURFACE_INSET = 2
 const UNIT_GAP = 3
 const MIN_COLUMN_GAP = 2
-const ACTORS = 'island:actors'
 
 interface Connection {
   source: string
@@ -96,12 +97,12 @@ function connections(
     grouped.set(key, connection)
   }
   return [...grouped.values()]
-    .sort((a, b) => a.source.localeCompare(b.source) || a.target.localeCompare(b.target))
+    .sort((a, b) => compareNames(a.source, b.source) || compareNames(a.target, b.target))
 }
 
 function incomingWeight(id: string, flow: readonly Connection[]): number {
   return flow
-    .filter(connection => connection.target === id && connection.source !== ACTORS)
+    .filter(connection => connection.target === id && connection.source !== PEOPLE_ISLAND)
     .reduce((total, connection) => total + connection.weight, 0)
 }
 
@@ -147,13 +148,13 @@ export function containerFlow(
   const flow = connections(relationships, ownerByElement, rects)
   const unitIds = new Set(units.map(unit => unit.representationId))
   const entries = [...new Set(flow.flatMap(connection => {
-    if (connection.source === ACTORS && unitIds.has(connection.target)) return [connection.target]
-    if (connection.target === ACTORS && unitIds.has(connection.source)) return [connection.source]
+    if (connection.source === PEOPLE_ISLAND && unitIds.has(connection.target)) return [connection.target]
+    if (connection.target === PEOPLE_ISLAND && unitIds.has(connection.source)) return [connection.source]
     return []
   }))].sort((a, b) => {
     const left = units.find(unit => unit.representationId === a)!
     const right = units.find(unit => unit.representationId === b)!
-    return left.rect.gy - right.rect.gy || a.localeCompare(b)
+    return left.rect.gy - right.rect.gy || compareNames(a, b)
   })
   if (entries.length === 0) return null
   const entryIds = new Set(entries)
@@ -164,7 +165,7 @@ export function containerFlow(
     .filter(unit => !entryIds.has(unit.representationId)
       && onward.some(connection => connection.target === unit.representationId))
     .sort((a, b) => incomingWeight(b.representationId, flow) - incomingWeight(a.representationId, flow)
-      || a.representationId.localeCompare(b.representationId))[0]
+      || compareNames(a.representationId, b.representationId))[0]
   if (!core) return null
   const mediatorIds = new Set(units
     .map(unit => unit.representationId)
@@ -173,7 +174,7 @@ export function containerFlow(
     mediatorScore(b, mediatorIds, flow) - mediatorScore(a, mediatorIds, flow)
     || units.find(unit => unit.representationId === a)!.rect.gy
       - units.find(unit => unit.representationId === b)!.rect.gy
-    || a.localeCompare(b))
+    || compareNames(a, b))
   return {
     entries,
     mediators,

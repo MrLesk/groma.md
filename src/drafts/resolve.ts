@@ -1,11 +1,12 @@
 import { isArchitectureId, kebabCase } from '../naming.ts'
+import { EXTERNAL_ISLAND, PEOPLE_ISLAND } from '../shared-islands.ts'
 import type { ArchitectureDraft, DraftConnection, DraftFlow, DraftRecord, PlannedPart } from '../types.ts'
 import {
-  kindName, linkForm, pairOf, partsNamed, reaches, sameName, unknownPart,
+  canConnect, kindName, linkForm, pairOf, partsNamed, reaches, sameName, unknownPart,
   type CurrentParts, type NamedPart, type PageNames,
 } from './names.ts'
 import { freePartId, looksOf, plannedOn, refusedId } from './new-parts.ts'
-import { PART_FIELDS, readDraftPage, type ArrowLine, type DraftPage, type FlowSection, type PageProblem, type PartLine, type PartName } from './page.ts'
+import { LOOK_FIELDS, readDraftPage, type ArrowLine, type DraftPage, type FlowSection, type PageProblem, type PartLine, type PartName } from './page.ts'
 
 /*
  * What the lines of a page mean on the architecture as it is. page.ts took them apart; names.ts finds the parts
@@ -141,7 +142,7 @@ function readParts(reading: Reading): void {
   }
 }
 
-/** The part at one end of an arrow. Only a component, a person or an external system connects to others. */
+/** The part at one end of an arrow. */
 function readEnd(reading: Reading, name: PartName, line: number): string | undefined {
   const { names, namesAtFault } = reading
   const parts = partsNamed(names, name)
@@ -151,7 +152,7 @@ function readEnd(reading: Reading, name: PartName, line: number): string | undef
   } else if (parts.length > 1) {
     const forms = parts.map(({ id, title }) => names.asked.has(id) ? `\`${id}\`` : linkForm({ id, title }))
     refuse(reading, line, `${parts.length} parts are called ${name.text}; write ${forms.join(' or ')}`)
-  } else if (part.kind === 'component' || part.kind === 'actor' || part.external) return part.id
+  } else if (canConnect(part)) return part.id
   else refuse(reading, line, `${part.title} is ${kindName(part)}; connect a component that stands on it`)
   return undefined
 }
@@ -199,23 +200,42 @@ function readFlows(reading: Reading): DraftFlow[] {
   })
 }
 
+/** The looks in the frontmatter are for parts that the page asks for. */
+function checkLooks(reading: Reading): void {
+  const { page, names } = reading
+  for (const field of LOOK_FIELDS) {
+    const strangers = Object.keys(page[field]).filter(id => !names.asked.has(id))
+    if (strangers.length > 0) outdated(reading, 1, `${field} names ${strangers.join(', ')}, which this page does not plan`)
+  }
+}
+
 function isPlace(value: unknown): value is [number, number] {
   return Array.isArray(value) && value.length === 2 && value.every(cell => Number.isInteger(cell))
 }
 
-/** The looks and places in the frontmatter name parts that the page asks for. */
+/** What a new part stands on. A part that exists stands where its record says, whatever a page says. */
+function surfaceOf(id: string, draft: ArchitectureDraft | undefined): string | null | undefined {
+  const part = draft?.parts.find(candidate => candidate.state === 'planned' && candidate.id === id)
+  return part?.state === 'planned' ? part.group ?? part.parentId : undefined
+}
+
+/**
+ * Where the parts of the page stand on the map. Only a person places them, so an agent that sends the page again without
+ * their places moves none of them. A place counts from what the part stands on, so it ends when the agent gives the part
+ * another surface.
+ */
 function readPlaces(reading: Reading): ArchitectureDraft['places'] {
-  const { page, names } = reading
-  for (const field of PART_FIELDS) {
-    const strangers = Object.keys(page[field]).filter(id => !names.asked.has(id))
-    if (strangers.length > 0) outdated(reading, 1, `${field} names ${strangers.join(', ')}, which this page does not plan`)
-  }
+  const { page, names, draft, previous } = reading
   const places: ArchitectureDraft['places'] = {}
-  for (const [id, place] of Object.entries(page.places)) {
-    const part = names.asked.get(id)
-    if (!isPlace(place)) refuse(reading, 1, `the place of ${id} is two whole numbers, such as [4, 2]`)
-    else if (part?.kind === 'group') refuse(reading, 1, `${id} is a group, and a group stands where its parts stand; give them places instead`)
-    else if (part !== undefined) places[id] = place
+  for (const [id, place] of Object.entries({ ...previous?.places, ...page.places })) {
+    if (!isPlace(place)) {
+      refuse(reading, 1, `the place of ${id} is two whole numbers, such as [4, 2]`)
+      continue
+    }
+    const isFromBefore = previous?.places[id]?.join() === place.join()
+    const isOutlived = isFromBefore && surfaceOf(id, previous) !== surfaceOf(id, draft)
+    const canStand = names.asked.has(id) || id === PEOPLE_ISLAND || id === EXTERNAL_ISLAND
+    if (canStand && !isOutlived) places[id] = place
   }
   return places
 }
@@ -275,6 +295,7 @@ export function resolvePage(record: DraftRecord, { current, taken, previous }: P
   readParts(reading)
   draft.connections = readConnections(reading)
   draft.flows = readFlows(reading)
+  checkLooks(reading)
   draft.places = readPlaces(reading)
   problems.sort((left, right) => left.line - right.line)
   return { draft, problems }

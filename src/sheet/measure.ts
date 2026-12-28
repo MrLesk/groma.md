@@ -1,6 +1,7 @@
 import type { AnnotatedElement, CodeReference } from '../types.ts'
 import { NESTED_CONTENT_PAD } from './forces.ts'
 import { PAD } from './grid.ts'
+import { compareNames } from './name-order.ts'
 import { ROUTE_UNIT, portSideCells } from './route/space.ts'
 import type { BuildingFloor, IslandKind, Shape } from './types.ts'
 
@@ -216,7 +217,7 @@ function compareFileArea(left: MeasuredFile, right: MeasuredFile): number {
   return right.footprint.w * right.footprint.d - left.footprint.w * left.footprint.d
     || right.footprint.w - left.footprint.w
     || right.footprint.d - left.footprint.d
-    || left.file.localeCompare(right.file)
+    || compareNames(left.file, right.file)
 }
 
 /** Compress every unique source file into one to five nested visible floors. */

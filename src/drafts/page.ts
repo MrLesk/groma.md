@@ -127,8 +127,10 @@ function readTitle(value: unknown, problems: PageProblem[]): string {
   return title
 }
 
-/** What the frontmatter says about the new parts, each a mapping by their ids. */
-export const PART_FIELDS = ['icons', 'colors', 'tags', 'places'] as const
+/** The looks that the frontmatter gives to new parts, each a mapping by their ids. */
+export const LOOK_FIELDS = ['icons', 'colors', 'tags'] as const
+/** Everything it says about them. */
+const PART_FIELDS = [...LOOK_FIELDS, 'places'] as const
 
 /** The `groma` mapping of a page: its id, and the look, tags and places of its new parts by their ids. */
 function readGromaFields(value: unknown, problems: PageProblem[]): Pick<DraftPage, 'id' | typeof PART_FIELDS[number]> {

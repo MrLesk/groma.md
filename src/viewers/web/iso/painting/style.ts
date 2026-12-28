@@ -341,10 +341,10 @@ export const mapCss = `
   #map .building.hovered:not(.selected) .face, #map .slab.hovered:not(.selected):not(.context) .face,
   #map .island.system.hovered:not(.selected):not(.context) > .ground { stroke: var(--tint-edge, var(--map-line)); }
   #map .selected, #map .touched,
-  #map .building.lit, #map .slab.lit, #map .island.lit { --emphasis: ${emphasis(1)}; }
+  #map :is(.building, .slab, .island, .zone).lit { --emphasis: ${emphasis(1)}; }
   #map .context .face, #map .island.context > .ground, #map .selected .face, #map :is(.island, .zone).selected > .ground,
   #map .touched .face, #map .island.touched > .ground,
-  #map .building.lit .face, #map .slab.lit > .face, #map .island.lit > .ground { stroke: var(--highlight); }
+  #map .building.lit .face, #map .slab.lit > .face, #map :is(.island, .zone).lit > .ground { stroke: var(--highlight); }
   #map .selected > .label .text, #map .touched > .label .text,
   #map .building.lit > .label .text, #map .slab.lit > .label .text, #map .island.lit > .label .text {
     fill: var(--ink); font-weight: 600;
@@ -355,7 +355,7 @@ export const mapCss = `
   #map :is(.island, .slab, .zone, .building):is(.selected, .touched, .lit, .context) > .icon .icon-solid { fill: var(--highlight); }
   #map .building.neighbor:not(.selected):not(.touched):not(.lit) { --emphasis: ${emphasis(0.5)}; }
   #map .building.neighbor:not(.selected):not(.touched):not(.lit) .face { stroke: color-mix(in srgb, var(--highlight) 45%, var(--map-line)); }
-  body:not([data-comparison]) #map .camera:not([data-focus]):has(.component-focus) .building.component:not(.component-focus):not(.neighbor) { opacity: 0.3; }
+  body:not([data-comparison], [data-drawing]) #map .camera:not([data-focus]):has(.component-focus) .building.component:not(.component-focus):not(.neighbor) { opacity: 0.3; }
   /* Color means change while comparing, so authored colors step aside. */
   body[data-comparison] #map [data-color] { ${NO_AUTHORED_COLOR} }
   body[data-comparison] #map .building:not([data-change]):not(.selected):not(.component-focus):not(.neighbor),

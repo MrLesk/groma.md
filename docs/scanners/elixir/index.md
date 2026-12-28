@@ -174,8 +174,9 @@ without interpolation is one token, so clauses that map one literal to another
 are not mostly shared quotation marks. Comments are excluded. Harmless renaming
 of the function and its variables does not hide a copy.
 
-A name written without parentheses or arguments reads as a variable, also
-where it calls a function, as in `value |> halt`. A function without a body,
+In `value |> halt` the pipe supplies an argument, so `halt` keeps its
+function name. Other bare names can be variables or zero-argument calls.
+The scanner treats those ambiguous names as variables. A function without a body,
 such as `defdelegate`, supplies no tokens, and neither do macros, guards,
 protocol signatures, Ash actions and module code, which are not function
 operations. `fn` and `&` values are anonymous callbacks, not standalone

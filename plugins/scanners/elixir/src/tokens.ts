@@ -46,7 +46,8 @@ function isVariable(node: Node): boolean {
   if (node.type !== 'identifier' || !parent || /^__\w+__$/.test(node.text) || isBitType(node)) return false
   // An identifier directly under a call is the called name; arguments sit under their own node.
   if (parent.type === 'call') return false
-  if (parent.type === 'dot') return !isField(node, parent, 'right')
+  // Both order.save and order |> save name the member or function on the right.
+  if (parent.type === 'dot' || operator(parent) === '|>') return !isField(node, parent, 'right')
   if (operator(parent) === '/' && prefix(parent.parent) === '&') return !isField(node, parent, 'left')
   return prefix(parent) !== '@'
 }
@@ -78,7 +79,9 @@ function visit(node: Node, scope: Scope, pattern: boolean, reading: Reading): vo
   } else if (node.childCount === 0 || isLiteral(node)) {
     reading.tokens.push(isVariable(node) ? slotFor(node.text, scope, pattern, reading) : node.text.trim())
   } else {
-    for (const child of node.children) if (child) visit(child, scope, pattern && !readsVariables(node, child), reading)
+    for (const child of node.children) {
+      if (child) visit(child, scope, pattern && !readsVariables(node, child), reading)
+    }
   }
 }
 

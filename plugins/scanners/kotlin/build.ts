@@ -5,7 +5,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { runtimeCertificates } from '../../../src/certificate-trust.ts'
 import { buildJvmPackage, jdkTool } from '../jvm-package.ts'
 
 const execute = promisify(execFile)
@@ -31,7 +30,7 @@ const buildOnly = [
 ] as const
 
 async function download([artifact, hash]: readonly [string, string], directory: string): Promise<string> {
-  const response = await fetch(`${maven}/${artifact}`, { tls: { ca: runtimeCertificates() }, decompress: false, headers: { 'Accept-Encoding': 'identity' } })
+  const response = await fetch(`${maven}/${artifact}`)
   if (!response.ok) throw new Error(`Could not download ${artifact}: ${response.status}`)
   const jar = Buffer.from(await response.arrayBuffer())
   if (createHash('sha256').update(jar).digest('hex') !== hash) throw new Error(`Unexpected checksum for ${artifact}`)

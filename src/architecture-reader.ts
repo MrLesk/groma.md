@@ -181,13 +181,21 @@ async function requireGromaPackage(
 /** Read the complete architecture tree from one consistent version of the project. */
 export async function loadArchitecture(
   repositoryRoot: string,
-  options: { onFilesystemAccess?: FilesystemAccessHandler } = {},
+  options: { onFilesystemAccess?: FilesystemAccessHandler; pendingUpgrades?: Array<() => Promise<void>> } = {},
 ): Promise<ArchitectureRecords> {
   const filesystem = GromaFileSystem.open(repositoryRoot)
   return filesystem.withRead(async underWriteLock => {
     const records = await readArchitecture(filesystem, options.onFilesystemAccess)
-    const withGroups = await upgradeGroupFields(repositoryRoot, records, underWriteLock)
-    return deepFreeze(await upgradeDraftFiles(repositoryRoot, withGroups, underWriteLock))
+    const upgrade = async (persist: boolean) => {
+      const withGroups = await upgradeGroupFields(repositoryRoot, records, persist)
+      return upgradeDraftFiles(repositoryRoot, withGroups, persist)
+    }
+    // A draft write validates against the converted map before it changes any of the original files.
+    const converted = await upgrade(underWriteLock && !options.pendingUpgrades)
+    if (underWriteLock && converted !== records) {
+      options.pendingUpgrades?.push(async () => { await upgrade(true) })
+    }
+    return deepFreeze(converted)
   })
 }
 

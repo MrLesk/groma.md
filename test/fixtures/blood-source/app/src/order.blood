@@ -1,0 +1,16 @@
+namespace shop
+
+priv fn Order.total(order: Order) -> u64 { order.value }
+
+@derive(Show)
+pub struct Order { value: u64 }
+
+pub trait Price<T> { fn cost(item: T) -> u64; }
+impl Price<Order> for Order {
+    fn cost(item: Order) -> u64 { item.total() }
+}
+
+pub service Store { fn fetch() -> u64; }
+priv layer Store.Live: Store {
+    fn fetch() -> u64 { read_price() }
+}

@@ -233,6 +233,7 @@ The architecture lives in a `groma/` folder (or `.groma/`) as an [Open Knowledge
 | [R](docs/scanners/r/index.md) | 🧪 Experimental |
 | [Ada](docs/scanners/ada/index.md) | 🧪 Experimental |
 | [Mojo](docs/scanners/mojo/index.md) | 🧪 Experimental |
+| [Blood](docs/scanners/blood/index.md) | 🧪 Experimental |
 | [MQL5](docs/scanners/mql5/index.md) | 🧪 Experimental |
 | [COBOL (IBM fixed format)](docs/scanners/cobol/index.md) | 🧪 Experimental |
 | [Assembly (NASM x86-64, Linux ELF64)](docs/scanners/nasm/index.md) | 🧪 Experimental |

@@ -103,10 +103,10 @@ bun test test-bun/cobol-scanner.test.ts
 The build downloads one pinned upstream VSIX into the ignored `dist/` directory,
 checks its SHA-256, and removes the bundled old Logback/SLF4J libraries. It ships
 checksum-pinned Logback 1.6.8 and SLF4J 2.0.20 JARs with their original licenses,
-the remaining engine, the worker, and a host runtime whose trust store excludes
-the compromised authorities. Later builds reuse that verified upstream archive. The release script
-combines host runtimes through the same mechanism as the Java scanner. The
-installed package has no project dependency installation or tool download step.
+the remaining engine, the worker, and a Java runtime for the host. Later builds
+reuse that verified upstream archive. The release script combines host runtimes
+through the same mechanism as the Java scanner. The installed package has no
+project dependency installation or tool download step.
 
 The independent fixture in `test/fixtures/cobol-source/` checks multiple
 programs, original CRLF/UTF-16 locations, COPY REPLACING, exclusions, uncertain

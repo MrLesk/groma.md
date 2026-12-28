@@ -148,9 +148,13 @@ function reachAlong(along: number, across: number, forward: boolean, boxes: read
   return end
 }
 
+function isHorizontal(direction: number): boolean {
+  return direction === EAST || direction === WEST
+}
+
 /** A guard's track runs straight out of its wall until the next box or the bounds. */
 function portRay(guard: Point, direction: number, boxes: readonly Box[], bounds: Box, owners: number[]): Line {
-  const horizontal = direction === EAST || direction === WEST
+  const horizontal = isHorizontal(direction)
   const forward = direction === EAST || direction === SOUTH
   const frame = horizontal ? bounds : transposed(bounds)
   const along = horizontal ? guard.x : guard.y
@@ -165,10 +169,7 @@ function trackEnd(ray: Line, direction: number): Point {
   return ray.horizontal ? { x: end, y: ray.at } : { x: ray.at, y: end }
 }
 
-/**
- * A public line through `point`, both ways until the next boxes or the bounds. It joins a port track that meets no
- * channel line, as in open ground away from buildings, to the lines around it.
- */
+/** A public line through `point`, both ways until the next boxes or the bounds. */
 function crossLine(point: Point, horizontal: boolean, boxes: readonly Box[], bounds: Box): Line {
   const view = horizontal ? boxes : boxes.map(transposed)
   const frame = horizontal ? bounds : transposed(bounds)
@@ -297,6 +298,36 @@ function guardsOf(choices: readonly PortChoices[]): Guard[] {
   return [...guards.values()]
 }
 
+/**
+ * The nearest guard that a route on the track of `guard` cannot get past: one of its own other end that lies across the
+ * track. A route enters a guard only along that guard's own track, and here it would come from the side.
+ */
+function stopOnTrack(ray: Line, guard: Guard, choices: readonly PortChoices[]): Point | undefined {
+  return guard.owners.flatMap(owner => [...choices[owner]!.source, ...choices[owner]!.target])
+    .filter(({ port }) => isHorizontal(exitDirection[port.side]) !== ray.horizontal && contains(ray, port.guard))
+    .map(({ port }) => port.guard)
+    .sort((one, other) => distance(guard.point, one) - distance(guard.point, other))[0]
+}
+
+/**
+ * The public line that joins the track of `guard` to the lines around it. A track needs none when a route can turn onto
+ * a channel line on its way: not at the guard itself, which it leaves straight, and not behind a guard that stops it.
+ */
+function trackConnector(ray: Line, guard: Guard, choices: readonly PortChoices[], channels: readonly Line[], boxes: readonly Box[],
+  bounds: Box): Line | undefined {
+  const start = guard.point
+  const stop = stopOnTrack(ray, guard, choices)
+  const free = stop === undefined ? Infinity : distance(start, stop) - EPSILON
+  const canTurn = channels.some(channel => {
+    if (channel.horizontal === ray.horizontal || !crosses(ray, channel)) return false
+    const along = Math.abs(channel.at - (ray.horizontal ? start.x : start.y))
+    return along > EPSILON && along < free
+  })
+  if (canTurn) return undefined
+  const joint = stop === undefined ? trackEnd(ray, exitDirection[guard.side]) : { x: (start.x + stop.x) / 2, y: (start.y + stop.y) / 2 }
+  return crossLine(joint, !ray.horizontal, boxes, bounds)
+}
+
 /** Builds the sparse routing graph for the port choices; `choices[index]` belongs to request `index`. */
 export function routeGraph(endpoints: ReadonlyMap<string, Endpoint>, choices: readonly PortChoices[]): RouteGraph {
   const boxes = clearanceBoxes(endpoints)
@@ -311,8 +342,7 @@ export function routeGraph(endpoints: ReadonlyMap<string, Endpoint>, choices: re
   const horizontal = channelLines(boxes.map(transposed), transposed(bounds)).map(line => ({ ...line, horizontal: true }))
   const channels = [...vertical, ...horizontal]
   const rays = guards.map(guard => portRay(guard.point, exitDirection[guard.side], boxes, bounds, guard.owners))
-  const connectors = rays.flatMap((ray, index) => channels.some(channel => channel.horizontal !== ray.horizontal && crosses(ray, channel))
-    ? [] : [crossLine(trackEnd(ray, exitDirection[guards[index]!.side]), !ray.horizontal, boxes, bounds)])
+  const connectors = rays.flatMap((ray, index) => trackConnector(ray, guards[index]!, choices, channels, boxes, bounds) ?? [])
   const lines = merged([...channels, ...rays, ...connectors])
   const nodes = new Nodes()
   const stops = lineStops(lines, guards.map(guard => guard.point), nodes)
@@ -342,6 +372,11 @@ class Nodes {
 
 function crosses(h: Line, v: Line): boolean {
   return v.at >= h.from - EPSILON && v.at <= h.to + EPSILON && h.at >= v.from - EPSILON && h.at <= v.to + EPSILON
+}
+
+/** The distance between two points on one line. */
+function distance(one: Point, other: Point): number {
+  return Math.abs(one.x - other.x) + Math.abs(one.y - other.y)
 }
 
 function contains(line: Line, point: Point): boolean {

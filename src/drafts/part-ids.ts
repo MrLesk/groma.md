@@ -34,9 +34,9 @@ export function draftNeeding(id: string, drafts: readonly ArchitectureDraft[]): 
   })
 }
 
-/** The ids of every part a draft names, whether it plans the part or the part exists. */
+/** The ids of every part a draft names, whether it plans the part or the part exists. An island with a place is no part. */
 export function namedPartIds(draft: ArchitectureDraft): Set<string> {
   const ids = new Set<string>()
-  withPartIds(draft, id => { ids.add(id); return id })
+  withPartIds({ ...draft, places: {} }, id => { ids.add(id); return id })
   return ids
 }

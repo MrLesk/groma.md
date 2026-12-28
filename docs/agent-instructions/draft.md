@@ -7,7 +7,7 @@ code. The records of existing parts stay as they are, and a scan never changes
 a draft.
 
 Write a draft when the user asks for a plan, also for a project without any
-code. Read the current architecture first with `groma view --plain`, and the
+code. Read the current architecture first with `groma view`, and the
 C4 meanings in `groma agent-instructions`.
 
 ## Commands
@@ -71,11 +71,13 @@ and external systems stand at the top level. An indented line without
 parentheses is a container on a system and a component on a container.
 
 A new part gets its ID from its name, and it keeps that ID once it is built.
-To rename a part of a stored draft, keep its ID behind the new name:
-``**Opinions** `reviews` (component)``.
+The ID of a group starts with the ID of its container, such as `api-community`,
+and always stands on its stored line. To rename a part of a stored draft, keep
+its ID behind the new name: ``**Opinions** `reviews` (component)``.
 
-Icons, colors and tags of new parts stand in the frontmatter by part ID. Leave
-`places` as it is: it holds where a person put a part on the map.
+Icons, colors and tags of new parts stand in the frontmatter by part ID. Do not
+write `places`: it holds where a person put a part on the map, and a page sent
+again without it moves nothing.
 
 ```yaml
 groma:

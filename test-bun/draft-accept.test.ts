@@ -120,6 +120,18 @@ test.concurrent('a found part with text of its own is not folded into the plan, 
   })
 })
 
+test.concurrent('a planned system is built only from parts with code, so not from an external system or a declared component', async () => {
+  await withFixture(okfFixtureRoot, async root => {
+    await store(root, plan)
+    await store(root, '---\ntitle: Payments\n---\n\n## Parts\n\n- **Bank** (external system)\n')
+    await writes.accept(root, { id: 'bank' })
+    await writes.add(root, { thing: 'component', name: 'Shelf', parent: 'api', overview: 'Stands in the hall.' })
+    const before = await loadAnnotatedArchitecture(root)
+    for (const id of ['bank', 'shelf']) await expect(writes.accept(root, { id: 'depot', found: [id] })).rejects.toThrow(id)
+    expect(await loadAnnotatedArchitecture(root)).toEqual(before)
+  })
+})
+
 const wholeProject = `---
 title: Music school
 ---

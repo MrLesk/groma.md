@@ -1,201 +1,151 @@
 import { draftMarks, isPlanned, type DraftMark } from '../../drafts/marks.ts'
-import { askedParts } from '../../drafts/progress.ts'
-import type { AnnotatedArchitectureModel, AnnotatedRelationship, ArchitectureDraft, ArchitectureGraph } from '../../types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedRelationship, ArchitectureGraph } from '../../types.ts'
 import { measuredBuilding } from '../building.ts'
-import { MARGIN, shadeOf, unionRects } from '../grid.ts'
+import { shadeOf } from '../grid.ts'
 import { fileMeasureRanges, type FileMeasureRanges } from '../measure.ts'
 import { placeWorld } from '../place.ts'
 import { mapRelationships } from '../route/relationships.ts'
-import { connectionCounts } from '../route/space.ts'
-import type { CellRect, Placement, RoutePoint } from '../types.ts'
-import { boxesOf, groundOf, move, placementOf, shadeBehind, stand, withContents, type Box, type Boxes } from './boxes.ts'
-import { insert, makeRoom, ROOM } from './insert.ts'
-import { cornerOf, emptySize, innerGround } from './surface.ts'
+import { connectionCounts, routeReach } from '../route/space.ts'
+import type { Placement } from '../types.ts'
+import { boxesOf, groundOf, move, placeKey, placementOf, SHEET, stand, withContents, type Box, type Boxes } from './boxes.ts'
+import { growAround, insert, makeRoom } from './insert.ts'
+import { draftLayers, hasDraftedParts, partsOf, todaysLayer, type Arrival, type Layer, type Places } from './layer.ts'
+import { settle } from './settle.ts'
+import { emptySize, wholeCells } from './surface.ts'
+import { wishFor } from './wish.ts'
 
 /*
  * Lays drafts over a map that Groma has arranged. What stands today is arranged as if there were no draft, and no
- * draft makes Groma arrange it again: a drafted part takes free room, or everything beyond one line moves aside.
+ * draft makes Groma arrange it again. A part that a person placed stands exactly there and the rest moves aside. For
+ * every other part of a draft Groma finds the place: free room, or everything beyond one line moves aside.
  */
 
-/** Parts that come onto the map together, by their representation ids like everything on the map. */
-interface Layer {
-  ids: ReadonlySet<string>
-  /** The parts as this layer measures them, the surfaces they stand on, and their connections. */
-  world: ArchitectureGraph
-  /** Where a person put some of them. */
-  places: ArchitectureDraft['places']
-}
-
-/** A box that is laid on its own, with everything that Groma arranged on it. */
+/** A box that waits for a place on the map, with what stands on it already. */
 interface Piece {
   box: Box
   /** The key of the box it will stand on. */
   holder: string
-  /** The ids of what it connects to, itself or through its contents. */
+  /** The keys of what it connects to, itself or through its contents. */
   partners: string[]
-  /** Where a person put it, counted from the corner of its surface. */
-  place?: RoutePoint
 }
 
-/** Some parts of a world with the surfaces they stand on, and the connections among them. */
-function excerpt(world: ArchitectureGraph, ids: Iterable<string>): ArchitectureGraph {
-  const parentOf = new Map(world.elements.map(element => [element.representationId, element.parent]))
-  const kept = new Set<string>()
-  for (const id of ids) {
-    for (let part: string | null | undefined = id; part && parentOf.has(part); part = parentOf.get(part)) kept.add(part)
-  }
-  return {
-    ...world,
-    elements: world.elements.filter(element => kept.has(element.representationId)),
-    relationships: world.relationships.filter(({ source, target }) => kept.has(source) && kept.has(target)),
-  }
+/** The connections of a box and of everything on it. */
+function connectionsOf(box: Box, relationships: readonly AnnotatedRelationship[]): { touching: AnnotatedRelationship[]; partners: string[] } {
+  const inside = new Set(withContents(box).map(part => part.key))
+  const touching = relationships.filter(({ source, target }) => inside.has(source) || inside.has(target))
+  return { touching, partners: touching.flatMap(({ source, target }) => [source, target].filter(end => !inside.has(end))) }
 }
 
-/** The parts that no draft asked for, on surfaces that no draft asked for. */
-function todaysParts({ elements }: ArchitectureGraph, asked: ReadonlySet<string>): Set<string> {
-  const byId = new Map(elements.map(element => [element.representationId, element]))
-  const isToday = (id: string | null): boolean => {
-    if (id === null) return true
-    const element = byId.get(id)
-    return element !== undefined && element.origin !== 'draft' && !asked.has(id) && isToday(element.parent)
-  }
-  return new Set([...byId.keys()].filter(isToday))
+/** Moves a box to its place on a surface. */
+function putAt(box: Box, surface: Box, places: Places): void {
+  const { gx, gy } = surface.item.rect
+  const [east, south] = places[placeKey(box)]!
+  const cell = wholeCells(surface, box)
+  move(box, cell('gx', gx + east, Math.round) - box.item.rect.gx, cell('gy', gy + south, Math.round) - box.item.rect.gy)
+  box.placed = true
 }
 
 /**
- * What a draft asks for, as if none of it were built: the page alone says how large a part is and what it connects to.
- * So the plan keeps its arrangement while its parts are built one after another.
+ * Stands new boxes on a surface. Those with a place take it, and what is in their way moves aside. The others wait,
+ * because Groma finds their place among everything else.
  */
-function planOf({ id: draft, parts, connections, places }: ArchitectureDraft, world: ArchitectureGraph): Layer {
-  const ids = new Set(askedParts(parts).map(part => part.id))
-  const elements = world.elements.map(element =>
-    ids.has(element.representationId) && element.kind === 'component' ? { ...element, origin: 'draft' as const, code: [] } : element)
-  const relationships = connections.map((connection, index): AnnotatedRelationship =>
-    ({ ...connection, id: `${draft}:${index}`, connections: [], origin: 'draft' }))
-  return { ids, places, world: { ...world, elements, relationships } }
-}
-
-function partnersOf(box: Box, relationships: readonly AnnotatedRelationship[]): string[] {
-  const inside = new Set(withContents(box).map(part => part.key))
-  return relationships.flatMap(({ source, target }) =>
-    inside.has(source) === inside.has(target) ? [] : [inside.has(source) ? target : source])
-}
-
-/** Where a person put a box. A group has no place of its own: its zone begins around the first of its parts. */
-function placeOf(box: Box, places: Layer['places']): RoutePoint | undefined {
-  if (box.kind !== 'zone') {
-    const place = places[box.key]
-    return place === undefined ? undefined : { gx: place[0], gy: place[1] }
+function receive(surface: Box, newBoxes: readonly Box[], layer: Layer, waiting: Piece[]): void {
+  for (const box of newBoxes) {
+    const { partners } = connectionsOf(box, layer.world.relationships)
+    prepare(box, layer, waiting)
+    const key = placeKey(box)
+    if (key in layer.places && key !== layer.arrival?.key) {
+      putAt(box, surface, layer.places)
+      stand(box, surface)
+    } else waiting.push({ box, holder: surface.key, partners })
   }
-  const inside = box.contents.filter(part => part.key in places)
-  if (inside.length === 0) return undefined
-  const around = (axis: 0 | 1): number => Math.min(...inside.map(part => places[part.key]![axis] - shadeBehind(part))) - (innerGround(box).gx - box.item.rect.gx)
-  return { gx: around(0), gy: around(1) }
+  settle(surface)
+  growAround(surface)
 }
 
-const hasPlace = (box: Box, places: Layer['places']): boolean => withContents(box).some(part => part.key in places)
-
-/** A box comes in one piece, unless a person placed something on it. Then the surface comes empty and its contents one by one. */
-function piecesOf(box: Box, layer: Layer): Piece[] {
-  const { places, world } = layer
-  const place = placeOf(box, places)
-  const piece: Piece = {
-    box, holder: box.holder!.key, partners: partnersOf(box, world.relationships), ...(place === undefined ? {} : { place }),
-  }
-  if (!box.contents.some(part => hasPlace(part, places))) return [piece]
-  const empty = { ...box, contents: [], item: { ...box.item, rect: { ...box.item.rect, ...emptySize(box) } } } as Box
-  return [{ ...piece, box: empty }, ...box.contents.flatMap(part => piecesOf(part, layer))]
+/**
+ * A surface comes with everything on it as Groma arranged it, unless a person placed something there. Then it begins
+ * empty, takes its contents one by one, and grows as far as they need.
+ */
+function prepare(surface: Box, layer: Layer, waiting: Piece[]): void {
+  const { contents } = surface
+  if (!contents.flatMap(withContents).some(part => placeKey(part) in layer.places)) return
+  surface.lanes = routeReach(connectionsOf(surface, layer.world.relationships).touching.length)
+  surface.contents = []
+  surface.item.rect = { ...surface.item.rect, ...emptySize(surface) }
+  // It stands on nothing yet, so nothing makes room while it grows.
+  delete surface.holder
+  receive(surface, contents, layer, waiting)
 }
 
-/** What a person placed comes first. Of the rest, a part that connects to something on the map comes before one that does not. */
-function nextPiece(waiting: readonly Piece[], map: Boxes): Piece {
+/** A part that connects to something on the map comes before one that does not. What a person puts down comes last. */
+function nextPiece(waiting: readonly Piece[], map: Boxes, arrival: string | undefined): Piece {
   const ready = waiting.filter(piece => map.has(piece.holder))
-  return ready.find(piece => piece.place !== undefined)
-    ?? ready.find(piece => piece.partners.some(id => map.has(id)))
-    ?? ready[0]!
+  const others = ready.filter(piece => placeKey(piece.box) !== arrival)
+  return others.find(piece => piece.partners.some(key => map.has(key))) ?? others[0] ?? ready[0]!
 }
 
-const middleOf = ({ gx, gy, w, d }: CellRect): RoutePoint => ({ gx: gx + w / 2, gy: gy + d / 2 })
-
-function averageOf(points: readonly RoutePoint[]): RoutePoint {
-  const sum = points.reduce((total, point) => ({ gx: total.gx + point.gx, gy: total.gy + point.gy }), { gx: 0, gy: 0 })
-  return { gx: sum.gx / points.length, gy: sum.gy / points.length }
-}
-
-/** New islands stand beside all others: people to the west and everything else to the east, as on every map. */
-function besideTheMap(sheet: Box, island: Box, partners: readonly RoutePoint[]): RoutePoint {
-  const { w, d } = island.item.rect
-  const all = unionRects(sheet.contents.map(other => other.item.rect)) ?? { gx: MARGIN, gy: MARGIN, w: 0, d: 0 }
-  const isPeople = island.kind === 'island' && island.item.kind === 'actors'
-  return {
-    gx: isPeople ? all.gx - ROOM.sheet - w : all.gx + all.w + ROOM.sheet,
-    gy: partners.length === 0 ? all.gy : averageOf(partners).gy - d / 2,
-  }
-}
-
-/** Amid what it connects to, as far as its surface reaches. Without connections, in the corner to the east. */
-function amidPartners(holder: Box, box: Box, partners: readonly RoutePoint[]): RoutePoint {
-  const { w, d } = box.item.rect
-  const inner = innerGround(holder)
-  const shade = shadeBehind(box)
-  const aim = partners.length === 0 ? { gx: inner.gx + inner.w, gy: inner.gy } : averageOf(partners)
-  // People and external systems stand in one column.
-  if (holder.kind === 'island' && holder.item.kind !== 'system') aim.gx = middleOf(inner).gx
-  const within = (value: number, low: number, high: number): number => Math.max(low, Math.min(value, high))
-  return {
-    gx: within(aim.gx - w / 2, inner.gx + shade, inner.gx + inner.w - w),
-    gy: within(aim.gy - d / 2, inner.gy + shade, inner.gy + inner.d - d),
-  }
-}
-
-function layPiece(map: Boxes, { box, holder: key, partners, place }: Piece): void {
+function layPiece(map: Boxes, { box, holder: key, partners }: Piece, { places, arrival }: Layer): void {
   const holder = map.get(key)!
-  if (place === undefined) {
-    const points = partners.flatMap(id => map.has(id) ? [middleOf(map.get(id)!.item.rect)] : [])
-    insert(holder, box, holder.kind === 'sheet' ? besideTheMap(holder, box, points) : amidPartners(holder, box, points))
-  } else {
-    const corner = cornerOf(holder)
-    insert(holder, box, { gx: corner.gx + place.gx, gy: corner.gy + place.gy }, true)
-  }
+  if (placeKey(box) === arrival?.key) {
+    // Nothing of its draft is fixed now, so the draft makes room like the rest of the map.
+    for (const other of map.values()) if (placeKey(other) in arrival.givesWay) other.placed = false
+    const [east, south] = places[arrival.key]!
+    insert(holder, box, { gx: holder.item.rect.gx + east, gy: holder.item.rect.gy + south }, true)
+  } else insert(holder, box, wishFor(holder, box, partners.flatMap(partner => map.get(partner) ?? [])))
+  enter(map, box)
+}
+
+/** Enters a box and everything on it under their keys. */
+function enter(map: Boxes, box: Box): void {
   for (const part of withContents(box)) map.set(part.key, part)
 }
 
 /** A surface that is empty so far takes its contents as Groma arranged them. */
-function fillEmpty(map: Boxes, surface: Box, arranged: Box): void {
+function fillEmpty(surface: Box, arranged: Box): void {
   const { gx, gy, w, d } = arranged.item.rect
   const before = groundOf(surface)
   for (const box of [...arranged.contents]) {
     move(box, before.gx - gx, before.gy - gy)
     stand(box, surface)
-    for (const part of withContents(box)) map.set(part.key, part)
   }
   surface.item.rect = { ...before, w: Math.max(before.w, w), d: Math.max(before.d, d) }
   makeRoom(surface, before)
 }
 
-/** Groma arranges the parts of a layer among themselves. Then they come onto the map, piece by piece. */
-function layOver(map: Boxes, layer: Layer, ranges: FileMeasureRanges): void {
+/** All people share one island, and so do all external systems. Such an island can be on the map already, from another draft. */
+function placeSharedIslands(sheet: Box, places: Places): void {
+  for (const island of sheet.contents) {
+    if (!island.today && !island.placed && placeKey(island) in places) putAt(island, sheet, places)
+  }
+  settle(sheet)
+}
+
+/** Brings the parts of a layer onto the map. `arranged` holds them as Groma arranged them among themselves. */
+function layOver(map: Boxes, layer: Layer, arranged: Boxes): void {
+  placeSharedIslands(map.get(SHEET)!, layer.places)
   const waiting: Piece[] = []
-  for (const box of boxesOf(placeWorld(excerpt(layer.world, layer.ids), ranges)).values()) {
+  // The innermost surfaces come first, so each has its size before anything takes its place beside it.
+  for (const box of [...arranged.values()].reverse()) {
     const surface = map.get(box.key)
-    const arrivals = box.contents.filter(part => !map.has(part.key))
-    if (surface === undefined || arrivals.length === 0) continue
-    const isPlaced = arrivals.some(part => hasPlace(part, layer.places))
-    if (surface.contents.length === 0 && !isPlaced) fillEmpty(map, surface, box)
-    else waiting.push(...arrivals.flatMap(part => piecesOf(part, layer)))
+    const newBoxes = box.contents.filter(part => !map.has(part.key))
+    if (surface === undefined || newBoxes.length === 0) continue
+    const isPlaced = newBoxes.flatMap(withContents).some(part => placeKey(part) in layer.places)
+    if (surface.contents.length === 0 && !isPlaced) fillEmpty(surface, box)
+    else receive(surface, newBoxes, layer, waiting)
+    enter(map, surface)
   }
   while (waiting.length > 0) {
-    const next = nextPiece(waiting, map)
+    const next = nextPiece(waiting, map, layer.arrival?.key)
     waiting.splice(waiting.indexOf(next), 1)
-    layPiece(map, next)
+    layPiece(map, next, layer)
   }
 }
 
 /** Gives every building the size it has by now: a part that was built is as large as its code, and new connections need wall. */
-function finishBuildings(map: Boxes, world: ArchitectureGraph, ranges: FileMeasureRanges): void {
-  const connections = connectionCounts(mapRelationships(world))
+function finishBuildings(boxes: Boxes, world: ArchitectureGraph, ranges: FileMeasureRanges, connections: ReadonlyMap<string, number>): void {
   for (const element of world.elements) {
-    const box = map.get(element.representationId)
+    const box = boxes.get(element.representationId)
     if (box?.kind !== 'building') continue
     const before = groundOf(box)
     const { w, d, ...drawn } = measuredBuilding(element, ranges, connections.get(element.representationId) ?? 0)
@@ -206,18 +156,22 @@ function finishBuildings(map: Boxes, world: ArchitectureGraph, ranges: FileMeasu
   }
 }
 
-function arrange(world: AnnotatedArchitectureModel): Placement {
-  const { drafts } = world
-  const today = todaysParts(world, new Set(drafts.flatMap(draft => askedParts(draft.parts).map(part => part.id))))
-  if (today.size === world.elements.length) return placeWorld(world)
+/** Every box of a map: what stands today as Groma arranges it, and the drafts over it. */
+export function layMap(world: AnnotatedArchitectureModel, arrival?: Arrival): Boxes {
   const ranges = fileMeasureRanges(world.elements)
-  const map = boxesOf(placeWorld(excerpt(world, today), ranges))
-  for (const draft of drafts) layOver(map, planOf(draft, world), ranges)
+  const connections = connectionCounts(mapRelationships(world))
+  const arranged = (layer: Layer): Boxes => {
+    const boxes = boxesOf(placeWorld(partsOf(layer), ranges))
+    finishBuildings(boxes, world, ranges, connections)
+    return boxes
+  }
+  const map = arranged(todaysLayer(world))
+  for (const box of map.values()) box.today = true
+  for (const layer of draftLayers(world, arrival)) layOver(map, layer, arranged(layer))
   // Last comes what was found on a surface that a draft asked for.
-  const found = new Set(world.elements.map(element => element.representationId).filter(id => !map.has(id)))
-  layOver(map, { ids: found, world, places: {} }, ranges)
-  finishBuildings(map, world, ranges)
-  return placementOf(map)
+  const found: Layer = { ids: new Set(world.elements.map(element => element.representationId).filter(id => !map.has(id))), world, places: {} }
+  layOver(map, found, arranged(found))
+  return map
 }
 
 /** Writes on everything drawn what the drafts say about it. */
@@ -241,5 +195,5 @@ function withMarks(placement: Placement, marks: ReadonlyMap<string, DraftMark>):
 
 /** Places everything on a map: what stands today as Groma arranges it, and the drafts over it. */
 export function placeMap(world: AnnotatedArchitectureModel): Placement {
-  return withMarks(arrange(world), draftMarks(world))
+  return withMarks(hasDraftedParts(world) ? placementOf(layMap(world)) : placeWorld(world), draftMarks(world))
 }

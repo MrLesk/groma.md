@@ -1,0 +1,31 @@
+{
+  "name": "@groma/scanner-blood",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "license": "MIT",
+  "description": "Experimental Blood declarations, Code outlines, program entries and unresolved calls.",
+  "groma": {
+    "scanner": {
+      "id": "blood",
+      "entry": "./src/index.ts",
+      "include": ["**/*.blood"],
+      "exclude": ["test/", "tests/", "tests.blood", "*_tests.blood", "*_spec.blood", "generated/"],
+      "discovery": {
+        "technologies": ["blood"],
+        "rules": [{
+          "type": "file",
+          "files": ["**/*.blood"],
+          "technology": "blood",
+          "kind": "language",
+          "declaration": "Blood source and package files"
+        }],
+        "compatibility": { "groma": ">=0.6.6" }
+      }
+    }
+  },
+  "dependencies": {
+    "@groma/scanner": "workspace:*",
+    "web-tree-sitter": "0.27.3"
+  }
+}

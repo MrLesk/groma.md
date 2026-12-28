@@ -35,8 +35,11 @@ export const floatingBarCss = `
     max-height: min(460px, calc(100dvh - var(--chrome-inset, 0px) - 144px));
     background: var(--paper); pointer-events: auto;
   }
-  @container (max-width: 260px) {
+  @container (max-width: 360px) {
+    .menu-button { padding-inline: 8px; }
+  }
+  @container (max-width: 300px) {
     .menu-bar { gap: 3px; padding-inline: 3px; }
-    .menu-button { gap: 3px; padding-inline: 4px; }
+    .menu-button { gap: 3px; padding-inline: 6px; }
   }
 `

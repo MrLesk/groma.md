@@ -2,7 +2,7 @@ import { comparisonDefaultTab } from './comparison/details.ts'
 import { createComparisonControl } from './comparison/control.ts'
 import { createProjectSettings } from './settings/control.ts'
 import { createProjectReview } from './review/control.ts'
-import type { AnnotatedElement, WorkItem } from '../../types.ts'
+import type { AnnotatedElement, ArchitectureDraft, WorkItem } from '../../types.ts'
 import { elementWorkGroups, touchedElements, type WorkPin } from '../../work/pins.ts'
 import type { FlowRef } from '../flows.ts'
 import { createAddControl } from './chrome/add.ts'
@@ -19,13 +19,15 @@ import { createWebDataSource, openWebBoot } from './data.ts'
 import { backlogSearchRequest, bindEmbeddedHost, readBacklogReload } from './embedding.ts'
 import { draftFocus } from './draft/focus.ts'
 import { bindDraftList } from './draft/list.ts'
+import { createDrawing, type Drawing } from './drawing/control.ts'
 import { createFlowList } from './flow/list.ts'
 import { flowFocus, flowHighlight, flowSelection, retainFlows, toggleFlowActivation, type WebFlowRef } from './flow/state.ts'
 import { paintFlowReturn } from './flow/reader.ts'
-import { fitArchitecture, fitHighlights, pan, zoomLimits } from './iso/camera/camera.ts'
+import { centreOf, fitArchitecture, fitHighlights, pan, zoomLimits } from './iso/camera/camera.ts'
 import { createMap, type MapFocus } from './iso/painting/map.ts'
 import { createMapHighlights } from './iso/highlights.ts'
 import { bindMapPointer } from './iso/camera/pointer.ts'
+import { createCameraFocus } from './iso/camera/focus.ts'
 import { createCameraSession } from './iso/camera/session.ts'
 import { presentScene, createMapAnimator, createMapMotion } from './iso/view-motion/presentation.ts'
 import { createRecordPanes } from './organisms/record-panes.ts'
@@ -35,7 +37,7 @@ import { hasUnsavedWriteChanges, mayLeaveWriteView } from './organisms/write-vie
 import { bindMarkdownDetailsSession } from './markdown/details-history.ts'
 import { createPins } from './work/pins.ts'
 import { createTip } from './organisms/tip.ts'
-import { createProjectEditor } from './project/editor.ts'
+import { bindProjectPencil } from './project/editor.ts'
 import { createAuthoring } from './authoring.ts'
 import { createAppearancePreview } from './editing/appearance-preview.ts'
 import { createRevisionControl } from './revision/control.ts'
@@ -43,7 +45,7 @@ import { createSearchSession } from './search/session.ts'
 import { createWorkIsland } from './work/island.ts'
 import { openWorkSelection, toggleWorkSelection } from './work/selection.ts'
 import type { WebBootPayload, WebPayload, WebWorkPayload } from './payload.ts'
-import { draftWithId, initialSystem, isKnownArchitecture, noSelection, primarySelection, retainAcrossRevisions, retainLiveSelection, selectArchitecture, selectMapArchitecture, selectOne, selectedArchitecture, selectedDraft, selectTask, type Selection } from './selection.ts'
+import { draftWithId, initialSystem, isKnownArchitecture, noSelection, primarySelection, retainAcrossRevisions, retainLiveSelection, selectArchitecture, selectMapArchitecture, selectOne, selectedArchitecture, selectedDraft, selectTask } from './selection.ts'
 import { createSourceControl } from './source/control.ts'
 import { createTaskDiffControl } from './task-diff/control.ts'
 import { embeddingEntries, readView, writeView } from './url.ts'
@@ -65,8 +67,12 @@ const debug = createMapDebugPanel(document.body, () => ({ ...mapMeta, world, she
 /** A person's gesture changes it only after mayLeaveWriteView(detailsHost) agrees. */
 let selection = opened.selection
 const appearance = createAppearancePreview(document.getElementById('details')!, () => selectedArchitecture(selection), () => repaintScene(false))
+/** Set once, below, after everything it needs. Undefined where the map cannot be drawn on. */
+let drawing: Drawing | undefined
 function projectedScene() {
-  return debug.project(() => changes.project(filterC4.project(presentScene(appearance.show(mapMotion.sheet), project, mapMotion.pose))))
+  const presented = presentScene(appearance.show(mapMotion.sheet), project, mapMotion.pose)
+  // While a person draws nothing is hidden, or a part they put down could vanish.
+  return debug.project(() => changes.project(drawing?.isOpen ? presented : filterC4.project(presented)))
 }
 let scene = projectedScene()
 const hosts = pageHosts()
@@ -74,19 +80,18 @@ const { host, treeHost, flowsHost, statsHost, revisionBox, searchRoot, detailsHo
 const flowList = createFlowList()
 const map = createMap(host)
 const highlights = createMapHighlights(map)
-const edit = data.edit
-const projectEditor = edit === undefined ? undefined : createProjectEditor(input => edit({ id: 'project', ...input }))
-const emptyState = createEmptyState(hosts.emptyHost)
+const editProject = bindProjectPencil(map, data.edit, () => revisionControl.live && !drawing?.isOpen ? project : undefined)
+const emptyState = createEmptyState(hosts.emptyHost, data.storeDrawing && (() => draw()))
 if (data.add !== undefined) createAddControl(document.getElementById('add')!, data.add)
 const shell = createWebShell(document.body, hierarchyContent, hierarchyToggle, detailsHost, map.svg)
 const tip = createTip(host)
 const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, 'pin'), tip, () => pinArea(hosts, island.top))
 const island = createWorkIsland(host, { toggleTask: pin => toggleTask(pin.taskId, { chip: pin }), showStatuses: pins.show, paintTaskHighlights: paintMapState }, tip)
 const hierarchy = createHierarchy(treeHost, select)
-const draftList = bindDraftList(document.getElementById('draft-control')!, openDraft)
-/** Tags in focus decide what stays clear on the map. Without them it is the open draft. */
+const draftList = bindDraftList(document.getElementById('draft-control')!, { open: openDraft, draw })
+/** Tags in focus decide what stays clear on the map, and without them the open draft. While a person draws everything does. */
 function paintFocus(tags: MapFocus | undefined): void {
-  const focus = tags ?? draftFocus(selection, world)
+  const focus = drawing?.isOpen ? undefined : tags ?? draftFocus(selection, world)
   map.focusOn(focus)
   pins.focusOn(focus)
 }
@@ -103,12 +108,19 @@ if (initial !== undefined) selection = selectOne(initial.representationId)
 /** Tasks activated from pins or chips, in activation order; selection is independent and this order supplies its deactivation fallback. */
 let activeTaskIds: string[] = selection.kind === 'task' ? [selection.id] : []
 let detailsTab: DetailsTab = opened.tab
+/** The map as the server has it. While a person draws, the page shows their drawing instead. */
+let stored: WebPayload = boot
+function receiveWorld(payload: WebPayload, reset = false): void {
+  stored = payload
+  if (!drawing?.isOpen) applyWorld(payload, reset)
+}
 const revisionControl = createRevisionControl({
   box: revisionBox, body: document.body, boot, data,
-  applyRevision: payload => applyWorld(payload, true), applyWorld, applyWork,
+  applyRevision: payload => receiveWorld(payload, true), applyWorld: receiveWorld,
+  applyWork(payload) { stored = { ...stored, ...payload }; applyWork(payload) },
 })
 const authoring = createAuthoring(data, {
-  live: () => revisionControl.live, world: () => world, repaint: () => paintViewState(),
+  live: () => revisionControl.live && !drawing?.isOpen, world: () => world, repaint: () => paintViewState(),
   deselect, select: id => select(id, false, 'map'), showStoredWorld: () => revisionControl.showStoredWorld(),
 })
 const recordPanes = createRecordPanes({ host: detailsHost, writes: authoring, onSelect: select, onStep: selectFlowStep, onToggleFlow: flow => toggleFlow(flow), onToggleTag: tagFocus.toggle })
@@ -134,7 +146,7 @@ const markdownSession = bindMarkdownDetailsSession({
     source.clear()
     ;({ selection, detailsTab, activeFlows, activeTaskIds } = state)
     paintViewState()
-    focusOpened(selection.kind)
+    cameraFocus.onSelection()
   },
   navigateTarget(target) {
     if (target.kind === 'task') applyTaskSelection(openWorkSelection(activeTaskIds, target.id))
@@ -151,9 +163,11 @@ const camera = createCameraSession({
   move(view, zoom) {
     const scaleChanged = map.move(view, zoom)
     pins.place(view)
+    drawing?.follow()
     return scaleChanged
   },
 })
+const cameraFocus = createCameraFocus(camera, () => ({ scene, world, selection, flows: activeFlows, tasks: activeTasks() }))
 /** A world update's blend: the camera tracks its fit on every frame, through the last, instead of refitting a selection. */
 let following = false
 function worldElement(id: string | undefined): AnnotatedElement | undefined { return id === undefined ? undefined : world.elements.find(element => element.representationId === id) }
@@ -161,7 +175,7 @@ function workItem(id: string | undefined): WorkItem | undefined { return id === 
 
 function syncUrl(): void {
   const query = writeView({
-    ...currentMapControls(), selection, flows: activeFlows, tab: detailsTab, tagFocus: tagFocus.focus,
+    ...currentMapControls(), selection: drawing?.linked ?? selection, flows: activeFlows, tab: detailsTab, tagFocus: tagFocus.focus,
     theme: themeControl.mode, hudVisible,
     ...(revisionControl.selected === undefined ? {} : { revision: revisionControl.selected }),
     ...(revisionControl.from === undefined ? {} : { from: revisionControl.from }),
@@ -193,7 +207,7 @@ function paintViewState(commitUrl = true): void {
     title: 'Actors', selectedIds: selectedArchitecture(selection), onSelectActor: select,
   })
   paintHeaderSummary(statsHost, world, project)
-  draftList.paint(world, selectedDraft(selection, world)?.id)
+  draftList.paint(world, selectedDraft(selection, world), drawing !== undefined && revisionControl.live)
   paintDetailsState()
   appearance.sync()
   shell.paint(selection)
@@ -208,7 +222,8 @@ function paintDetailsState(): void {
   paintFlowReturn(detailsHost, activeFlows.at(-1), selection.kind === 'flow', world, select, showFlows, source.file !== undefined)
   markdownSession.paintReturnButton()
   const focusTags = tagFocus.focus.focused
-  if (paintedReader || recordPanes.paint(selection, world, { activeFlows, focusTags })) return
+  if (paintedReader || drawing?.paintPane(selection, { onSelect: select, activeFlows, onToggleFlow: toggleFlow })) return
+  if (recordPanes.paint(selection, world, { activeFlows, focusTags })) return
   const inspected = inspectSelection(selectedId, world, sheet.zones)
   if (inspected === undefined) return
   paintDetails(detailsHost, inspected, {
@@ -232,40 +247,34 @@ function select(id: string, additive = false, origin: 'panel' | 'map' = 'panel')
   const next = origin === 'map' ? selectMapArchitecture(selection, id, additive, world)
     : selectArchitecture(selection, id, additive, world.groups)
   detailsTab = detailsTabAfterSelection(detailsTab, primarySelection(selection), primarySelection(next), comparisonDefaultTab(revisionControl.comparison?.components[worldElement(primarySelection(next))?.id ?? '']))
-  selection = next
+  selection = next.kind === 'none' ? drawing?.resting ?? noSelection : next
   camera.touched = true
   paintViewState()
-  if (origin === 'panel') focusArchitecture(selectedArchitecture(selection))
+  if (origin === 'panel') cameraFocus.onArchitecture(selectedArchitecture(selection))
 }
 
-/** A draft lights its own parts, so the flows and tasks that light others step aside. */
-function openDraft(id: string): void {
-  if (!mayLeaveWriteView(detailsHost)) return
+/** Closes what a person was reading: the open file, the way back, and the flows and tasks that light their parts. */
+function closeReading(): void {
   markdownSession.clearHistory()
   source.clear()
-  selection = { kind: 'draft', id }
   activeFlows = []
   activeTaskIds = []
-  camera.touched = true
-  paintViewState()
-  focusOpened('draft')
 }
 
-function focusActiveTasks(): void {
-  const elementIds = activeTasks().flatMap(task => touchedElements(task, world))
-  camera.focus(frame => fitHighlights(scene, elementIds, frame, zoomLimits(camera.fitted).max))
-}
-function focusArchitecture(ids: readonly string[]): void {
-  camera.focus(frame => fitArchitecture(scene, world, ids, frame))
+function openDraft(id: string): void {
+  if (!mayLeaveWriteView(detailsHost)) return
+  closeReading()
+  selection = { kind: 'draft', id }
+  camera.touched = true
+  paintViewState()
+  cameraFocus.onSelection()
 }
 
 type TaskOrigin = 'pin' | 'navigation' | { chip: WorkPin }
 function applyTaskSelection(next: ReturnType<typeof toggleWorkSelection>, origin: TaskOrigin = 'navigation'): void {
   if (!mayLeaveWriteView(detailsHost)) return
-  markdownSession.clearHistory()
-  activeFlows = []
+  closeReading()
   activeTaskIds = next.active
-  source.clear()
   const handledByHost = embedBridge.openTask(next.selected, work.items)
   // Backlog covers the component pane temporarily. Keep its selection and tab for the return.
   if (!handledByHost) selection = next.selected === undefined ? noSelection : selectTask(next.selected)
@@ -276,7 +285,7 @@ function applyTaskSelection(next: ReturnType<typeof toggleWorkSelection>, origin
   if (typeof origin === 'object' && origin.chip.taskId === next.selected) {
     const view = pins.cameraForBadge(origin.chip.key, taskPinTarget(hosts, island.top))
     if (view) camera.navigate(view)
-  } else if (!handledByHost && origin === 'navigation') focusActiveTasks()
+  } else if (!handledByHost && origin === 'navigation') cameraFocus.onActiveTasks()
 }
 
 function toggleTask(id: string, origin: TaskOrigin = 'navigation'): void {
@@ -285,11 +294,8 @@ function toggleTask(id: string, origin: TaskOrigin = 'navigation'): void {
 
 function deselect(): void {
   if (!mayLeaveWriteView(detailsHost)) return
-  markdownSession.clearHistory()
-  source.clear()
-  selection = noSelection
-  activeTaskIds = []
-  activeFlows = []
+  closeReading()
+  selection = drawing?.resting ?? noSelection
   paintViewState()
 }
 
@@ -315,7 +321,7 @@ const searchControl = createSearchSession({
     camera.touched = next.touched
     if (!commitUrl) camera.navigate(next.camera)
     paintViewState(commitUrl)
-    if (commitUrl) focusArchitecture(selectedArchitecture(selection))
+    if (commitUrl) cameraFocus.onArchitecture(selectedArchitecture(selection))
   },
 })
 
@@ -324,13 +330,13 @@ function showFlows(): void {
   source.clear()
   selection = flowSelection(activeFlows)
   paintViewState()
-  focusArchitecture([...flowHighlight(activeFlows, world).routes])
+  cameraFocus.onArchitecture([...flowHighlight(activeFlows, world).routes])
 }
 
 function selectFlowStep(step: number | undefined): void {
   activeFlows = activeFlows.map((flow, index) => index === activeFlows.length - 1 ? { ...flow, step } : flow)
   paintViewState()
-  focusArchitecture(flowFocus(activeFlows, world))
+  cameraFocus.onArchitecture(flowFocus(activeFlows, world))
 }
 
 function toggleFlow(flow: FlowRef, returnTo?: string): void {
@@ -345,12 +351,7 @@ bindMapPointer(host, map, {
   orbiting: () => mapMotion.view === 'layers', hold: camera.hold, zoom: camera.zoomAt, pan: camera.panBy, glide: camera.glide,
   orbit(dx, dy) { camera.touched = true; mapAnimator.orbit(dx, dy) },
   select: (id, additive) => select(id, additive, 'map'), deselect,
-  editProject: () => { if (revisionControl.live && project !== undefined) projectEditor?.open(project) },
-})
-map.svg.addEventListener('keydown', event => {
-  if (!map.isProjectEdit(event.target) || (event.key !== 'Enter' && event.key !== ' ')) return
-  event.preventDefault()
-  if (revisionControl.live && project !== undefined) projectEditor?.open(project)
+  editProject, tool: () => drawing?.mapTool,
 })
 
 function toggleHud(): void {
@@ -359,20 +360,12 @@ function toggleHud(): void {
   shell.setHud(hudVisible); camera.refit(); syncUrl()
 }
 
-/** Only explicit navigation changes the camera. Tags change emphasis in place. */
-function focusOpened(kind: Selection['kind']): void {
-  if (kind === 'task') focusActiveTasks()
-  else if (kind === 'architecture') focusArchitecture(selectedArchitecture(selection))
-  else if (kind === 'flow') focusArchitecture(flowFocus(activeFlows, world))
-  else if (kind === 'draft') focusArchitecture([...draftFocus(selection, world)?.lit ?? []])
-  else camera.refit()
-}
 /** An embedding page opens another view in place, from the same query string the URL carries. */
 function openView(search: string): void {
+  if (drawing?.isOpen) return
   const next = readView({ search, pathname: location.pathname }, world, work.items, boot.revisions, themeControl.mode, revisionControl.comparison, currentMapControls(), boot.themes)
   if (next.hudVisible !== hudVisible) toggleHud()
-  markdownSession.clearHistory()
-  source.clear()
+  closeReading()
   selection = next.selection
   activeFlows = next.flows
   tagFocus.restore(next.tagFocus)
@@ -384,23 +377,23 @@ function openView(search: string): void {
   saveMapControls(currentMapControls(), localStorage)
   paintViewState()
   if (next.file !== undefined) source.open(next.file, next.line)
-  focusOpened(selection.kind)
+  cameraFocus.onSelection()
 }
 
-const sceneCentre = (bounds: typeof scene.bounds) => ({ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 })
-
+/** A changed map is fitted again until the person moves the camera. While they draw, it stays where it is. */
+const followsMap = (): boolean => !camera.touched && !drawing?.isOpen
 /** Reads the pane frame before painting (so it forces no layout), reprojects from one pose, then fits a mode transition or keeps an orbited map centred; highlights are applied again only when the paint asks. */
 function repaintScene(fit: boolean): void {
   const frame = viewport()
-  const before = sceneCentre(scene.bounds)
+  const before = centreOf(scene.bounds)
   scene = projectedScene()
-  const after = sceneCentre(scene.bounds)
+  const after = centreOf(scene.bounds)
   paintMapView(mapMotion.view)
   const rehighlight = debug.paint(() => map.paint(scene))
   pins.paint(currentPins.filter(pin => map.anchorOf(pin.elementId) !== undefined))
   const fitted = camera.refitTo(frame)
   if (fit && (mapMotion.morphing || following)) {
-    if (!camera.touched) camera.frame(fitted, 1)
+    if (followsMap()) camera.frame(fitted, 1)
   } else if (fit) {
     const focus = mapMotion.view === 'layers' ? undefined : fitArchitecture(scene, world, selectedArchitecture(selection), frame)
     camera.frame(focus === undefined ? fitted : pan(focus, frame.x, frame.y), mapMotion.framing)
@@ -418,10 +411,19 @@ const paintMapView = bindMapView(document.getElementById('map-view')!, view => {
 })
 paintMapView(mapMotion.view)
 
+function draw(draft?: ArchitectureDraft): void {
+  if (mayLeaveWriteView(detailsHost)) drawing?.start(draft)
+}
+if (authoring.storeDrawing !== undefined) drawing = createDrawing({
+  host, detailsHost, map, camera, motion: mapMotion, animator: mapAnimator, isPhone: () => shell.mobile, onToggle: closeReading,
+  selection: () => selection, stored: () => stored, store: authoring.storeDrawing,
+  show(payload, next) { selection = next; applyWorld(payload) },
+})
+
 bindChromeActions({
-  tags: () => { if (hudVisible) tagFocus.open() },
+  tags: () => { if (hudVisible && !drawing?.isOpen) tagFocus.open() },
   hud: toggleHud,
-  layers: () => { mapAnimator.toggleLayers(); rememberMapControls() },
+  layers: () => { if (!drawing?.isOpen) { mapAnimator.toggleLayers(); rememberMapControls() } },
   debug: debug.toggle,
   ...cameraActions(camera),
   deselect,
@@ -443,11 +445,8 @@ function applyWorld(payload: WebPayload, reset = false): void {
   // A settling sheet is followed from where the camera is; an instant change flies to the new fit.
   const settle = () => mapMotion.morphing ? camera.frame(fitted, 0) : camera.navigate(fitted)
   if (reset) {
-    markdownSession.clearHistory()
-    source.clear()
+    closeReading()
     hierarchy.reset()
-    activeTaskIds = []
-    activeFlows = []
     selection = retainAcrossRevisions(selection, world)
     if (!new URLSearchParams(location.search).has('tab')) {
       detailsTab = comparisonDefaultTab(payload.comparison?.components[worldElement(primarySelection(selection))?.id ?? ''])
@@ -455,7 +454,7 @@ function applyWorld(payload: WebPayload, reset = false): void {
     settle()
     camera.touched = false
   } else {
-    if (!camera.touched) settle()
+    if (followsMap()) settle()
     activeTaskIds = activeTaskIds.filter(id => workItem(id) !== undefined)
     activeFlows = retainFlows(activeFlows, world)
     if (selection.kind === 'flow') selection = flowSelection(activeFlows)
@@ -497,4 +496,4 @@ const embedBridge = bindEmbeddedHost(window, {
   clearTask: () => { activeTaskIds = []; paintViewState() }, setTheme: mode => themeControl.select(mode, false),
 })
 paintWorld()
-if (!reload) focusOpened(opened.selection.kind)
+if (!reload && opened.selection.kind !== 'none') cameraFocus.onSelection()

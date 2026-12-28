@@ -235,9 +235,9 @@ export function hierarchyPage(
   const children = subject === undefined ? roots : rows.get(subject)?.children ?? []
   const { first, rest } = splitLists(sides, subject === undefined)
   const tail = [
-    children.length ? `Open a part with groma view ${children[0]!.id} --plain.` : '',
-    'Use groma view <path> --plain for a file or groma view <flow-id> --plain for a walkthrough.',
-    'Use groma find <words> --plain to search by name or description.',
+    children.length ? `Open a part with groma view ${children[0]!.id}.` : '',
+    'Use groma view <path> for a file or groma view <flow-id> to see the steps.',
+    'Use groma find <words> to search by name or description.',
   ].filter(Boolean).join('\n')
   const sideCount = first.reduce((sum, section) => sum + section.items.length, 0)
   const sectionName = subject === undefined ? 'Parts' : 'Children'

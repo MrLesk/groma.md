@@ -1,19 +1,16 @@
 import { renderFrontmatter } from 'comark/render'
 
 import { elementLink, escapedTitle } from '../element-links.ts'
+import { oneLine } from '../naming.ts'
 import { DRAFT_TYPE } from '../okf-profile.ts'
 import type { ArchitectureDraft, DraftConnection, DraftPart, ExistingPart, PlannedPart } from '../types.ts'
-import { sameName, type CurrentParts } from './names.ts'
+import { isOnlySurface, sameName, type CurrentParts } from './names.ts'
 import { idFromName, kindWord } from './new-parts.ts'
 
 /*
  * The one form in which Groma stores a draft. The same draft always gives the same text, and page.ts and
  * resolve.ts read that text back as the same draft.
  */
-
-function oneLine(text: string): string {
-  return text.trim().replace(/\s+/g, ' ')
-}
 
 function textAfterColon(text: string | undefined): string {
   return text === undefined || text.trim() === '' ? '' : `: ${oneLine(text)}`
@@ -44,10 +41,14 @@ function withSurfaces(parts: readonly DraftPart[], current: CurrentParts): Draft
   })
 }
 
+/** The id of a new part, unless its name gives it. A group always has it: its id starts with its container's, which can change. */
+function idText(part: PlannedPart): string {
+  return part.kind !== 'group' && part.id === idFromName(part) ? '' : ` \`${part.id}\``
+}
+
 function plannedText(part: PlannedPart): string {
-  const id = part.id === idFromName(part) ? '' : ` \`${part.id}\``
   const facts = [kindWord(part), ...part.technology === undefined ? [] : [escapedFact(part.technology)]]
-  return `**${escapedTitle(part.title)}**${id} (${facts.join(', ')})${textAfterColon(part.description)}`
+  return `**${escapedTitle(part.title)}**${idText(part)} (${facts.join(', ')})${textAfterColon(part.description)}`
 }
 
 function existingText(part: ExistingPart, link: string): string {
@@ -71,12 +72,15 @@ class PageWriter {
     return elementLink(this.draft.sourceFilename, { id, title, sourceFilename: sourceFilename! })
   }
 
-  /** The name of a part at one end of an arrow. Two new parts with one name are told apart by their ids. */
+  /** A bold name can refer to both planned and already built parts on this page. */
   end(id: string): string {
     const planned = this.draft.parts.filter(part => part.state === 'planned')
     const part = planned.find(candidate => candidate.id === id)
     if (part === undefined) return this.link(id)
-    const isOnly = planned.every(other => other === part || !sameName(other.title, part.title))
+    const isOnly = this.draft.parts.every(other => {
+      if (other.state === 'built') return !sameName(this.current.byId.get(other.id)!.title, part.title)
+      return other.state !== 'planned' || other === part || !sameName(other.title, part.title)
+    })
     return isOnly ? `**${escapedTitle(part.title)}**` : `\`${id}\``
   }
 
@@ -85,17 +89,21 @@ class PageWriter {
     return part.state === 'planned' ? plannedText(part) : existingText(part, this.link(part.id))
   }
 
-  /** The tree under "## Parts": each part indented below its nearest surface that has a line. */
+  /**
+   * The tree under "## Parts": each part indented below its nearest surface that has a line. A line that says nothing
+   * about a part that exists is there for what stands on the part, so it goes with the last line below it.
+   */
   partLines(): string[] {
     const parts = withSurfaces(this.draft.parts, this.current)
     const onPage = new Set(parts.flatMap(part => part.state === 'gone' ? [] : part.id))
     const below = Map.groupBy(parts, part =>
       part.state === 'gone' ? undefined : surfacesOf(part, this.current).find(id => onPage.has(id)))
-    const linesBelow = (surface: string | undefined, indent: string): string[] => (below.get(surface) ?? []).flatMap(part => [
-      `${indent}- ${this.partText(part)}`,
-      ...part.state === 'planned' && part.overview !== '' ? part.overview.split('\n').map(line => `${indent}  > ${line}`.trimEnd()) : [],
-      ...part.state === 'gone' ? [] : linesBelow(part.id, `${indent}  `),
-    ])
+    const linesBelow = (surface: string | undefined, indent: string): string[] => (below.get(surface) ?? []).flatMap(part => {
+      const inside = part.state === 'gone' ? [] : linesBelow(part.id, `${indent}  `)
+      if (inside.length === 0 && isOnlySurface(part)) return []
+      const overview = part.state === 'planned' && part.overview !== '' ? part.overview.split('\n') : []
+      return [`${indent}- ${this.partText(part)}`, ...overview.map(line => `${indent}  > ${line}`.trimEnd()), ...inside]
+    })
     return linesBelow(undefined, '')
   }
 
@@ -116,10 +124,11 @@ class PageWriter {
   }
 
   text(): string {
-    const { outcome, parts, connections, flows } = this.draft
+    const { outcome, connections, flows } = this.draft
+    const parts = this.partLines()
     const sections = [
       outcome,
-      ...parts.length === 0 ? [] : ['## Parts', this.partLines().join('\n')],
+      ...parts.length === 0 ? [] : ['## Parts', parts.join('\n')],
       ...connections.length === 0 ? [] : ['## Connections', connections.map(connection => this.connectionLine(connection)).join('\n')],
       ...flows.flatMap(({ title, overview, steps }) => [
         `## Flow: ${oneLine(title)}`, overview,
