@@ -11,24 +11,39 @@ import lockup from './atoms/lockup.svg' with { type: 'text' }
 import backlogMarkFile from './work/backlog-mark.png' with { type: 'file' }
 
 import type { C4Kind } from '../../types.ts'
-import { chromeCss } from './atoms/chrome.ts'
+import { chromeCss, chromeFrame, controlIcon, controlIconCss, historyIcon, mapHeaderCss } from './atoms/chrome.ts'
 import { escaped } from './atoms/escape.ts'
 import { anchoredPopoverCss } from './atoms/popover.ts'
 import { kindGlyph, kindLabel } from '../atoms/kind.ts'
-import { cssBlock, palettes, themeLabel, themeModes, webFontFamily, type WebThemeMode } from './atoms/theme.ts'
+import { AUTO_THEME, shownTheme, type ThemeDefinition } from '../../themes/definition.ts'
+import { cssBlock, webFontFamily } from './atoms/theme.ts'
 import { addDialogCss } from './chrome/add.ts'
 import { creditsControl, creditsCss } from './chrome/credits.ts'
-import { editorCss } from './editing/gestures.ts'
 import { emptyState, emptyStateCss } from './chrome/empty.ts'
 import { mapDebugCss } from './chrome/map-debug.ts'
 import { mapViewControl, mapViewCss } from './chrome/map-view.ts'
 import { c4FilterControl, c4FilterCss } from './chrome/c4-filter.ts'
+import { draftListCss } from './draft/list.ts'
+import { miniatureCss } from './draft/miniature.ts'
+import { draftPaneCss } from './draft/pane.ts'
+import { draftTreeCss } from './draft/tree.ts'
+import { drawingCss } from './drawing/control.ts'
+import { TOOLS } from './drawing/tools.ts'
+import { tagFocusCss } from './tags/tag-focus.ts'
+import { tagListCss } from './tags/tag-list.ts'
+import { choiceFieldCss } from './organisms/choice-field.ts'
+import { colorSwatchesCss } from './organisms/color-swatches.ts'
+import { iconPickerCss } from './organisms/icon-picker.ts'
+import { glyphCss } from './icons/glyph-element.ts'
 import { motionCss } from './chrome/motion.ts'
-import { detailsPanelCss } from './chrome/shell.ts'
+import { detailsPanelCss, mobileMapCss } from './chrome/shell.ts'
 import { flowRowCss } from './flow/row.ts'
 import { mapCss } from './iso/painting/style.ts'
-import { editableCss } from './organisms/editable.ts'
-import { removeCss } from './organisms/remove.ts'
+import { factRowCss } from './atoms/fact-row.ts'
+import { writeFormCss } from './atoms/write-form.ts'
+import { writeViewCss } from './organisms/write-view.ts'
+import { tagsFieldCss } from './tags/tags-field.ts'
+import { selectionDetailsCss } from './organisms/selection-details.ts'
 import { relationshipCardCss } from './organisms/relationship-card.ts'
 import { tipCss } from './organisms/tip.ts'
 import type { WebBootPayload } from './payload.ts'
@@ -42,6 +57,7 @@ import { searchControl, searchCss } from './search/view.ts'
 import { highlightCss } from './source/highlight.ts'
 import { sourceCss } from './source/view.ts'
 import { sharingMetadata } from './sharing/metadata.ts'
+import { backlogOwnsSearch, readTheme } from './url.ts'
 import { taskDiffCss } from './task-diff/view.ts'
 import { backlogMarkCss } from './work/backlog-mark.ts'
 import { workBadgeCss } from './work/badge.ts'
@@ -51,21 +67,19 @@ import { pinsCss } from './work/pins.ts'
 
 const backlogMark = readFileSync(backlogMarkFile).toString('base64')
 
-const icon = (body: string, className = ''): string => `<svg class="control-icon${className === '' ? '' : ` ${className}`}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
-const fitIcon = icon('<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>')
-const moonIcon = icon('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/>')
-const sunIcon = icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/>')
-const blueprintIcon = icon('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>')
-const autoIcon = icon('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>')
-const historyIcon = icon('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', 'revision-history')
-const searchIcon = icon('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')
-const revisionLoader = icon('<path d="M21 12a9 9 0 1 1-9-9"/>', 'revision-loader')
-const closeIcon = icon('<path d="M18 6 6 18M6 6l12 12"/>')
-const expandIcon = icon('<path d="M10 12H3m4-4-4 4 4 4M14 12h7m-4-4 4 4-4 4"/>', 'expand-arrows')
-const collapseIcon = icon('<path d="M3 12h7m-4-4 4 4-4 4M21 12h-7m4-4-4 4 4 4"/>', 'collapse-arrows')
-const hierarchyIcon = icon('<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>', 'hierarchy-chevron')
-const infoIcon = icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>')
-const helpIcon = icon('<circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>')
+const fitIcon = controlIcon('<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>')
+const moonIcon = controlIcon('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/>')
+const sunIcon = controlIcon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/>')
+const blueprintIcon = controlIcon('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>')
+const autoIcon = controlIcon('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>')
+const searchIcon = controlIcon('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')
+const revisionLoader = controlIcon('<path d="M21 12a9 9 0 1 1-9-9"/>', 'revision-loader')
+const closeIcon = controlIcon('<path d="M18 6 6 18M6 6l12 12"/>')
+const expandIcon = controlIcon('<path d="M10 12H3m4-4-4 4 4 4M14 12h7m-4-4 4 4-4 4"/>', 'expand-arrows')
+const collapseIcon = controlIcon('<path d="M3 12h7m-4-4 4 4-4 4M21 12h-7m4-4-4 4 4 4"/>', 'collapse-arrows')
+const hierarchyIcon = controlIcon('<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>', 'hierarchy-chevron')
+const infoIcon = controlIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>')
+const helpIcon = controlIcon('<circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>')
 
 const legendKinds: C4Kind[][] = [
   ['actor', 'system'],
@@ -76,25 +90,14 @@ const style = `
   ${fontCss}
   ${pluginSettingsCss}${duplicatesCss}${projectReviewCss}${settingsCss}${settingsDialogCss}
   :root {
-    ${cssBlock(palettes.light)}
     --backlog-mark-image: url("data:image/png;base64,${backlogMark}");
-    --chrome-radius: 10px;
-    --control-radius: 6px;
-    --chrome-surface: color-mix(in srgb, var(--paper) 35%, transparent);
-    --chrome-motion: 260ms;
-    --chrome-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     --tree-step: 16px;
     --hierarchy-column: clamp(280px, 27vw, 360px);
     --details-column: clamp(360px, 32vw, 420px);
     --hierarchy-inset: var(--hierarchy-column);
     --details-inset: var(--details-column);
   }
-  [data-theme="dark"] { ${cssBlock(palettes.dark)} }
-  [data-theme="blueprint"] {
-    ${cssBlock(palettes.blueprint)}
-    --chrome-surface: color-mix(in srgb, var(--paper) 78%, transparent);
-  }
-  html { margin: 0; height: 100%; overflow-x: auto; overflow-y: hidden; background: var(--paper); }
+  html { margin: 0; height: 100%; overflow: hidden; background: var(--paper); }
   *, *::before, *::after { box-sizing: border-box; }
   /*
    * The chrome is placed from the body's edges and the map from the window's, so an inset moves only the chrome.
@@ -105,7 +108,6 @@ const style = `
     --chrome-width: calc(100vw - 2 * var(--chrome-inset, 0px));
     margin: var(--chrome-inset, 0px);
     height: calc(100% - 2 * var(--chrome-inset, 0px));
-    min-width: 900px;
     overflow: hidden;
     background: transparent;
     position: relative;
@@ -114,68 +116,27 @@ const style = `
     line-height: 1.5;
     color: var(--ink);
   }
+  .repository-link { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
   body.hierarchy-collapsed { --hierarchy-inset: 44px; }
   body.details-hidden { --details-inset: 0px; }
   body[data-delivery="published"] .project-edit { display: none; }
-  #read-only { flex-shrink: 0; padding: 2px 8px; border: 1px solid var(--hairline); border-radius: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; }
-  body.hud-hidden { min-width: 0; display: block; padding: 0; }
+  body.hud-hidden { display: block; padding: 0; }
   body.hud-hidden #header,
   body.hud-hidden #hierarchy,
   body.hud-hidden #details,
   body.hud-hidden #work,
-  body.hud-hidden #map-view,
+  body.hud-hidden #map-toolbar,
   body.hud-hidden #pins { display: none; }
   button { font: inherit; color: inherit; background: transparent; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--highlight); outline-offset: -1px; }
-  #legend span, #details .meta, #details .section, #hierarchy .section, #tree .group, #zoom, #details .chip, #stats, .pane-label {
+  #legend span, #details .meta, #details .section, #details .fact-row .title, #hierarchy .section, #tree .group, #zoom, #details .chip, #stats, .pane-label {
     font-size: 10px;
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--muted);
   }
-  #header, #hierarchy, #details {
-    border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
-    border-radius: var(--chrome-radius);
-    box-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 6%, transparent);
-  }
-  #hierarchy, #details { background: var(--chrome-surface); backdrop-filter: blur(14px); }
-  /* Keep blur off the popup ancestor so menus can blur the map and panes behind them. */
-  #header::before {
-    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
-    background: var(--chrome-surface); backdrop-filter: blur(14px); pointer-events: none;
-  }
-  #header {
-    position: absolute;
-    top: 10px;
-    right: 12px;
-    left: 12px;
-    height: 52px;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 0 16px;
-  }
-  /* A short header gives way in this order: world counts, Search down to 200px, then the commit messages.
-     Search's large shrink factor makes it absorb a shortage before the revision fields start to clip. */
-  #header > .header-context { flex: 1 1 auto; }
-  #header > #web-search { flex: 0 1000 280px; min-width: 200px; }
-  #header > .header-actions { flex: none; }
-  #header #stats, #header #zoom, #header .controls button { font-size: 12px; }
-  .header-context { min-width: 0; display: flex; align-items: center; gap: 16px; }
-  /* The lockup's text sits below its artwork's center, so align it optically with the header text. */
-  .header-context > svg { height: 32px; width: auto; display: block; flex: none; transform: translateY(-1px); }
-  #stats { display: contents; white-space: nowrap; }
-  #stats .project-name { flex: none; color: var(--ink); }
-  .header-context > .time-machine { margin-left: auto; }
-  body[data-comparison] #stats .world-counts { display: none; }
-  /* Zero width keeps the counts out of the header's demand: they fill only width nothing else wants, and leave
-     whole rather than show a clipped fragment beside a long commit message. */
-  #stats .world-counts { container-type: inline-size; flex: 1 1 0px; width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10px; letter-spacing: 0.06em; }
-  @container (max-width: 150px) { .world-counts > span { display: none; } }
-  .header-actions { display: flex; align-items: center; gap: 8px; }
-  .header-actions details > summary { border-color: transparent; background: transparent; }
-  .header-utilities { display: flex; align-items: center; gap: 4px; border-left: 1px solid var(--hairline); padding-left: 8px; }
+  #hierarchy, #details { ${chromeFrame} background: var(--chrome-surface); backdrop-filter: blur(14px); }
+  ${mapHeaderCss}
   #hierarchy-toggle {
     border: 0;
     border-radius: var(--control-radius);
@@ -186,7 +147,7 @@ const style = `
     cursor: pointer;
   }
   #hierarchy-toggle:hover { color: var(--ink); background: var(--hover); }
-  .control-icon { width: 14px; height: 14px; display: block; flex: none; }
+  ${controlIconCss}
   #theme { position: relative; }
   #theme summary { display: flex; align-items: center; gap: 7px; list-style: none; cursor: pointer; box-sizing: border-box; }
   #theme summary::-webkit-details-marker { display: none; }
@@ -194,18 +155,20 @@ const style = `
   #theme .theme-option { display: flex; align-items: center; gap: 8px; cursor: pointer; }
   #settings-menu #theme .theme-menu { background: var(--paper); top: 0; right: calc(100% + 8px); width: 160px; }
   #theme .theme-chevron { width: 6px; height: 6px; flex: none; margin-left: 3px; border-left: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(45deg); }
-  #help { position: relative; --popover-width: 640px; }
+  #help { position: relative; --popover-width: 900px; }
+  @media (max-width: 1040px) { #help { --popover-width: 640px; } }
   #help summary { list-style: none; }
   #help summary::-webkit-details-marker { display: none; }
   #help .help-panel {
     padding: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    max-height: none;
+    grid-template-columns: minmax(280px, 1fr) 2fr;
+    max-height: calc(100vh - 90px);
   }
-  #help .help-shortcuts { border-left: 1px solid var(--hairline); }
-  #help section { padding: 10px 14px; }
-  #help section + section { border-top: 1px solid var(--hairline); }
+  /* Two columns where there is room for both. */
+  #help .help-shortcuts { columns: 2 280px; column-gap: 0; column-rule: 1px solid var(--hairline); border-left: 1px solid var(--hairline); }
+  #help section { break-inside: avoid; padding: 10px 14px; }
+  #help section:not(:last-child) { border-bottom: 1px solid var(--hairline); }
   #help p { margin: 0; line-height: 1.6; white-space: normal; }
   #help p + p { margin-top: 8px; }
   #help h2 { margin: 0 0 6px; color: var(--muted); font-size: 9px; font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; }
@@ -214,32 +177,6 @@ const style = `
   #help dt { color: var(--ink); }
   #help dd { margin: 0; display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
   #help kbd { display: inline-grid; place-items: center; min-width: 22px; height: 21px; padding: 0 5px; border: 1px solid var(--hairline); border-radius: var(--control-radius); background: var(--hover); color: var(--ink); font: inherit; font-size: 10px; }
-  #header .anchored-popover {
-    top: calc(100% + 22px);
-  }
-  @media (max-width: 1400px) {
-    #stats .world-counts { display: none; }
-  }
-  /* Up to this width the header has no spare room for a comparison being started or for compare words standing
-     outside a short revision field, so Search folds to its 34px icon until the list closes. Opening Search itself
-     unfolds it. */
-  @media (max-width: 1320px) {
-    #header > #web-search { transition: flex-basis var(--chrome-motion) var(--chrome-ease), min-width var(--chrome-motion) var(--chrome-ease); }
-    #header:has(#revision[data-starting], .time-machine > .revision-compare:not([hidden])) > #web-search:not([data-open]) { flex-basis: 34px; min-width: 34px; overflow: hidden; }
-  }
-  @media (max-width: 1080px) {
-    #header { gap: 12px; padding: 0 12px; }
-    .header-context { gap: 10px; }
-    /* The labelled buttons fold to their icons; each keeps its name in an aria-label. */
-    #fit > span, #help > summary > span, #credits > summary > span { display: none; }
-    /* Both short IDs must fit at 1000px, so Search may narrow to 120px here. */
-    #header > #web-search { min-width: 120px; }
-    #header:has(#revision[data-editing]) > #web-search:not([data-open]) { flex-basis: 34px; min-width: 34px; overflow: hidden; }
-  }
-  /* Below this width a pair's two short IDs fit only once Search folds to its icon as well. */
-  @media (max-width: 1000px) {
-    body[data-comparison] #header > #web-search:not([data-open]) { flex-basis: 34px; min-width: 34px; overflow: hidden; }
-  }
   #hierarchy { position: absolute; top: 74px; bottom: 12px; min-width: 0; min-height: 0; z-index: 5; }
   #hierarchy {
     left: 12px;
@@ -283,14 +220,8 @@ const style = `
   }
   #details .meta { margin: 0 0 6px; }
   #details h1 { font-size: 21px; font-weight: 600; line-height: 1.3; margin: 0 0 16px; overflow-wrap: anywhere; }
+  #details h1 .glyph { margin: 0 8px -3px 0; }
   #details .description { margin: 0 0 10px; color: var(--muted); }
-  #details .selection-writes { display: grid; gap: 8px; margin: 0 0 16px; }
-  #details .selection-writes form { display: flex; gap: 8px; }
-  #details .selection-writes input, #details .selection-writes select { flex: 1; min-width: 0; border: 1px solid var(--hairline); border-radius: 4px; padding: 4px 6px; color: var(--ink); background: color-mix(in srgb, var(--paper) 72%, transparent); font: inherit; }
-  #details .selection-writes button { border: 1px solid var(--hairline); border-radius: 6px; padding: 4px 10px; background: transparent; color: var(--muted); white-space: nowrap; }
-  #details .selection-writes button:hover { color: var(--ink); background: var(--hover); }
-  #details .selection-writes .error { margin: 0; color: var(--highlight-text); font-size: 11px; }
-  #details .selection-writes .error:empty { display: none; }
   #details .overview { margin: 0 0 10px; line-height: 1.65; }
   #hierarchy .section, #details .section { padding-bottom: 6px; border-bottom: 1px solid var(--hairline); }
   #details .section {
@@ -304,6 +235,7 @@ const style = `
   #details ul { margin: 0; padding: 0; list-style: none; }
   #details li { margin: 0 0 6px; }
   #details .relationships li { margin: 0; }
+  #details .note { color: var(--muted); font-size: 11px; line-height: 1.45; }
   #details .criterion-check { color: var(--accent-text); display: inline-block; font-size: 16px; font-weight: 800; line-height: 1; vertical-align: -1px; }
   #details .tabs { margin: 0 0 8px; border: 1px solid var(--hairline); border-radius: var(--control-radius); overflow: hidden; }
   #details .tabs.controls button { flex: 1; border: 0; border-radius: 0; }
@@ -334,7 +266,7 @@ const style = `
   #zoom-in, #zoom-out { justify-content: center; font-size: 12px; line-height: 1.2; }
   .control-glyph { display: block; transform-origin: center; }
   /* A bar placed from the window sets --window-inset to the chrome inset it has to add. */
-  body #work, body #map-view, body #changes {
+  body #work, body #map-toolbar, body #changes, body #draw-space {
     left: calc(var(--hierarchy-inset) + var(--window-inset, 0px) + 24px);
     right: calc(var(--details-inset) + var(--window-inset, 0px) + 24px);
     max-width: calc(100% - var(--hierarchy-inset) - var(--details-inset) - 2 * var(--window-inset, 0px) - 48px);
@@ -372,6 +304,8 @@ const style = `
   .row .mark { display: grid; place-items: center; width: 8px; height: 12px; }
   .row .mark::before { content: ''; width: 7px; height: 7px; background: currentColor; }
   .row .kind-actor::before { border-radius: 50%; }
+  .row .mark.with-glyph { width: 14px; height: 14px; }
+  .row .mark.with-glyph::before { display: none; }
   .row .kind-container::before { height: 4px; border: 1px solid currentColor; background: transparent; transform: skewX(-25deg); }
   .row .kind-component::before { width: 4px; height: 4px; }
   .row .twist.toggle:hover, .tree-section .twist:hover { color: var(--accent-text); cursor: pointer; }
@@ -381,12 +315,12 @@ const style = `
   .mark { flex: none; }
   .ghost { opacity: 0.5; }
   @media (prefers-reduced-motion: reduce) {
-    #hierarchy, #hierarchy-toggle .hierarchy-chevron, #hierarchy-content, #hierarchy-title .pane-label, #details, body.details-hidden #details, body #work, body #map-view, #header > #web-search { transition: none; }
+    #hierarchy, #hierarchy-toggle .hierarchy-chevron, #hierarchy-content, #hierarchy-title .pane-label, #details, body.details-hidden #details, body #work, body #map-toolbar, #header > #web-search { transition: none; }
   }
 ${floatingBarCss}${chromeCss}${anchoredPopoverCss}${creditsCss}${motionCss}${revisionCss}${searchCss}${highlightCss}${sourceCss}${fileDiffCss}${taskDiffCss}${comparisonDetailsCss}${hierarchyComparisonCss}${comparisonControlCss}${backlogMarkCss}${workBadgeCss}${workDetailsCss}${flowRowCss}${mapCss}${pinsCss}${workCss}${tipCss}${projectEditorCss}
 ${emptyStateCss}
-${addDialogCss}${editorCss}
-${relationshipCardCss}${removeCss}${editableCss}${mapDebugCss}${detailsPanelCss}${mapViewCss}${c4FilterCss}`
+${addDialogCss}
+${relationshipCardCss}${selectionDetailsCss}${writeFormCss}${writeViewCss}${factRowCss}${tagsFieldCss}${mapDebugCss}${detailsPanelCss}${draftListCss}${miniatureCss}${draftPaneCss}${draftTreeCss}${drawingCss}${tagFocusCss}${tagListCss}${mapViewCss}${c4FilterCss}${choiceFieldCss}${colorSwatchesCss}${iconPickerCss}${glyphCss}${mobileMapCss}`
 
 function legend(): string {
   return legendKinds.map(line => {
@@ -397,24 +331,31 @@ function legend(): string {
   }).join('')
 }
 
-const themeIcons: Record<WebThemeMode, string> = {
-  auto: autoIcon,
-  light: sunIcon,
-  dark: moonIcon,
-  blueprint: blueprintIcon,
+/** Pages without an explicit initial theme use the light palette until the browser resolves Auto. */
+function themeCss(themes: readonly ThemeDefinition[]): string {
+  const fallback = shownTheme(AUTO_THEME, themes, false)
+  return [`:root { ${cssBlock(fallback)} color-scheme: ${fallback.scheme}; }`,
+    ...themes.map(theme => `[data-theme="${theme.id}"] { ${cssBlock(theme)} color-scheme: ${theme.scheme}; }`)].join('\n')
 }
 
-function themeControl(): string {
-  const options = themeModes
-    .map(mode => `<button class="anchored-option theme-option" type="button" data-theme-mode="${mode}" aria-current="${String(mode === 'auto')}">${themeIcons[mode]}<span>${themeLabel(mode)}</span></button>`)
-    .join('')
+function themeIcon(theme: ThemeDefinition): string {
+  if (theme.id === 'blueprint') return blueprintIcon
+  return theme.scheme === 'dark' ? moonIcon : sunIcon
+}
+
+/** The picker offers Auto and exactly the themes the project enables. */
+function themeControl(themes: readonly ThemeDefinition[]): string {
+  const option = (mode: string, icon: string, title: string) =>
+    `<button class="anchored-option theme-option" type="button" data-theme-mode="${escaped(mode)}" aria-current="${String(mode === AUTO_THEME)}">${icon}<span>${escaped(title)}</span></button>`
+  const options = [option(AUTO_THEME, autoIcon, 'Auto'), ...themes.map(theme => option(theme.id, themeIcon(theme), theme.title))].join('')
   return `<details id="theme" data-theme-mode="auto"><summary class="anchored-option" aria-label="Theme"><span>Theme</span><span class="label">Auto</span><span class="theme-chevron"></span></summary><div class="anchored-popover theme-menu">${options}</div></details>`
 }
 
-function helpControl(): string {
+/** When Backlog owns Cmd/Ctrl+K (backlogOwnsSearch), the map's search lists only `/`. */
+function helpControl(backlogSearch: boolean): string {
   const guide = '<div><section><h2>Reading the map</h2>'
     + '<p>Islands are systems, slabs are containers, and buildings are components. Round buildings are actors; pills are external systems. Hatched zones group components.</p>'
-    + '<p>Solid means existing; dashed means draft. Arrows show relationships from source to target.</p></section>'
+    + '<p>Solid means existing; dashed means draft. An approved draft stands on a solid foundation. Arrows show relationships from source to target.</p></section>'
     + '<section><h2>Building sizes</h2>'
     + '<p><strong>Floors:</strong> source files, grouped into 1–5 floors.<br><strong>Height:</strong> lines of code.<br><strong>Width:</strong> files that depend on it.<br><strong>Depth:</strong> files it depends on.<br><strong>Patterns:</strong> file extensions.</p>'
     + '<p>Sizes are relative to the project. Shared floors use the largest measurements; lower floors widen to support those above.</p></section>'
@@ -430,12 +371,18 @@ function helpControl(): string {
       ['Clear selection', key('Esc')],
     ]],
     ['Search', [
-      ['Open search', `${key('/')} or ${key('Cmd/Ctrl')} ${key('K')}`],
+      ['Open search', backlogSearch ? key('/') : `${key('/')} or ${key('Cmd/Ctrl')} ${key('K')}`],
       ['Preview result', `${key('↑')} ${key('↓')}`],
       ['Open result', key('Enter')],
       ['Cancel search', key('Esc')],
     ]],
-    ['View', [['Map only', key('F1')], ['Layers', key('F2')], ['Map debug', key('F3')]]],
+    ['Draw', [
+      ...TOOLS.map(({ label, key: letter }): [string, string] => [label, key(letter)]),
+      ['Delete selection', key('Delete')],
+      ['Undo', `${key('Cmd/Ctrl')} ${key('Z')}`],
+      ['Redo', `${key('Cmd/Ctrl')} ${key('Shift')} ${key('Z')}`],
+    ]],
+    ['View', [['Tags', key('T')], ['Map only', key('F1')], ['Layers', key('F2')], ['Map debug', key('F3')]]],
     ['In layers', [['Orbit', 'Drag'], ['Pan', `${key('Shift')} + drag`]]],
   ]
   const body = sections.map(([title, rows]) => `<section><h2>${title}</h2><dl>`
@@ -453,20 +400,65 @@ function chromeInset(url: URL | undefined): string {
   return Number.isInteger(inset) && inset > 0 ? ` style="--chrome-inset:${inset}px"` : ''
 }
 
+/**
+ * The embedding page's entries that the map's header links keep. A link opens a new page, so it carries theme too,
+ * unlike url.ts embeddingEntries; Backlog, the page that frames the map with these entries, sends no inset.
+ */
+function embedQuerySuffix(url: URL | undefined): string {
+  const embed = url?.searchParams.get('embed')
+  const theme = url?.searchParams.get('theme')
+  const search = url?.searchParams.get('search')
+  const parts = [
+    ...(embed ? [`embed=${encodeURIComponent(embed)}`] : []),
+    ...(theme ? [`theme=${encodeURIComponent(theme)}`] : []),
+    ...(search ? [`search=${encodeURIComponent(search)}`] : []),
+  ]
+  return parts.length === 0 ? '' : `?${parts.join('&')}`
+}
+
+function projectSwitcher(payload: WebBootPayload, url: URL | undefined): string {
+  if (payload.delivery.kind !== 'live' || !payload.delivery.workspaceProjects?.length) return ''
+  const suffix = embedQuerySuffix(url)
+  const items = payload.delivery.workspaceProjects
+  const active = items.find(item => item.active)
+  const currentLabel = escaped(active?.title ?? 'All projects')
+  const label = active?.key === '' && payload.project
+    ? `<span class="switcher-full">${currentLabel}</span><span class="switcher-short">${escaped(payload.project.title)}</span>`
+    : currentLabel
+  const rows = items.map(item => {
+    const domain = item.domainTitle ? `<span class="domain-tag">${escaped(item.domainTitle)}</span>` : ''
+    if (!item.found) return `<span class="anchored-option"><span>${escaped(item.title)}</span>${domain}</span>`
+    const current = item.active ? ' aria-current="page"' : ''
+    return `<a class="anchored-option" href="${escaped(item.href)}${suffix}"${current}><span>${escaped(item.title)}</span>${domain}</a>`
+  }).join('')
+  return `<details id="project-switcher"><summary aria-label="Switch project" title="${currentLabel}"><span>${label}</span><span class="switcher-chevron"></span></summary><div class="anchored-popover">${rows}</div></details>`
+}
+
 export function renderPage(payload: WebBootPayload, url?: URL): string {
   const json = JSON.stringify(payload).replace(/</g, '\\u003c')
   const writable = payload.delivery.kind === 'live' && !payload.delivery.readOnly
   const readOnly = payload.delivery.kind === 'live' && payload.delivery.readOnly
     ? '<span id="read-only" title="Run groma web again to restore the missing plugins.">Read-only: plugins missing</span>' : ''
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escaped(payload.project?.title ?? 'Groma')}</title>`
-    + sharingMetadata(payload.project, url)
-    + `<style>${style}</style></head><body data-delivery="${payload.delivery.kind}"${chromeInset(url)}>`
-    + `<header id="header"><div class="header-context">${lockup}<span id="stats"></span>${readOnly}${revisionControl(payload, { history: historyIcon, loader: revisionLoader })}</div>`
+  const suffix = embedQuerySuffix(url)
+  const inBacklog = url?.searchParams.get('embed') === 'backlog'
+  const theme = inBacklog ? readTheme(url, AUTO_THEME, payload.themes) : AUTO_THEME
+  const themeAttr = theme === AUTO_THEME ? '' : ` data-theme="${escaped(theme)}"`
+  // Backlog's project sidebar chooses which project its embedded map shows, so that map has no switcher of its own.
+  const switcher = inBacklog ? '' : projectSwitcher(payload, url)
+  const homeLabel = payload.delivery.kind === 'live' ? (payload.delivery.workspaceLabel ?? 'Projects') : 'Projects'
+  // Only a project opened from another project's map links back to it. A workspace project reaches the others through
+  // the switcher, or inside Backlog through Backlog's sidebar.
+  const brand = payload.delivery.kind === 'live' && payload.delivery.workspaceUrl !== undefined && !payload.delivery.workspaceProjects?.length
+    ? `<a class="header-home" href="${escaped(payload.delivery.workspaceUrl)}${suffix}" title="${escaped(homeLabel)}">${lockup}<span class="header-label">${escaped(homeLabel)}</span></a>` : lockup
+  return `<!doctype html><html${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escaped(payload.project?.title ?? 'Groma')}</title>`
+    + sharingMetadata(payload.project, payload.themes, url)
+    + `<style>${style}${themeCss(payload.themes)}</style></head><body data-delivery="${payload.delivery.kind}"${inBacklog ? ' data-embed="backlog"' : ''}${chromeInset(url)}>`
+    + `<header id="header"><div class="header-context">${brand}${switcher}<span id="stats"></span>${readOnly}${revisionControl(payload, { history: historyIcon, loader: revisionLoader })}</div>`
     + searchControl({ search: searchIcon, close: closeIcon })
-    + `<div class="header-actions">${projectReviewControl}<div id="map-controls" class="controls" aria-label="Map controls"><button id="fit" aria-label="Fit map">${fitIcon}<span>Fit</span></button><button id="zoom-out" aria-label="Zoom out"><span class="control-glyph">−</span></button><span id="zoom" aria-live="polite"></span><button id="zoom-in" aria-label="Zoom in"><span class="control-glyph">+</span></button></div><div class="header-utilities">${settingsControl(themeControl())}${helpControl()}${creditsControl(infoIcon, lockup)}</div></div>`
+    + `<div class="header-actions">${projectReviewControl}<div id="map-controls" class="controls" aria-label="Map controls"><button id="fit" aria-label="Fit map">${fitIcon}<span>Fit</span></button><button id="zoom-out" aria-label="Zoom out"><span class="control-glyph">−</span></button><span id="zoom" aria-live="polite"></span><button id="zoom-in" aria-label="Zoom in"><span class="control-glyph">+</span></button></div><div class="header-utilities">${settingsControl(themeControl(payload.themes))}${helpControl(url !== undefined && backlogOwnsSearch(url))}${creditsControl(infoIcon, lockup)}</div></div>`
     + '</header>'
     + `<nav id="hierarchy" aria-label="Hierarchy"><div id="hierarchy-title"><span class="pane-label">Hierarchy</span>${writable ? '<button id="add" type="button" aria-label="Add">+</button>' : ''}<button id="hierarchy-toggle" type="button" aria-controls="hierarchy-content">${hierarchyIcon}</button></div><div id="hierarchy-content"><div id="flows"></div><div id="tree"></div><div id="legend">${legend()}</div></div></nav>`
-    + `<div id="map" role="tabpanel" aria-label="Architecture map"></div>${mapViewControl()}${c4FilterControl()}`
+    + `<div id="map" role="tabpanel" aria-label="Architecture map"></div><div id="map-toolbar">${mapViewControl()}<div id="draft-control" role="group" aria-label="Drafts" hidden></div><div id="tag-control" role="group" aria-label="Tag focus" hidden></div></div>${c4FilterControl()}`
     + emptyState(payload)
     + `<div id="details-dock"><aside id="details" aria-label="Details"><div class="details-controls"><button id="details-expand" aria-label="Expand details" title="Expand details" aria-expanded="false">${expandIcon}${collapseIcon}</button><button id="details-close" aria-label="Close details">${closeIcon}</button></div><p class="meta"></p><h1></h1><nav class="controls tabs"></nav><div class="body"></div></aside></div>`
     + `<script type="application/json" id="world">${json}</script>`

@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test'
+import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createScanObservation, type ScannerPlugin, type ScanObservation } from '@groma/scanner'
+import { bindAbortTeardown, terminateChildProcess } from '../plugins/scanners/worker-process.ts'
 import { createScannerRegistry, type ScanEvent } from '../src/scanner/registry.ts'
 import { scannerSelection } from '../src/scanner/modules/selection.ts'
+import { watchObservations } from '../src/scanner/source-watch.ts'
+import { startupUpdate } from '../src/viewers/web/startup/progress.ts'
 
 function scanner(id: string) {
   let calls = 0
@@ -114,4 +118,68 @@ test.concurrent('a mixed batch waits for every invocation and emits its start an
   }
   expect(events.filter(event => event.scanner === 'skipped')).toEqual([])
   expect(skipped.calls()).toBe(0)
+})
+
+test('scanners report progress breadcrumbs to startup updates and abort stubborn child workers on watcher close', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'groma-abort-worker-'))
+  expect(await Bun.spawn(['git', 'init', '--quiet', root]).exited).toBe(0)
+  await writeFile(path.join(root, 'source.stubborn'), 'initial\n')
+
+  const childStarted = Promise.withResolvers<void>()
+  const events: ScanEvent[] = []
+  let spawnedChild: ReturnType<typeof spawn> | undefined
+
+  const stubborn: ScannerPlugin = {
+    id: 'stubborn',
+    async scan(_root, _settings, _files, context) {
+      context?.reportProgress?.('packages/api/tsconfig.json')
+      // Ignores stdin EOF so only bounded SIGKILL / taskkill teardown can stop it.
+      const child = spawn(process.execPath, ['-e', 'process.stdin.resume(); setInterval(() => {}, 10_000)'], {
+        stdio: ['pipe', 'ignore', 'ignore'],
+      })
+      spawnedChild = child
+      let tornDown = Promise.resolve()
+      const unbind = bindAbortTeardown(context?.signal, () => {
+        tornDown = terminateChildProcess(child, 50)
+      })
+      child.once('spawn', () => childStarted.resolve())
+      try {
+        await new Promise<void>((_resolve, reject) => {
+          child.once('exit', () => reject(new Error('worker terminated')))
+        })
+        return undefined
+      } finally {
+        unbind()
+        await tornDown
+      }
+    },
+  }
+
+  try {
+    expect(startupUpdate({
+      phase: 'scanning',
+      scanners: ['typescript', 'rust'],
+      details: { typescript: 'packages/api/tsconfig.json' },
+    }).scannerNames).toEqual(['TypeScript (packages/api/tsconfig.json)', 'Rust'])
+
+    const registry = createScannerRegistry(configured([], stubborn))
+    const watcher = await watchObservations(root, registry, {
+      scan: false,
+      onScan: event => events.push(event),
+      onObservations: () => {},
+    })
+    await writeFile(path.join(root, 'source.stubborn'), 'changed\n')
+    await childStarted.promise
+    await watcher.close()
+
+    expect(spawnedChild?.exitCode !== null || spawnedChild?.signalCode !== null).toBe(true)
+    expect(events).toContainEqual({
+      scanner: 'stubborn',
+      type: 'progress',
+      detail: 'packages/api/tsconfig.json',
+    })
+  } finally {
+    await terminateChildProcess(spawnedChild, 0)
+    await rm(root, { recursive: true, force: true })
+  }
 })

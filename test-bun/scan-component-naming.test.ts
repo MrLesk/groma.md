@@ -5,11 +5,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { createScanObservation } from '@groma/scanner'
 
+import { writes } from '../src/authoring.ts'
 import { loadArchitecture } from '../src/architecture-reader.ts'
 import { editArchitecture } from '../src/edit.ts'
-import { draftElement } from '../src/draft.ts'
+import { isArchitectureId } from '../src/naming.ts'
 import { componentNames } from '../src/scan-component-naming.ts'
 import { reconcileScanObservations } from '../src/scan-reconciler.ts'
+import { repositoryRoot, withFixture } from './helpers.ts'
 
 function names(files: string[], occupied: string[] = []) {
   return componentNames(files.map(file => ({ file, parent: 'scanner' })), new Set(occupied))
@@ -121,18 +123,19 @@ test.concurrent('file and scanner order share one owner and preserve IDs on late
   } finally { await Promise.all(roots.map(root => rm(root, { recursive: true, force: true }))) }
 })
 
-test.concurrent('matching a draft keeps its identity and draft status', async () => {
-  const root = await repository()
-  try {
-    await cp(path.resolve(import.meta.dir, '../test/fixtures/curation/groma/systems/shop'), path.join(root, 'groma/systems/shop'), { recursive: true })
-    await draftElement(root, { kind: 'container', name: 'Scanner', parent: 'shop', overview: '' })
-    await draftElement(root, { kind: 'component', name: 'Worker', parent: 'scanner', overview: '' })
-    const summary = await reconcileScanObservations(root, [observation(['src/worker.ts'])])
-    expect(summary).toEqual({ created: 0, refreshed: 0, matched: 1 })
-    expect(await components(root)).toEqual([expect.objectContaining({
-      id: 'worker', status: 'draft', code: [{ scanner: 'fixture', file: 'src/worker.ts' }],
-    })])
-  } finally { await rm(root, { recursive: true, force: true }) }
+test.concurrent('a new file with a virtual component’s name gets its own component', async () => {
+  await withFixture(path.join(repositoryRoot, 'test/fixtures/edit'), async root => {
+    const id = await writes.add(root, { thing: 'component', parent: 'api', name: 'Review', overview: 'A person reviews the order.' })
+    const file = 'src/review.ts'
+    await reconcileScanObservations(root, [observation(['src/stock.ts', file])])
+    const scanned = await components(root)
+    const virtual = scanned.find(component => component.id === id)
+    expect(virtual).toBeDefined()
+    expect(virtual?.code).toBeUndefined()
+    const owner = scanned.find(component => component.code?.some(reference => reference.file === file))
+    expect(owner).toBeDefined()
+    expect(owner?.id).not.toBe(id)
+  })
 })
 
 test.concurrent('extension-only source filenames produce readable records that survive repeat scans', async () => {
@@ -183,16 +186,36 @@ test.concurrent('authored titles do not force identity qualifiers into new displ
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test.concurrent('scanned IDs never take a word the CLI reads as an address, and later scans keep them', async () => {
-  expect([...names(['src/group.ts', 'src/relation.ts']).values()].map(value => value.id)).toEqual(['src-group', 'src-relation'])
+test.concurrent('scanned IDs never take the word the CLI reads as a relation address, and later scans keep them', async () => {
+  expect([...names(['src/relation.ts']).values()].map(value => value.id)).toEqual(['src-relation'])
 
   const root = await repository()
-  const scan = observation(['src/group.ts'])
+  const scan = observation(['src/relation.ts'])
   try {
     expect((await reconcileScanObservations(root, [scan])).created).toBe(2)
     const ids = (await loadArchitecture(root)).documents
       .map(document => (document.frontmatter.groma as { id?: string } | undefined)?.id)
-    expect(ids).not.toContain('group')
+    expect(ids).not.toContain('relation')
     expect((await reconcileScanObservations(root, [scan])).created).toBe(0)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test.concurrent('long component IDs fit on disk and keep distinct file owners on a rescan', async () => {
+  const prefix = '𠀀'.repeat(55)
+  const files = [`src/${prefix}-item.ts`, `src/${prefix}-item.tsx`, `src/${prefix}-other.ts`]
+  const root = await repository()
+  const scan = observation(files)
+  try {
+    await reconcileScanObservations(root, [scan])
+    const initial = await components(root)
+    expect(initial).toHaveLength(files.length)
+    expect(initial.flatMap(component => component.code?.map(reference => reference.file) ?? []).sort())
+      .toEqual([...files].sort())
+    for (const { id } of initial) {
+      expect(Buffer.byteLength(id)).toBeLessThanOrEqual(160)
+      expect(isArchitectureId(id)).toBe(true)
+    }
+    expect((await reconcileScanObservations(root, [scan])).created).toBe(0)
+    expect(await components(root)).toEqual(initial)
   } finally { await rm(root, { recursive: true, force: true }) }
 })

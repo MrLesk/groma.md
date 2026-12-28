@@ -69,7 +69,7 @@ The same rule runs after file reconciliation on first scans and rescans. A
 component directly under a system can gain its container while keeping its ID,
 source ownership and authored meaning. The existing curation writer moves its
 Markdown and rebases links. Existing container identities survive title or ID
-curation through their source owners. Scanning never accepts a draft.
+curation through their source owners. Scanning never changes a draft.
 
 The official producers currently recognize these source forms:
 
@@ -82,11 +82,13 @@ The official producers currently recognize these source forms:
 | Kotlin | Top-level `fun main` | The selected `.kt` files under the nearest directory with a Maven or Gradle build declaration |
 | Python | Module execution guard, `__main__.py`, or `project.scripts` | Resolved local imports within the declared project |
 | Ruby | File execution guard, literal gemspec executables, or a `config.ru` run declaration | Selected local requires within the declared project; an explicit Rails launch also supplies its standard Ruby application/configuration inputs and declared library autoload inputs |
+| Elixir | A Mix project's literal application callback (`mod:`), or its escript `main_module:` when it declares no callback | The sources that Mix project compiles (`elixirc_paths`); no dependency |
 | JavaScript, TypeScript, React, Vue, Angular | Source-backed package commands/bins, HTML script entries, Angular CLI and Nx build targets, and readable Bun browser/compiled build entries | Resolved local modules within the declared package; the polyfills and environment replacements a build target names; framework companion files join their source unit |
 | PHP | Source-backed Composer bins and literal PHP script commands | Explicitly included local sources within that Composer package |
 | Dart | A top-level `main` function with a body | Its physical file and explicit selected library parts; no import or framework closure |
 | MQL5 | Direct `.mq5` `void OnTick()` or `void`/`int OnStart()` definitions outside macro/conditional configuration, library and indicator sources | The declaring source file only; includes remain unexpanded |
 | Mojo | A top-level, non-parameterized `def main()` with no arguments | Its source file; imported compilation membership is not analyzed |
+| [Blood](blood/index.md) | Public top-level `fn main()` with a body, no type parameters and an omitted, `()` or `u8` return type | Its source file only |
 | Swift | `@main`, `@UIApplicationMain` or `@NSApplicationMain` type, or `main.swift` top-level code | Its source file; project target membership is not analyzed |
 
 These are declared extraction limits, not separate C4 policies. Dynamic build

@@ -2,6 +2,8 @@
 export const ROUTE_UNIT = 24
 export const ROUTE_CLEARANCE = ROUTE_UNIT / 2
 export const ROUTE_SPACING = ROUTE_UNIT / 8
+/** A tight bundle can use this much of a building's clearance, leaving one stroke next to the wall. */
+export const USABLE_CLEARANCE = ROUTE_CLEARANCE - ROUTE_SPACING
 /** Routes sharing a channel spread this far apart where it has room; ROUTE_SPACING is the least they keep. */
 export const BUNDLE_SPACING = ROUTE_UNIT / 3
 export const LANE_GAP = ROUTE_UNIT * 0.75

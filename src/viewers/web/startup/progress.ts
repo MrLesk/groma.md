@@ -24,11 +24,19 @@ export type StartupProgress =
   | { phase: 'restoring-plugins'; plugins: readonly RestoreRow[] }
   | { phase: Exclude<StartupPhase, ScannerProgress['phase'] | 'restoring-plugins'> }
 
+function formatScannerProgress(id: string, details?: Readonly<Record<string, string>>): string {
+  const name = scannerName(id)
+  const detail = details?.[id]
+  return detail ? `${name} (${detail})` : name
+}
+
 export function startupUpdate(progress: StartupProgress) {
   return {
     ...progress,
     ...startupPhases[progress.phase],
-    scannerNames: progress.phase === 'scanning' ? progress.scanners.map(scannerName) : [],
+    scannerNames: progress.phase === 'scanning'
+      ? progress.scanners.map(id => formatScannerProgress(id, progress.details))
+      : [],
   }
 }
 

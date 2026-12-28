@@ -24,7 +24,10 @@ function ready() {
   console.log(JSON.stringify({ pid: process.pid }))
 }
 
-if (mode === 'groma') {
+if (mode === 'exit-on-eof') {
+  // If the queued interrupt is lost, the launcher closes the pipe and we exit normally.
+  process.stdin.resume().once('end', () => process.exit(Number(exitCode)))
+} else if (mode === 'groma') {
   // Run the actual native CLI owner under Bun, including its asynchronous close boundary.
   import('../../../src/cli-lifecycle.ts').then(({ stopOnSignal }) => {
     stopOnSignal(() => close())

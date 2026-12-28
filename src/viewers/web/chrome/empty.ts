@@ -32,6 +32,8 @@ export const emptyStateCss = `
     background: var(--accent); color: var(--on-colour); font-size: 14px; font-weight: 600;
   }
   #empty .empty-action:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+  #empty .empty-action.second { margin-top: 0; border-color: var(--hairline); background: transparent; color: var(--ink); }
+  #empty .empty-action.second:hover { background: var(--hover); }
   #empty .empty-action[hidden], #empty.has-architecture .empty-action { display: none; }
   body:not(.hud-hidden) #empty:not(.has-architecture) { left: var(--hierarchy-inset); right: var(--details-inset); }
   /*
@@ -78,6 +80,7 @@ export function emptyState(payload: WebBootPayload): string {
     + `<div class="curation"><p class="curation-prompt">${escaped(curationPrompt)}</p>`
     + '<button class="copy-prompt chrome-button" type="button" aria-live="polite">Copy prompt</button></div>'
     + '<button id="empty-scanners" class="empty-action" type="button" aria-haspopup="dialog" aria-controls="project-settings" hidden>Set up scanners</button>'
+    + '<button id="empty-draw" class="empty-action second" type="button" hidden>Draw</button>'
     + '<button class="dismiss" type="button" aria-label="Dismiss message">×</button></div></section>'
 }
 
@@ -87,8 +90,8 @@ export function welcomeCard(host: HTMLElement): DOMRect | undefined {
   return host.querySelector('.empty-card')!.getBoundingClientRect()
 }
 
-/** The invitation that stands in for the map while the world has nothing to draw. */
-export function createEmptyState(host: HTMLElement) {
+/** The invitation that stands in for the map while the world has nothing to draw. `draw` begins a first draft. */
+export function createEmptyState(host: HTMLElement, draw: (() => void) | undefined) {
   const title = host.querySelector('.project')!
   const heading = host.querySelector('h1')!
   const hint = host.querySelector('.hint')!
@@ -105,6 +108,9 @@ export function createEmptyState(host: HTMLElement) {
       copy.textContent = 'Copy failed'
     }
   })
+  const drawButton = host.querySelector<HTMLButtonElement>('#empty-draw')!
+  drawButton.hidden = draw === undefined
+  drawButton.addEventListener('click', () => draw?.())
   let dismissed = false
   host.querySelector('.dismiss')!.addEventListener('click', () => {
     dismissed = true

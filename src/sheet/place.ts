@@ -1,22 +1,12 @@
 import { compareSemanticElements } from '../element-order.ts'
-import type { AnnotatedElement, AnnotatedRelationship, ArchitectureGraph } from '../types.ts'
+import { EXTERNAL_ISLAND, PEOPLE_ISLAND } from '../shared-islands.ts'
+import type { AnnotatedElement, AnnotatedGroup, AnnotatedRelationship, ArchitectureGraph } from '../types.ts'
+import { measuredBuilding, type MeasuredBuilding } from './building.ts'
 import { composePlacement } from './compose.ts'
-import { GAP, ISLAND_GAP, NESTED_CONTENT_PAD } from './forces.ts'
+import { GAP, ISLAND_GAP } from './forces.ts'
 import { MARGIN, PAD, shadeOf, translate, unionRects } from './grid.ts'
-import {
-  ISLAND_FONT,
-  ISLAND_SPACING,
-  CONTAINER_FONT,
-  GROUP_FONT,
-  buildingFont,
-  labelBand,
-  type FileMeasureRanges,
-  fileMeasureRanges,
-  footprintOf,
-  floorsOf,
-  nameCells,
-  roofLines,
-} from './measure.ts'
+import { contentInset, type FileMeasureRanges, fileMeasureRanges, nameBand, nameCells } from './measure.ts'
+import { compareNames } from './name-order.ts'
 import { grow, shelf } from './pack.ts'
 import { balance } from './pack-forces.ts'
 import type { Partnered, PartnerLink } from './pack.ts'
@@ -24,19 +14,20 @@ import { flowRanks } from './rank.ts'
 import { mapRelationships } from './route/relationships.ts'
 import { connectionCounts, portSideCells, routeReach } from './route/space.ts'
 import type {
-  Building,
-  BuildingFloor,
   CellRect,
-  Island,
   IslandKind,
-  Shape,
+  Placement,
   SheetItem,
-  Slab,
   Zone,
 } from './types.ts'
 
-const ACTORS_ISLAND = 'island:actors'
-const EXTERNAL_ISLAND = 'island:external'
+/** What a zone shows, before packing gives it a key, a parent surface and a rectangle. */
+type ZoneContent = Omit<Zone, 'key' | 'parent' | 'rect'>
+
+type SurfacePaint =
+  | { kind: 'slab'; element: AnnotatedElement }
+  | { kind: 'zone'; zone: ZoneContent }
+  | { kind: 'island'; islandKind: IslandKind; name: string; element: AnnotatedElement | null }
 
 /** A packed subtree: its size in cells and where each child sits relative to its north corner. */
 interface Node {
@@ -45,19 +36,7 @@ interface Node {
   d: number
   connections: number
   children: { node: Node; gx: number; gy: number }[]
-  paint:
-    | { kind: 'building'; element: AnnotatedElement; heightUnits: number; shape: Shape; floors: BuildingFloor[]; lines: string[] }
-    | { kind: 'slab'; element: AnnotatedElement }
-    | { kind: 'zone'; name: string; members: string[]; unidentifiedContainer?: true }
-    | { kind: 'island'; islandKind: IslandKind; name: string; element: AnnotatedElement | null }
-}
-
-export interface Placement {
-  sheet: CellRect
-  islands: Island[]
-  zones: Zone[]
-  slabs: Slab[]
-  buildings: Building[]
+  paint: SurfacePaint | { kind: 'building'; element: AnnotatedElement } & Omit<MeasuredBuilding, 'w' | 'd'>
 }
 
 function item(element: AnnotatedElement): SheetItem {
@@ -66,25 +45,14 @@ function item(element: AnnotatedElement): SheetItem {
     id: element.id,
     title: element.title,
     origin: element.origin,
+    ...(element.color === undefined ? {} : { color: element.color }),
+    ...(element.icon === undefined ? {} : { icon: element.icon }),
   }
 }
 
-function buildingNode(element: AnnotatedElement, ranges: FileMeasureRanges, degree: number): Node {
-  const shape: Shape = element.kind === 'actor'
-    ? { kind: 'round' }
-    : element.external ? { kind: 'pill' } : { kind: 'block' }
-  const size = buildingFont(element)
-  const lines = shape.kind === 'pill' ? [element.title] : roofLines(element.title, size)
-  const base = footprintOf(lines, shape, degree, size)
-  const floors = element.kind === 'component'
-    ? floorsOf(element.origin, element.code, ranges, base)
-    : []
-  const heightUnits = element.kind !== 'component'
-    ? 1
-    : floors.reduce((total, floor) => total + floor.heightUnits, 0) || 1
-  const w = Math.max(base.w, ...floors.map(floor => floor.footprint.w))
-  const d = Math.max(base.d, ...floors.map(floor => floor.footprint.d))
-  return { key: element.representationId, w, d, connections: degree, children: [], paint: { kind: 'building', element, heightUnits, shape, floors, lines } }
+function buildingNode(element: AnnotatedElement, ranges: FileMeasureRanges, connections: number): Node {
+  const { w, d, ...drawn } = measuredBuilding(element, ranges, connections)
+  return { key: element.representationId, w, d, connections, children: [], paint: { kind: 'building', element, ...drawn } }
 }
 
 /** Reserve a node's connection fan beyond the minimum gap already supplied by packing. */
@@ -103,11 +71,10 @@ function subtreeConnections(key: string, children: readonly Node[], relationship
 }
 
 /** The cells a surface's own name needs in its front band. */
-function nameWidth(paint: Node['paint']): number {
-  if (paint.kind === 'island') return nameCells(paint.name.toUpperCase(), ISLAND_FONT, ISLAND_SPACING)
-  if (paint.kind === 'zone') return nameCells(paint.name, GROUP_FONT)
-  if (paint.kind === 'slab') return nameCells(paint.element.title, CONTAINER_FONT)
-  return 0
+function nameWidth(paint: SurfacePaint): number {
+  if (paint.kind === 'island') return nameCells('island', paint.name, paint.element?.icon !== undefined)
+  if (paint.kind === 'zone') return nameCells('zone', paint.zone.name, paint.zone.icon !== undefined)
+  return nameCells('slab', paint.element.title, paint.element.icon !== undefined)
 }
 
 /** The relationships among siblings, lifted from whatever stands inside them. */
@@ -158,7 +125,7 @@ function lifted(siblings: readonly Node[], relationships: readonly Pick<Annotate
 function packed(
   key: string,
   children: readonly Node[],
-  paint: Node['paint'],
+  paint: SurfacePaint,
   relationships: readonly Pick<AnnotatedRelationship, 'source' | 'target'>[],
   stack = false,
 ): Node {
@@ -177,19 +144,17 @@ function packed(
     partners: partners.get(child.key)!,
   }))
   const placed = stack ? shelf(items, 1) : balance(items, grow(items))
-  /** Systems, slabs and zones share the roomier nested-surface inset; the centred actors and external islands stay compact. */
   const connections = subtreeConnections(key, children, relationships)
   const ownPorts = connectionCounts(relationships).get(key) ?? 0
   const portSide = Math.ceil(portSideCells(ownPorts))
-  const minimumPadding = paint.kind === 'island' && paint.islandKind !== 'system' ? PAD : NESTED_CONTENT_PAD
-  const padding = Math.max(minimumPadding, routeReach(connections))
+  const inset = contentInset(paint.kind === 'island' ? paint.islandKind : undefined)
+  const padding = Math.max(inset, routeReach(connections))
   const extra = padding - PAD
-  const font = paint.kind === 'island' ? ISLAND_FONT : paint.kind === 'slab' ? CONTAINER_FONT : GROUP_FONT
   return {
     key,
     connections,
     w: Math.max(placed.w + 2 * extra, nameWidth(paint) + 2 * extra, portSide),
-    d: Math.max(placed.d + 2 * extra + labelBand(font), portSide),
+    d: Math.max(placed.d + 2 * extra + nameBand(paint.kind), portSide),
     children: children.map(child => {
       const at = placed.at.get(child.key)!
       return { node: child, gx: at.gx + behind(child) + routeMargin(child) + extra, gy: at.gy + behind(child) + routeMargin(child) + extra }
@@ -210,7 +175,7 @@ function centredIsland(node: Node): Node {
   const shadow = Math.max(...node.children.map(child =>
     child.node.paint.kind === 'building' ? shadeOf(child.node.paint.heightUnits) : 0))
   const padding = Math.max(PAD, routeReach(node.connections)) + shadow
-  const band = labelBand(ISLAND_FONT)
+  const band = nameBand('island')
   const w = Math.max(node.w, content.w + 2 * padding)
   const d = Math.max(node.d, content.d + band + 2 * padding)
   const dx = (w - content.w) / 2 - content.gx
@@ -223,31 +188,50 @@ function centredIsland(node: Node): Node {
   }
 }
 
-/** Siblings in hierarchy order, with each group's members folded into one zone node where its first member sat. */
+/** The group's zone carries its own name and appearance. Its member buildings already carry theirs. */
+function groupZone(groups: readonly AnnotatedGroup[], id: string, members: readonly Node[]): ZoneContent {
+  const group = groups.find(candidate => candidate.id === id)
+  if (group === undefined) throw new Error(`a component names the unknown group "${id}"`)
+  return {
+    groupId: id,
+    name: group.title,
+    ...(group.color === undefined ? {} : { color: group.color }),
+    ...(group.icon === undefined ? {} : { icon: group.icon }),
+    members: members.map(member => member.key),
+  }
+}
+
+/** A container's components in hierarchy order, with each group's members folded into one zone node where its first member sat. */
 function withZones(
-  parentKey: string,
-  siblings: readonly Node[],
-  elements: readonly AnnotatedElement[],
+  container: AnnotatedElement,
+  components: readonly AnnotatedElement[],
+  buildings: readonly Node[],
+  groups: readonly AnnotatedGroup[],
   relationships: readonly Pick<AnnotatedRelationship, 'source' | 'target'>[],
 ): Node[] {
-  const groupOf = new Map(elements.map(element => [element.representationId, element.group]))
+  const groupOf = new Map(components.map(component => [component.representationId, component.group]))
   const buckets = new Map<string, { group: string | undefined; nodes: Node[] }>()
-  for (const node of siblings) {
+  for (const node of buildings) {
     const group = groupOf.get(node.key)
-    const key = group === undefined ? node.key : `group:${parentKey}:${group}`
+    const key = group === undefined ? node.key : `group:${container.representationId}:${group}`
     const bucket = buckets.get(key) ?? { group, nodes: [] }
     bucket.nodes.push(node)
     buckets.set(key, bucket)
   }
-  return [...buckets].map(([key, { group, nodes }]) => group === undefined
-    ? nodes[0]!
-    : packed(key, nodes, { kind: 'zone', name: group, members: nodes.map(member => member.key) }, relationships))
+  return [...buckets].map(([key, { group, nodes }]) => {
+    if (group === undefined) return nodes[0]!
+    const zone = groupZone(groups, group, nodes)
+    return packed(key, nodes, { kind: 'zone', zone }, relationships)
+  })
 }
 
-export function placeWorld(world: ArchitectureGraph): Placement {
+/**
+ * Arranges every part of a world, new or not. drafts/lay.ts calls it for what stands today, and again for the parts
+ * that each draft adds. `ranges` compares files with a larger world than the one that is arranged.
+ */
+export function placeWorld(world: ArchitectureGraph, ranges = fileMeasureRanges(world.elements)): Placement {
   const relationships = mapRelationships(world)
   const degree = connectionCounts(relationships)
-  const ranges = fileMeasureRanges(world.elements)
   const childrenOf = (parent: string | null): AnnotatedElement[] => world.elements
     .filter(element => element.parent === parent)
     .sort(compareSemanticElements)
@@ -258,7 +242,7 @@ export function placeWorld(world: ArchitectureGraph): Placement {
     const components = childrenOf(container.representationId).filter(child => child.kind === 'component')
     return packed(
       container.representationId,
-      withZones(container.representationId, components.map(building), components, relationships),
+      withZones(container, components, components.map(building), world.groups, relationships),
       { kind: 'slab', element: container },
       relationships,
     )
@@ -267,17 +251,19 @@ export function placeWorld(world: ArchitectureGraph): Placement {
     const children = childrenOf(system.representationId)
     const containers = children.filter(child => child.kind === 'container')
     const components = children.filter(child => child.kind === 'component')
-    const surfaces = withZones(system.representationId, containers.map(slab), containers, relationships)
+    const surfaces = containers.map(slab)
     if (components.length > 0) {
-      surfaces.push(packed(`unidentified:${system.representationId}`, components.map(building), {
-        kind: 'zone', name: 'Unidentified container', unidentifiedContainer: true,
+      const zone: ZoneContent = {
+        name: 'Unidentified container', unidentifiedContainer: true,
         members: components.map(component => component.representationId),
-      }, relationships))
+      }
+      surfaces.push(packed(`unidentified:${system.representationId}`, components.map(building), { kind: 'zone', zone }, relationships))
     }
+    const islandName = system.domainTitle === undefined ? system.title : `${system.domainTitle} / ${system.title}`
     return packed(
       system.representationId,
       surfaces,
-      { kind: 'island', islandKind: 'system', name: system.title, element: system },
+      { kind: 'island', islandKind: 'system', name: islandName, element: system },
       relationships,
     )
   }
@@ -288,7 +274,7 @@ export function placeWorld(world: ArchitectureGraph): Placement {
 
   const islands: Node[] = []
   if (actors.length > 0) {
-    islands.push(centredIsland(packed(ACTORS_ISLAND, actors.map(building),
+    islands.push(centredIsland(packed(PEOPLE_ISLAND, actors.map(building),
       { kind: 'island', islandKind: 'actors', name: 'Actors', element: null }, relationships, true)))
   }
   const systemIslands = systems.map(systemIsland)
@@ -298,8 +284,112 @@ export function placeWorld(world: ArchitectureGraph): Placement {
   const { entries, edges } = lifted(all, relationships)
   const ranks = flowRanks(all.map(island => island.key), entries, edges)
   const rankOf = (island: Node): number => ranks.get(island.key) ?? Number.MAX_SAFE_INTEGER
-  islands.push(...systemIslands.sort((a, b) => rankOf(a) - rankOf(b)), ...externalIslands)
-  return composePlacement(collect(islands, placeRow(islands, relationships)), relationships)
+  const sortedSystems = [...systemIslands].sort((a, b) => {
+    const rankDiff = rankOf(a) - rankOf(b)
+    if (rankDiff !== 0) return rankDiff
+    const domainA = a.paint.kind === 'island' ? (a.paint.element?.domainTitle ?? '') : ''
+    const domainB = b.paint.kind === 'island' ? (b.paint.element?.domainTitle ?? '') : ''
+    return compareNames(domainA, domainB)
+  })
+  const ordered = [...islands, ...sortedSystems, ...externalIslands]
+  const isSupergraph = sortedSystems.some(island => island.paint.kind === 'island' && island.paint.element?.projectKey !== undefined)
+  const origins = isSupergraph && sortedSystems.length >= 3
+    ? placeColumns(islands, sortedSystems, externalIslands, ranks, relationships)
+    : placeRow(ordered, relationships)
+  return composePlacement(collect(ordered, origins), relationships)
+}
+
+const MAX_SYSTEMS_PER_COLUMN = 3
+
+function groupRankedColumns(systems: readonly Node[], ranks: ReadonlyMap<string, number>): Node[][] {
+  const byRank = new Map<number, Node[]>()
+  for (const island of systems) {
+    const rank = ranks.get(island.key) ?? Number.MAX_SAFE_INTEGER
+    const list = byRank.get(rank) ?? []
+    list.push(island)
+    byRank.set(rank, list)
+  }
+  const columns: Node[][] = []
+  for (const group of byRank.values()) {
+    for (let start = 0; start < group.length; start += MAX_SYSTEMS_PER_COLUMN) {
+      columns.push(group.slice(start, start + MAX_SYSTEMS_PER_COLUMN))
+    }
+  }
+  return columns
+}
+
+function columnDepth(column: readonly Node[]): number {
+  let depth = 0
+  for (const [index, island] of column.entries()) {
+    depth += island.d
+    const next = column[index + 1]
+    if (next !== undefined) {
+      depth += Math.max(ISLAND_GAP, routeReach(island.connections) + routeReach(next.connections))
+    }
+  }
+  return depth
+}
+
+function alignEdgeIslands(
+  islands: readonly Node[],
+  origins: CellRect[],
+  relationships: readonly Pick<AnnotatedRelationship, 'source' | 'target'>[],
+): CellRect[] {
+  const rects = new Map<string, CellRect>()
+  const islandOf = new Map<string, string>()
+  const walk = (node: Node, rect: CellRect, island: string): void => {
+    rects.set(node.key, rect)
+    islandOf.set(node.key, island)
+    for (const child of node.children) {
+      walk(child.node, { gx: rect.gx + child.gx, gy: rect.gy + child.gy, w: child.node.w, d: child.node.d }, island)
+    }
+  }
+  islands.forEach((island, index) => { walk(island, origins[index]!, island.key) })
+  const centre = (id: string): number => rects.get(id)!.gy + rects.get(id)!.d / 2
+  islands.forEach((island, index) => {
+    if (island.paint.kind !== 'island' || island.paint.islandKind === 'system') return
+    let shift = 0
+    let count = 0
+    for (const { source, target } of relationships) {
+      const inside = islandOf.get(source) === island.key
+      if (inside === (islandOf.get(target) === island.key)) continue
+      shift += inside ? centre(target) - centre(source) : centre(source) - centre(target)
+      count += 1
+    }
+    if (count > 0) origins[index] = translate(origins[index]!, 0, Math.round(shift / count))
+  })
+  const union = unionRects(origins)
+  return union ? origins.map(origin => translate(origin, MARGIN - union.gx, MARGIN - union.gy)) : origins
+}
+
+function placeColumns(
+  actorIslands: readonly Node[],
+  systemIslands: readonly Node[],
+  externalIslands: readonly Node[],
+  ranks: ReadonlyMap<string, number>,
+  relationships: readonly Pick<AnnotatedRelationship, 'source' | 'target'>[],
+): CellRect[] {
+  const columns: Node[][] = [
+    ...(actorIslands.length === 0 ? [] : [actorIslands.slice()]),
+    ...groupRankedColumns(systemIslands, ranks),
+    ...(externalIslands.length === 0 ? [] : [externalIslands.slice()]),
+  ]
+  const deepest = Math.max(0, ...columns.map(columnDepth))
+  const origins: CellRect[] = []
+  let gx = 0
+  for (const [colIndex, column] of columns.entries()) {
+    const colWidth = Math.max(0, ...column.map(island => island.w))
+    const colReach = Math.max(0, ...column.map(island => routeReach(island.connections)))
+    const nextReach = Math.max(0, ...(columns[colIndex + 1] ?? []).map(island => routeReach(island.connections)))
+    let gy = Math.round((deepest - columnDepth(column)) / 2)
+    for (const [rowIndex, island] of column.entries()) {
+      origins.push({ gx: gx + Math.round((colWidth - island.w) / 2), gy, w: island.w, d: island.d })
+      const next = column[rowIndex + 1]
+      gy += island.d + (next === undefined ? 0 : Math.max(ISLAND_GAP, routeReach(island.connections) + routeReach(next.connections)))
+    }
+    gx += colWidth + Math.max(ISLAND_GAP, colReach + nextReach)
+  }
+  return alignEdgeIslands([...actorIslands, ...systemIslands, ...externalIslands], origins, relationships)
 }
 
 /**
@@ -317,34 +407,7 @@ function placeRow(islands: readonly Node[], relationships: readonly Pick<Annotat
     const next = islands[index + 1]
     gx += island.w + Math.max(ISLAND_GAP, routeReach(island.connections) + routeReach(next?.connections ?? 0))
   }
-  const rects = new Map<string, CellRect>()
-  const islandOf = new Map<string, string>()
-  const walk = (node: Node, rect: CellRect, island: string): void => {
-    rects.set(node.key, rect)
-    islandOf.set(node.key, island)
-    for (const child of node.children) {
-      walk(child.node, { gx: rect.gx + child.gx, gy: rect.gy + child.gy, w: child.node.w, d: child.node.d }, island)
-    }
-  }
-  islands.forEach((island, index) => {
-    walk(island, origins[index]!, island.key)
-  })
-  const centre = (id: string): number => rects.get(id)!.gy + rects.get(id)!.d / 2
-  islands.forEach((island, index) => {
-    if (island.paint.kind !== 'island' || island.paint.islandKind === 'system') return
-    let shift = 0
-    let count = 0
-    for (const { source, target } of relationships) {
-      const inside = islandOf.get(source) === island.key
-      if (inside === (islandOf.get(target) === island.key)) continue
-      shift += inside ? centre(target) - centre(source) : centre(source) - centre(target)
-      count += 1
-    }
-    if (count > 0) origins[index] = translate(origins[index]!, 0, Math.round(shift / count))
-  })
-  const union = unionRects(origins)
-  if (!union) return origins
-  return origins.map(origin => translate(origin, MARGIN - union.gx, MARGIN - union.gy))
+  return alignEdgeIslands(islands, origins, relationships)
 }
 
 function collect(islands: readonly Node[], origins: readonly CellRect[]): Placement {
@@ -368,9 +431,7 @@ function collect(islands: readonly Node[], origins: readonly CellRect[]): Placem
     } else if (paint.kind === 'slab') {
       placement.slabs.push({ ...item(paint.element), island: islandKey, rect })
     } else if (paint.kind === 'zone') {
-      placement.zones.push({ key: node.key, name: paint.name, parent: surface, members: paint.members, rect,
-        unidentifiedContainer: paint.unidentifiedContainer,
-      })
+      placement.zones.push({ ...paint.zone, key: node.key, parent: surface, rect })
     } else {
       placement.buildings.push({
         ...item(paint.element),

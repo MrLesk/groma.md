@@ -50,9 +50,9 @@ Its durable conclusions are:
   the browser palette.
 
 The branch retains the disposable OpenTUI implementation, verified API notes,
-and design learnings. The [TUI viewer page](viewers/tui/index.md) describes
-the interaction that survived review; the spike is evidence and was rebuilt,
-not merged.
+and design learnings. The spike is evidence and was rebuilt, not merged. The
+[TUI viewer page](viewers/tui/index.md) describes the terminal map of today, which
+follows only some of these conclusions.
 
 ## Semantic-zoom viewer rebuild
 

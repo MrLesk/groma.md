@@ -6,7 +6,7 @@ import {
   isVariableDeclaration, isSpreadAssignment, NodeFlags, SyntaxKind,
   type CallExpression, type Node, type SourceFile,
 } from 'typescript/ast'
-import { SymbolFlags, type Checker as NativeChecker, type Symbol as CompilerSymbol } from 'typescript/async'
+import type { Symbol as CompilerSymbol } from 'typescript/async'
 import type { ScanHttpEndpoint, ScanHttpRequest, ScanInvocation, ScanOperation } from '@groma/scanner'
 
 import { inBatches, type Checker } from '../../http-checker.ts'
@@ -15,7 +15,7 @@ import type { RouterContext } from '../../http-routers.ts'
 import type { Node as SharedNode } from '../../http-syntax.ts'
 import { urlContext } from '../../http-values.ts'
 import { typeScriptOperations } from '../../typescript-operations.ts'
-import { sourceDeclaration, syntax } from './native-checker.ts'
+import { sourceDeclaration, syntax, type TypeScriptChecker } from './native-checker.ts'
 import { httpEndpoints } from './http-endpoints.ts'
 
 interface Values {
@@ -62,13 +62,12 @@ class OperationResolver {
   readonly callers = new Map<Node, CallExpression[]>()
   private readonly parameters = new Map<Node, Map<number, Promise<Values[]>>>()
   private readonly writtenReceivers = new Set<number>()
-  private readonly symbols = new Map<Node, CompilerSymbol | undefined>()
   private readonly declarations = new Map<number, Promise<Node | undefined>>()
 
   private readonly root: string
-  private readonly checker: NativeChecker
+  private readonly checker: TypeScriptChecker
 
-  constructor(root: string, checker: NativeChecker) { this.root = root; this.checker = checker }
+  constructor(root: string, checker: TypeScriptChecker) { this.root = root; this.checker = checker }
 
   async prepare(sources: SourceFile[]): Promise<void> {
     const names: Node[] = []
@@ -81,13 +80,12 @@ class OperationResolver {
       node.forEachChild(child => visit(child, calls))
     }
     for (const source of sources) visit(source, this.calls)
-    const symbols = await this.checker.getSymbolAtLocation(names)
-    for (let index = 0; index < names.length; index++) this.symbols.set(names[index]!, symbols[index])
+    await this.checker.prepareSymbols(names)
     for (const write of writes) {
-      const symbol = this.symbols.get(write)
+      const symbol = this.checker.preparedSymbol(write)
       if (symbol) this.writtenReceivers.add(symbol.id)
     }
-    await Promise.all(this.calls.map(async call => {
+    await inBatches(this.calls, async call => {
       const values = await this.resolve(call.expression, 0, false)
       for (const value of values) {
         if (value.unresolved) continue
@@ -97,19 +95,17 @@ class OperationResolver {
           this.callers.set(node, calls)
         }
       }
-    }))
+    })
     for (const calls of this.callers.values()) calls.sort((left, right) => {
       return left.getSourceFile().fileName.localeCompare(right.getSourceFile().fileName) || left.getStart() - right.getStart()
     })
   }
 
-  private declaration(name: Node): Promise<Node | undefined> {
-    const symbol = this.symbols.get(name)
-    if (!symbol) return Promise.resolve(undefined)
+  private declaration(symbol: CompilerSymbol): Promise<Node | undefined> {
     let result = this.declarations.get(symbol.id)
     if (!result) {
       result = (async () => {
-        const canonical = symbol.flags & SymbolFlags.Alias ? await this.checker.getAliasedSymbol(symbol) : symbol
+        const canonical = await this.checker.aliased(symbol)
         const value = await sourceDeclaration(canonical.valueDeclaration)
         // An overloaded function's first signature has no body; its implementation is the declaration with one.
         if (value === undefined || executable(value) || !isFunctionDeclaration(value) || canonical.declarations.length < 2) return value
@@ -159,7 +155,7 @@ class OperationResolver {
 
   private async property(node: Node, depth: number, parameters: boolean): Promise<Values[]> {
     if (!isPropertyAccessExpression(node)) return unknown()
-    const receiver = this.symbols.get(node.expression)
+    const receiver = this.checker.preparedSymbol(node.expression)
     if (receiver && this.writtenReceivers.has(receiver.id)) return unknown()
     const bases = await this.resolve(node.expression, depth + 1, parameters)
     const result: Values[] = []
@@ -195,9 +191,9 @@ class OperationResolver {
 
   private async identifier(node: Node, depth: number, parameters: boolean): Promise<Values[]> {
     if (!isIdentifier(node)) return unknown()
-    const symbol = this.symbols.get(node)
-    if (symbol && this.writtenReceivers.has(symbol.id)) return unknown()
-    const declaration = await this.declaration(node)
+    const symbol = this.checker.preparedSymbol(node)
+    if (!symbol || this.writtenReceivers.has(symbol.id)) return unknown()
+    const declaration = await this.declaration(symbol)
     if (!declaration) return unknown()
     if (isParameterDeclaration(declaration)) return parameters ? this.parameter(declaration, depth) : unknown()
     if (isVariableDeclaration(declaration)) {
@@ -216,7 +212,7 @@ function propertyValue(node: Node): Node | undefined {
 }
 
 /** A supplied callback is tied to a concrete argument path, not a merged global target set. */
-export async function sourceOperations(root: string, sources: SourceFile[], checker: NativeChecker, sharedChecker: Checker): Promise<{
+export async function sourceOperations(root: string, sources: SourceFile[], checker: TypeScriptChecker): Promise<{
   operations: ScanOperation[]
   invocations: ScanInvocation[]
   httpEndpoints: ScanHttpEndpoint[]
@@ -255,7 +251,7 @@ export async function sourceOperations(root: string, sources: SourceFile[], chec
       }
     })
   })).flat()
-  const facts = await sourceHttpFacts(root, sources, sharedChecker, resolver, owned, operation)
+  const facts = await sourceHttpFacts(root, sources, checker, resolver, owned, operation)
   return { operations: [...operations.values()], invocations, ...facts }
 }
 

@@ -3,8 +3,9 @@ import { fileURLToPath } from 'node:url'
 
 import { compiledAsset } from '../../compiled-asset.ts'
 import { loadAnnotatedArchitecture } from '../../core.ts'
-import { loadProjectProfile } from '../../project-profile.ts'
+import { loadEffectiveProjectProfile } from '../../project-profile.ts'
 import { measuredSheetScene } from '../../sheet/scene.ts'
+import { subsetByTags, type TagFocus } from '../../tag-selection.ts'
 import type { WebMapPayload } from './payload.ts'
 
 export type MapLoadPhase = 'loading-architecture' | 'preparing-map'
@@ -24,22 +25,27 @@ export async function bundleRenderer(): Promise<string> {
   return build.outputs[0]!.text()
 }
 
-/** Loads and composes the current architecture map without optional work data. */
+/** Loads and composes the current architecture map without optional work data. A tag filter keeps only its subset, before layout. */
 export async function loadMapRoot(
   repositoryRoot: string,
-  onProgress?: (phase: MapLoadPhase) => void | Promise<void>,
+  options: {
+    onProgress?: (phase: MapLoadPhase) => void | Promise<void>
+    filter?: TagFocus
+    reviewLinks?: boolean
+  } = {},
 ): Promise<Pick<WebMapPayload, 'project' | 'world' | 'sheet' | 'timings'>> {
+  const { onProgress, filter, reviewLinks } = options
   onProgress?.('loading-architecture')
   const started = performance.now()
   const [architecture, project] = await Promise.all([
     (async () => {
       const loadStarted = performance.now()
-      const world = await loadAnnotatedArchitecture(repositoryRoot)
+      const world = await loadAnnotatedArchitecture(repositoryRoot, { reviewLinks })
       return { world, milliseconds: performance.now() - loadStarted }
     })(),
-    loadProjectProfile(repositoryRoot),
+    loadEffectiveProjectProfile(repositoryRoot),
   ])
-  const world = architecture.world
+  const world = filter === undefined ? architecture.world : subsetByTags(architecture.world, filter)
   // The live host can deliver its status before layout occupies the event loop.
   await onProgress?.('preparing-map')
   const sheet = measuredSheetScene(world)

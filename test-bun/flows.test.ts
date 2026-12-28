@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import path from 'node:path'
-import { cp, mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { parseMarkdown } from 'comark'
 import { annotateArchitecture, loadAnnotatedArchitecture } from '../src/core.ts'
@@ -9,9 +9,8 @@ import { buildArchitectureModel } from '../src/architecture-model.ts'
 import { writes } from '../src/authoring.ts'
 import { elementOnPath, flowRouteIds, flowsThrough } from '../src/viewers/flows.ts'
 import { inspectDetails } from '../src/viewers/web/organisms/details.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { MarkdownNode } from '../src/types.ts'
-import { withFixture } from './helpers.ts'
+import { sheetScene, withFixture } from './helpers.ts'
 
 const fixture = path.resolve(import.meta.dir, '../test/fixtures/flows')
 
@@ -81,7 +80,10 @@ test.concurrent('flow authoring edits steps and blocks removal of referenced end
     const steps = '| From | To | Action |\n| --- | --- | --- |\n| [Requester](../actors/requester.md) | [Entry](../systems/service/containers/api/components/entry.md) | Start |'
     const id = await writes.add(root, { thing: 'flow', name: 'Another scenario', overview: 'Start a unit of work.', steps })
     expect((await loadAnnotatedArchitecture(root)).flows).toHaveLength(2)
-    await writes.edit(root, { id, title: 'Updated scenario', steps: steps.replace('| Start |', '| Submit |') })
+    await writes.edit(root, { id, addTags: 'checkout, internal' })
+    await writes.edit(root, { id, title: 'Updated scenario', steps: steps.replace('| Start |', '| Submit |'), removeTags: 'internal' })
+    const edited = (await loadAnnotatedArchitecture(root)).flows.find(flow => flow.id === id)
+    expect(edited?.tags).toEqual(['checkout'])
     await expect(writes.remove(root, { id: 'requester' })).rejects.toThrow()
     await expect(writes.remove(root, { id: 'src/entry.ts', relation: 'src/worker.ts' })).rejects.toThrow()
     await writes.remove(root, { id })
@@ -90,3 +92,34 @@ test.concurrent('flow authoring edits steps and blocks removal of referenced end
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test.concurrent('in one project, a step end may name its element by ID and is stored as its path would be', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'groma-flow-ids-'))
+  try {
+    await cp(fixture, root, { recursive: true })
+    const table = (from: string, to: string) => `| From | To | Action |\n| --- | --- | --- |\n| [a](${from}) | [b](${to}) | Start [here](entry) |`
+    const components = '../systems/service/containers/api/components'
+    const steps = async (id: string) => (await readFile(path.join(root, `groma/flows/${id}.md`), 'utf8')).split('## Steps')[1]
+    const byPath = await writes.add(root, { thing: 'flow', name: 'By path', overview: 'Start.', steps: table('../actors/requester.md', `${components}/entry.md`) })
+    const byId = await writes.add(root, { thing: 'flow', name: 'By id', overview: 'Start.', steps: table('requester', 'entry') })
+    expect(await steps(byId)).toContain("Start [here](entry)")
+    expect(await steps(byId)).toBe(await steps(byPath))
+    await writes.edit(root, { id: byPath, steps: table(`${components}/entry.md`, `${components}/worker.md`) })
+    await writes.edit(root, { id: byId, steps: table('entry', 'worker') })
+    expect(await steps(byId)).toContain("Start [here](entry)")
+    expect(await steps(byId)).toBe(await steps(byPath))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test.concurrent('a flow takes no color: the edit is refused, and the same wording alone is stored', async () => {
+  await withFixture(fixture, async root => {
+    const { flows } = await loadAnnotatedArchitecture(root)
+    const wording = { id: flows[0]!.id, title: 'Revised flow' }
+    await expect(writes.edit(root, { ...wording, color: 'blue' })).rejects.toThrow()
+    await writes.edit(root, wording)
+    expect((await loadAnnotatedArchitecture(root)).flows[0]!.title).toBe('Revised flow')
+  })
+})
+

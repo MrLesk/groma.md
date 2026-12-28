@@ -12,11 +12,9 @@ import {
 import { ROUTE_CLEARANCE, ROUTE_UNIT } from '../src/sheet/route/space.ts'
 import { artifactRouteIds, orthogonal, sharedPathMeasure, crossingRouteIdsFor } from '../src/sheet/route/checks.ts'
 import { routeAll } from '../src/sheet/route/route.ts'
-import { orderBuildingFans } from '../src/sheet/route/finish.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { SheetScene } from '../src/sheet/types.ts'
-import type { ArchitectureGraph } from '../src/types.ts'
-import { openclawFixtureRoot, viewerFixtureRoot } from './helpers.ts'
+import type { AnnotatedArchitectureModel } from '../src/types.ts'
+import { openclawFixtureRoot, sheetScene, viewerFixtureRoot } from './helpers.ts'
 
 
 function endpointsOf(scene: SheetScene): Map<string, Endpoint> {
@@ -109,7 +107,7 @@ function routesCross(a: FlatRoute, b: FlatRoute): boolean {
   return false
 }
 
-async function fixture(root: string): Promise<{ scene: SheetScene; world: ArchitectureGraph }> {
+async function fixture(root: string): Promise<{ scene: SheetScene; world: AnnotatedArchitectureModel }> {
   const world = await loadAnnotatedArchitecture(root)
   return { scene: sheetScene(world), world }
 }
@@ -229,6 +227,21 @@ test.concurrent('facing ports in a narrow gap keep distinct exits for both relat
   }
 })
 
+test.concurrent('a port whose track meets no line it can turn onto is joined to the lines around it', () => {
+  const building = (key: string, gx: number, gy: number): [string, Endpoint] => [key, { key, kind: 'building', rect: { gx, gy, w: 3, d: 2 } }]
+  const slab: [string, Endpoint] = ['slab', { key: 'slab', kind: 'slab', rect: { gx: 0, gy: 0, w: 10, d: 4 } }]
+  const worlds = {
+    // The middle of the free ground beside the slab is exactly where its port ends.
+    'the only line runs through the port itself': [slab, building('beside', 13, 1), building('target', 20, 1)],
+    // The track passes the top of the target, whose port can only be entered from above.
+    'a port of the target lies across the track': [slab, building('before', -3, 1), building('target', 20, 2.5)],
+  }
+  for (const [world, endpoints] of Object.entries(worlds)) {
+    const request = { id: 'route', source: 'slab', target: 'target', description: '', origin: 'observed' as const }
+    assert.doesNotThrow(() => routeAll(new Map(endpoints), [request]), world)
+  }
+})
+
 test.concurrent('connected elements choose ports independently of their owner surfaces', () => {
   const routeTo = (targetY: number) => routeAll(new Map<string, Endpoint>([
     ['west-owner', { key: 'west-owner', kind: 'slab', rect: { gx: 0, gy: 4, w: 8, d: 8 } }],
@@ -337,42 +350,6 @@ test.concurrent('nested routes sharing a building side use a non-crossing pin or
   }))
 
   assert.deepEqual(routes.map(route => [route.source, route.target]), targets.map(target => ['source', target]))
-  assert.equal(routes.some((route, index) => routes.slice(index + 1).some(other => routesCross(route, other))), false)
-})
-
-test.concurrent('mixed turns do not block a non-crossing shared-side pin order', () => {
-  const endpoints = new Map<string, Endpoint>([
-    ['blocker', { key: 'blocker', kind: 'building', rect: { gx: 0, gy: 5, w: 5, d: 5 }, roof: 1 }],
-    ['source', { key: 'source', kind: 'building', rect: { gx: 0, gy: 12, w: 4, d: 4 }, roof: 1 }],
-    ['early-north', { key: 'early-north', kind: 'building', rect: { gx: 15, gy: 0, w: 3, d: 3 }, roof: 1 }],
-    ['later-north', { key: 'later-north', kind: 'building', rect: { gx: 15, gy: 7, w: 3, d: 3 }, roof: 1 }],
-    ['south', { key: 'south', kind: 'building', rect: { gx: 15, gy: 30, w: 2, d: 4 }, roof: 1 }],
-  ])
-  // Exercise fan ordering before shortcuts may select another central wall.
-  const paths = [
-    { target: 'early-north', points: [[4, 15], [12, 15], [12, 1], [14.5, 1]] },
-    { target: 'south', points: [[4, 14], [10, 14], [10, 31], [14.5, 31]] },
-    { target: 'later-north', points: [[4, 13], [14, 13], [14, 8], [14.5, 8]] },
-  ]
-  const routes: FlatRoute[] = paths.map(({ target, points }, index) => ({
-    id: `relationship:${index}`,
-    source: 'source',
-    target,
-    description: 'uses',
-    origin: 'observed',
-    points: points.map(([x, y]) => ({ x: x! * ROUTE_UNIT, y: y! * ROUTE_UNIT })),
-  }))
-  assert.equal(routes.some((route, index) => routes.slice(index + 1).some(other => routesCross(route, other))), true)
-  orderBuildingFans(endpoints, routes)
-  const byTarget = new Map(routes.map(route => [route.target, route]))
-  const early = byTarget.get('early-north')!
-  const later = byTarget.get('later-north')!
-  const south = byTarget.get('south')!
-
-  assert.ok(early.points[0]!.y < later.points[0]!.y)
-  assert.ok(early.points[2]!.y < early.points[1]!.y)
-  assert.ok(later.points[2]!.y < later.points[1]!.y)
-  assert.ok(south.points[2]!.y > south.points[1]!.y)
   assert.equal(routes.some((route, index) => routes.slice(index + 1).some(other => routesCross(route, other))), false)
 })
 

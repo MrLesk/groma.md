@@ -17,15 +17,39 @@ finishes all started work before reporting any failures or advancing.
 
 groma.md builds then run in parallel across the five platforms, after scanner
 publication makes their exact metadata available from npm. Release downloads and
-platform npm packages publish in parallel after those builds. The main npm
-wrapper waits for every platform package; the version update on main waits for
-both the wrapper and release downloads.
+platform npm packages publish in parallel after those builds. Before publishing
+the `groma.md` launcher, the workflow installs each platform package from npm
+on a matching runner and runs `groma --version`. All five binaries must report
+the version in the release tag. The version update on main waits for both the
+launcher and release downloads.
+
+npm can accept a package before users can download it. Each platform makes up
+to 60 install attempts, waiting 15 seconds between attempts. A binary that fails
+to start or reports the wrong version stops verification immediately. If npm
+is still catching up when verification times out, wait for the missing package
+to become available and run `gh run rerun <run-id> --failed`. This retries the
+failed checks without publishing successful packages again.
 
 Prepare a draft GitHub release and review its version, target commit and changelog
 with the maintainer before publishing it. Publishing the GitHub release starts
 the shared workflow for both scanner packages and the main groma.md CLI.
 To release changed scanners without a new groma.md version, run the same workflow
 manually with `publish_scanners` enabled. Leave it disabled for a build-only run.
+
+If the scanners published and the CLI failed before any CLI package or release
+binary was published, finish the existing release with its tag and version.
+Check the fixed workflow on a branch first, then run it from the release tag.
+
+```sh
+gh workflow run release.yml --ref <fix-branch> -f cli_release=check
+gh workflow run release.yml --ref v0.8.0 -f cli_release=publish
+```
+
+The check builds and tests all five CLI binaries and stages the GitHub
+downloads and npm packages in its runners. The publish run requires an
+existing published GitHub release tag with no attached binaries. Confirm
+its CLI package versions are still absent from npm before
+starting it. Both runs use the exact scanner versions already on npm.
 
 The author contract is `@groma/scanner`. Official packages use
 `@groma/scanner-<id>`; the main CLI remains `groma.md`. Scanner manifests declare

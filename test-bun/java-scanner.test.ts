@@ -160,8 +160,10 @@ public class Caller extends MissingBase {
   }
   private static void step() {}
 }`)
-    const evidence = calls(await compilerScan(root, worker))
-    expect(evidence.find(call => call.member === 'step')).toMatchObject({ caller: expect.stringContaining('callback') })
+    const observation = await compilerScan(root, worker)
+    const step = calls(observation).find(call => call.member === 'step')!
+    expect(step.caller).toContain('callback')
+    expect(observation.operations!.find(operation => operation.name === step.caller)!.tokens).toBeUndefined()
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 

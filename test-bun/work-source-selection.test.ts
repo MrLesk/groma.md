@@ -32,7 +32,7 @@ async function withFakeBacklog(root: string, version: string, script: string, av
   await writeFile(file, `
     import { readFile, writeFile } from 'node:fs/promises'
     import { addPlugin, pluginPresence, removePlugin } from ${JSON.stringify(path.join(source, 'plugins/management.ts'))}
-    import { readGromaConfig } from ${JSON.stringify(path.join(source, 'config.ts'))}
+    import { readGromaConfig, updateGromaConfig } from ${JSON.stringify(path.join(source, 'config.ts'))}
     import { workSourceSession } from ${JSON.stringify(path.join(source, 'work/sources.ts'))}
     const root = ${JSON.stringify(root)}
     const calls = () => readFile(root + '/calls', 'utf8').then(text => text.trim().split('\\n'), () => [])
@@ -51,9 +51,10 @@ async function withFakeBacklog(root: string, version: string, script: string, av
   return JSON.parse(stdout)
 }
 
-async function project(): Promise<string> {
+/** A project that lists no plugins. `flows` has scanned components; `empty-project` has none, so its setup is unfinished. */
+async function project(fixture: 'flows' | 'empty-project' = 'flows'): Promise<string> {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-work-selection-'))
-  await cp(path.resolve(import.meta.dir, '../test/fixtures/flows'), root, { recursive: true })
+  await cp(path.resolve(import.meta.dir, '../test/fixtures', fixture), root, { recursive: true })
   await writeGromaConfig(root, { scanners: [], workSources: [] })
   return root
 }
@@ -76,6 +77,51 @@ test.concurrent('the Backlog.md CLI runs only while config.json lists Backlog.md
     expect(result).toEqual({
       unlisted: 0, callsBeforeAdding: [], workSources: [{ id: 'backlog', version: '1.53.0' }], listed: ['TASK-1'], removed: 0,
     })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test.concurrent('embedded setup uses the host version without a separate Backlog CLI', async () => {
+  const root = await project()
+  try {
+    const result = await withFakeBacklog(root, '', `
+      import { backlogOffer, setUpBacklog } from ${JSON.stringify(path.join(source, 'init-command.ts'))}
+      process.env.GROMA_WORK_URL = 'http://127.0.0.1:6420/api/internal/groma-work'
+      process.env.GROMA_WORK_VERSION = '1.57.4'
+      result.included = (await backlogOffer(root)).installed
+      await setUpBacklog(root, 'Shop')
+      result.sources = (await readGromaConfig(root)).workSources
+      result.ready = (await pluginPresence(root))[0].present
+      process.env.GROMA_WORK_VERSION = '1.53.0'
+      result.older = (await pluginPresence(root))[0].present
+    `, false)
+    expect(result).toEqual({ included: true, sources: [{ id: 'backlog', version: '1.57.4' }], ready: true, older: false })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test.concurrent('only the hosted task stream can wait indefinitely and closing its watch cancels it', async () => {
+  const root = await project()
+  try {
+    const result = await withFakeBacklog(root, '', `
+      process.env.GROMA_WORK_URL = 'http://127.0.0.1:6420/api/internal/groma-work'
+      globalThis.fetch = async (url, options) => {
+        if (url.pathname.endsWith('/events')) {
+          result.streamTimeout = options.timeout
+          options.signal.addEventListener('abort', () => { result.closed = true })
+          return new Response('data: change\\n\\n')
+        }
+        result.readTimeout = options.timeout
+        return Response.json({ items: [] })
+      }
+      const session = await workSourceSession(root)
+      await session.read()
+      const change = Promise.withResolvers()
+      const watch = session.watch(change.resolve)
+      await change.promise
+      await watch.close()
+    `, false)
+    expect(result.streamTimeout).toBe(false)
+    expect(result.readTimeout).not.toBe(false)
+    expect(result.closed).toBe(true)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
@@ -153,6 +199,18 @@ async function runWizard(root: string, overrides: Partial<InitCommandDependencie
   return { asked, errors, outcome }
 }
 
+test.concurrent('browser setup initializes a named board with the noninteractive Backlog options', async () => {
+  const root = await project()
+  try {
+    const result = await withFakeBacklog(root, '1.57.4', `
+      import { setUpBacklog } from ${JSON.stringify(path.join(source, 'init-command.ts'))}
+      await setUpBacklog(root, 'Open Library', { backlogInitialized: async () => false })
+      result.init = (await calls()).filter(line => line.startsWith('init '))
+    `)
+    expect(result.init).toEqual(['init Open Library --defaults --auto-open-browser false'])
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test.concurrent('groma init reports a failed Backlog initialization when config.json already lists Backlog.md', async () => {
   const root = await project()
   try {
@@ -162,7 +220,7 @@ test.concurrent('groma init reports a failed Backlog initialization when config.
 })
 
 test.concurrent('with the Backlog.md CLI installed, groma init adds Backlog.md without asking, then initializes it', async () => {
-  const root = await project()
+  const root = await project('empty-project')
   const steps: string[] = []
   try {
     const { asked, errors } = await runWizard(root, {
@@ -179,7 +237,7 @@ test.concurrent('with the Backlog.md CLI installed, groma init adds Backlog.md w
 })
 
 test.concurrent('without the Backlog.md CLI, groma init offers to install it and adds nothing when declined', async () => {
-  const root = await project()
+  const root = await project('empty-project')
   let added = 0
   try {
     const { asked } = await runWizard(root, { backlogAvailable: () => false, addBacklog: async () => { added++ } }, false)
@@ -189,7 +247,7 @@ test.concurrent('without the Backlog.md CLI, groma init offers to install it and
 })
 
 test.concurrent('groma init reports a Backlog.md that cannot be added and continues without initializing it', async () => {
-  const root = await project()
+  const root = await project('empty-project')
   let initialized = 0
   try {
     const { errors, outcome } = await runWizard(root, {
@@ -202,8 +260,19 @@ test.concurrent('groma init reports a Backlog.md that cannot be added and contin
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+for (const installed of [true, false]) {
+  test.concurrent(`groma init adds no Backlog.md to a scanned project when its CLI is ${installed ? 'installed' : 'missing'}`, async () => {
+    const root = await project()
+    let added = 0
+    try {
+      const { asked, outcome } = await runWizard(root, { backlogAvailable: () => installed, addBacklog: async () => { added++ } }, true)
+      expect({ added, asked, outcome }).toEqual({ added: 0, asked: [], outcome: 'completed' })
+    } finally { await rm(root, { recursive: true, force: true }) }
+  })
+}
 
-test.concurrent('the configuration upgrade preserves scanner choices and registers the installed Backlog CLI once', async () => {
+
+test.concurrent('reading old settings preserves their choices and saving them registers Backlog once', async () => {
   const root = await project()
   const legacy = {
     scanners: [{ id: 'typescript', source: '@groma/scanner-typescript@0.2.2', include: ['**/*.ts'],
@@ -215,6 +284,9 @@ test.concurrent('the configuration upgrade preserves scanner choices and registe
     await writeFile(path.join(root, 'groma/scanners.json'), JSON.stringify(legacy))
     const result = await withFakeBacklog(root, '1.53.0', `
       result.config = await readGromaConfig(root)
+      result.configAfterRead = await Bun.file(root + '/groma/config.json').exists()
+      result.legacyAfterRead = await Bun.file(root + '/groma/scanners.json').exists()
+      await updateGromaConfig(root, current => current)
       result.saved = JSON.parse(await readFile(root + '/groma/config.json', 'utf8'))
       result.legacyExists = await Bun.file(root + '/groma/scanners.json').exists()
       await removePlugin(root, 'backlog')
@@ -222,7 +294,10 @@ test.concurrent('the configuration upgrade preserves scanner choices and registe
       result.calls = await calls()
     `)
     const converted = { ...legacy, workSources: [{ id: 'backlog', version: '1.53.0' }] }
-    expect(result).toEqual({ config: converted, saved: converted, legacyExists: false, afterRemoval: [], calls: ['--version'] })
+    expect(result).toEqual({
+      config: converted, configAfterRead: false, legacyAfterRead: true, saved: converted,
+      legacyExists: false, afterRemoval: [], calls: ['--version', '--version'],
+    })
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
@@ -233,6 +308,7 @@ test.concurrent('an old .groma configuration converts without installing a missi
     await rm(path.join(root, '.groma/config.json'))
     await writeFile(path.join(root, '.groma/scanners.json'), JSON.stringify({ scanners: [] }))
     const result = await withFakeBacklog(root, '1.53.0', `
+      await updateGromaConfig(root, current => current)
       result.config = await readGromaConfig(root)
       result.saved = JSON.parse(await readFile(root + '/.groma/config.json', 'utf8'))
       result.legacyExists = await Bun.file(root + '/.groma/scanners.json').exists()
@@ -266,6 +342,7 @@ test.concurrent('the upgrade preserves a legacy scanner that already owns the ba
     await rm(path.join(root, 'groma/config.json'))
     await writeFile(path.join(root, 'groma/scanners.json'), JSON.stringify(legacy))
     const result = await withFakeBacklog(root, '1.53.0', `
+      await updateGromaConfig(root, current => current)
       result.config = await readGromaConfig(root)
       result.saved = JSON.parse(await readFile(root + '/groma/config.json', 'utf8'))
       result.legacyExists = await Bun.file(root + '/groma/scanners.json').exists()

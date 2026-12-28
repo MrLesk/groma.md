@@ -6,7 +6,7 @@ import type { ScannerInstallOptions, ScannerResolutionOptions } from './scanner/
 import type { ScanSummary } from './types.ts'
 
 export function formatScanSummary(summary: ScanSummary): string {
-  const counts = `created ${summary.created}, refreshed ${summary.refreshed}, matched ${summary.matched}`
+  const counts = `created ${summary.created}, refreshed ${summary.refreshed}`
   const findings = summary.findings ? `, findings ${summary.findings}` : ''
   const conflicts = summary.evidenceConflicts?.length ? `, evidence conflicts ${summary.evidenceConflicts.length}` : ''
   return `${counts}${findings}${conflicts}`

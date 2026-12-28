@@ -2,6 +2,9 @@
 type: C4 Component
 title: Web page builder
 status: stable
+tags:
+  - web
+  - map
 groma:
   id: web-page
   parent: cli
@@ -13,7 +16,8 @@ groma:
       file: src/viewers/web/runtime.ts
     - scanner: typescript
       file: src/viewers/web/payload.ts
-  group: Browser delivery
+  color: orange
+  icon: browser
 description: Builds the browser page, script and initial architecture payload
 ---
 

@@ -10,6 +10,15 @@ import {
 
 type BacklogCommandResolver = () => string | null
 
+// Groma already opens a separate work source for each mounted project.
+const localTaskOptions = ['--json', '--project', '.']
+
+/** Embedded maps read tasks from the running Backlog server, which may have no CLI on PATH. */
+export function hostedBacklogVersion(): string | undefined {
+  if (!process.env.GROMA_WORK_URL?.trim()) return undefined
+  return process.env.GROMA_WORK_VERSION?.trim() || undefined
+}
+
 function findBacklogCommand(): string | null {
   return Bun.which('backlog')
 }
@@ -34,8 +43,8 @@ function startBacklog(
 }
 
 function commandFailure(stderr: string, code: number | null): Error {
-  if (/unknown option[^\n]*--(?:json|watch)\b/i.test(stderr)) {
-    return new Error('Update Backlog.md to show tasks in Groma: npm install -g backlog.md. The installed CLI does not support the required JSON/watch commands.')
+  if (/unknown option[^\n]*--(?:json|watch|project)\b/i.test(stderr)) {
+    return new Error('Update Backlog.md to show tasks in Groma: npm install -g backlog.md. The installed CLI must support --json, --watch and --project.')
   }
   return new Error(stderr.trim() || `backlog exited ${code}`)
 }
@@ -58,7 +67,7 @@ function runBacklog(command: string, arguments_: string[], repositoryRoot: strin
   })
 }
 
-type BacklogTaskSummary = Omit<WorkItem, 'updatedAt'> & { updatedAt: string | null }
+type BacklogTaskSummary = Omit<WorkItem, 'updatedAt'> & { createdAt: string | null; updatedAt: string | null }
 
 /** Backlog emits complete JSON objects, which can span or share stdout chunks. */
 function taskListStream(onTasks: (tasks: BacklogTaskSummary[]) => void): (chunk: string) => void {
@@ -97,7 +106,7 @@ function taskListStream(onTasks: (tasks: BacklogTaskSummary[]) => void): (chunk:
 
 function watchBacklog(command: string, repositoryRoot: string, onTasks: (tasks: BacklogTaskSummary[]) => void) {
   // The npm launcher and native watcher share a group owned by this subscription.
-  const child = startBacklog(command, ['task', 'list', '--json', '--watch'], repositoryRoot, process.platform !== 'win32')
+  const child = startBacklog(command, ['task', 'list', ...localTaskOptions, '--watch'], repositoryRoot, process.platform !== 'win32')
   let closed = false
   let stderr = ''
   const report = (error: unknown) => {
@@ -119,7 +128,12 @@ function watchBacklog(command: string, repositoryRoot: string, onTasks: (tasks: 
       return
     }
     try { process.kill(-child.pid, 'SIGTERM') }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
+    catch (error) {
+      // Every process in our own group has already ended, so nothing is left to stop.
+      // macOS answers EPERM until they are reaped, and ESRCH after that.
+      const { code } = error as NodeJS.ErrnoException
+      if (code !== 'EPERM' && code !== 'ESRCH') throw error
+    }
   }
   async function close(): Promise<void> {
     if (!closed) { closed = true; stopProcess() }
@@ -155,7 +169,7 @@ function createBacklogSource(
   return {
     async read() {
       const [tasks, statusesText, defaultStatusText] = await Promise.all([
-        watchedTasks ?? run(['task', 'list', '--json'])
+        watchedTasks ?? run(['task', 'list', ...localTaskOptions])
           .then(text => (JSON.parse(text) as { tasks: BacklogTaskSummary[] }).tasks),
         run(['config', 'get', 'statuses']),
         run(['config', 'get', 'defaultStatus']),
@@ -169,13 +183,13 @@ function createBacklogSource(
         modifiedFiles: task.modifiedFiles,
         acceptanceCriteriaCompleted: task.acceptanceCriteriaCompleted,
         acceptanceCriteriaCount: task.acceptanceCriteriaCount,
-        updatedAt: task.updatedAt ?? '',
+        updatedAt: task.updatedAt ?? task.createdAt ?? '',
       }))
       const statuses = statusesText.split(',').map(status => status.trim()).filter(Boolean)
       return { statuses, defaultStatus: defaultStatusText.trim(), items }
     },
     async readItem(id) {
-      const output = await run(['task', 'view', id, '--json'])
+      const output = await run(['task', 'view', id, ...localTaskOptions])
       const { task } = JSON.parse(output) as { task: BacklogTaskDetails }
       return {
         id: task.id,
@@ -212,6 +226,8 @@ export function createBacklogPlugin(
   return {
     id: 'backlog',
     async readiness() {
+      const hosted = hostedBacklogVersion()
+      if (hosted) return { status: 'found', version: hosted }
       const command = resolveCommand()
       if (command === null) return { status: 'missing' }
       // `backlog --version` prints the version alone, such as 1.53.0.

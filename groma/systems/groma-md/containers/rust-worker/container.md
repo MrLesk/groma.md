@@ -2,10 +2,14 @@
 type: C4 Container
 title: Rust worker
 status: stable
+tags:
+  - scanning
 groma:
   id: rust-worker
   parent: groma-md
   technology: Rust, rust-analyzer
+  color: violet
+  icon: worker
 description: Analyses Cargo projects in a separate process
 ---
 

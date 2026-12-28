@@ -3,14 +3,14 @@ import path from 'node:path'
 
 import { loadAnnotatedArchitecture } from '../src/core.ts'
 import { contains, overlaps } from '../src/sheet/grid.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import { islandsSvg } from '../src/viewers/web/iso/painting/ground.ts'
 import { projectScene } from '../src/viewers/web/iso/projection/project.ts'
 import { markup } from '../src/viewers/web/iso/painting/svg.ts'
 import { inspectSelection } from '../src/viewers/web/organisms/details.ts'
-import { initialState } from '../src/viewers/tui/navigation.ts'
-import { leaveView } from '../src/viewers/tui/navigation-spatial.ts'
-import { mapAnchors, projectWorld } from '../src/viewers/tui/projection.ts'
+import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
+import { initialState, reduceViewer, type ViewerState } from '../src/viewers/tui/navigation.ts'
+import { shownMap } from '../src/viewers/tui/navigation-map.ts'
+import { SCREEN, sheetScene } from './helpers.ts'
 
 const fixture = path.resolve(import.meta.dir, '../test/fixtures/unidentified-container')
 
@@ -47,16 +47,15 @@ test.concurrent('the group is selectable and explains missing placement with lin
   expect(inspected.movable).toBe(false)
 })
 
-test.concurrent('terminal inspection opens unplaced components on their system surface and returns to the system', async () => {
+test.concurrent('the terminal map keeps the unplaced components together, and further out their group stands for them', async () => {
   const world = await loadAnnotatedArchitecture(fixture)
-  const model = { ...world, sheet: sheetScene(world) }
-  const viewport = { x: 0, y: 0, width: 100, height: 40 }
-  expect(projectWorld(model, { viewport }).items.some(item => item.kind === 'group')).toBe(true)
-  const reader = world.elements.find(element => element.id === 'reader')!
-  const projection = projectWorld(model, { viewport, level: 'components', currentId: reader.representationId })
-  expect(projection.scope).toBe(reader.parent)
-  expect(new Set(mapAnchors(model, 'components', reader.representationId, viewport).keys()))
-    .toEqual(new Set(['reader', 'formatter']))
-  expect(leaveView(model, { ...initialState(model), level: 'components' }, reader))
-    .toEqual({ level: 'context', currentId: reader.parent! })
+  const model: TerminalViewModel = { ...world, sheet: sheetScene(world) }
+  const start: ViewerState = { ...initialState(model, SCREEN), zoom: 'components', currentId: 'reader' }
+  const { places } = shownMap(model, start).layout
+  const group = model.sheet.zones.find(zone => zone.unidentifiedContainer)!
+  expect(places.get('reader')!.parent).toBe(places.get('formatter')!.parent)
+  expect(places.get('reader')!.parent).not.toBe(places.get('view')!.parent)
+  const out = reduceViewer(model, start, 'out')
+  expect([out.zoom, out.currentId]).toEqual(['containers', group.key])
+  expect(reduceViewer(model, out, 'closer').currentId).toBe('reader')
 })

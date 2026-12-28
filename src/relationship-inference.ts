@@ -73,7 +73,7 @@ function relationshipsFromClaims(
     source, target,
     description: `Invokes supplied callback${members.size === 1 ? '' : 's'}: ${[...members].sort().join(', ')}`,
     technology: [...scanners].sort().join(', '),
-    status: 'stable', authored: false,
+    authored: false,
   }))
 }
 

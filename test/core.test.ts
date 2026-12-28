@@ -12,10 +12,10 @@ const fixtureRoot = path.resolve(
   'validate',
 )
 
-test('reconstructs observed elements, ghosts, and drafts from the OKF profile', { concurrency: true }, async () => {
+test('reconstructs observed elements, drafted parts, and drafts from the OKF profile', { concurrency: true }, async () => {
   const model = await loadAnnotatedArchitecture(fixtureRoot)
 
-  assert.deepEqual(model.drafts, ['next'])
+  assert.deepEqual(model.drafts.map(draft => draft.id), ['next'])
   assert.ok(model.elements.every(element => element.representationId === element.id))
   const api = model.elements.find(element => element.id === 'api')
   assert.deepEqual(api?.children, ['orders', 'stock'])
@@ -58,7 +58,7 @@ test('move eligibility uses the complete Markdown body', { concurrency: true }, 
     ['p', {}, 'Keep this requirement.'],
   ]
 
-  const model = annotateArchitecture({ documents: [system, container, empty, sectioned], drafts: [], flows: [] })
+  const model = annotateArchitecture({ documents: [system, container, empty, sectioned], drafts: [], flows: [], groups: [] })
 
   assert.equal(model.elements.find(element => element.id === 'empty')?.movable, true)
   assert.equal(model.elements.find(element => element.id === 'sectioned')?.movable, false)

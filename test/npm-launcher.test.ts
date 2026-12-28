@@ -14,7 +14,7 @@ const worker = fileURLToPath(new URL('./fixtures/npm-launcher/native.cjs', impor
 const { platformPackageName } = require(wrapper)
 const unix = process.platform !== 'win32'
 
-async function startLauncher(t: TestContext, mode = 'handled', exitCode = 23, interruptDuringSpawn: boolean | 'before' = false) {
+async function startLauncher(t: TestContext, mode = 'handled', exitCode = 23, interrupt?: 'before' | 'during') {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-npm-launcher-'))
   const resultFile = path.join(root, 'closed.json')
   const platformPackage = path.join(root, 'node_modules', platformPackageName())
@@ -25,18 +25,24 @@ async function startLauncher(t: TestContext, mode = 'handled', exitCode = 23, in
   // Exercise the release launcher with a real Node child on every test host.
   const driver = `
     const { spawn, spawnSync } = require('node:child_process')
-    require('./cli.cjs').runWrapper({
+    const interrupt = ${JSON.stringify(interrupt)}
+    const run = require('./cli.cjs').runWrapper({
       spawnBinary: (_binary, _args, options) => {
-        if (${JSON.stringify(interruptDuringSpawn)} === 'before') process.emit('SIGINT', 'SIGINT')
+        if (interrupt === 'before') {
+          // Keep the worker alive until the launcher can forward the pending signal.
+          options.stdio = ['pipe', 'inherit', 'inherit']
+          process.emit('SIGINT', 'SIGINT')
+        }
         const child = spawn(${JSON.stringify(mode === 'groma' ? 'bun' : process.execPath)},
           [${JSON.stringify(worker)}, ${JSON.stringify(mode)}, ${JSON.stringify(resultFile)}, ${JSON.stringify(String(exitCode))}], options)
-        if (${JSON.stringify(interruptDuringSpawn)} === true) {
+        if (interrupt === 'during') {
           // Deliver the signal before spawn returns, independently of host scheduling.
           spawnSync(process.execPath, ['-e', 'process.kill(process.ppid, "SIGINT")'])
         }
         return child
       },
     })
+    if (interrupt === 'before') run.child.stdin.end()
   `
   const launcher = spawn(process.execPath, ['-e', driver], {
     cwd: root, detached: unix, stdio: ['ignore', 'pipe', 'pipe'],
@@ -109,12 +115,12 @@ test('npm launcher preserves normal native exit codes on every platform', { conc
 })
 
 test('npm launcher listens for terminal interrupts before starting the native process', { concurrency: true, skip: !unix, timeout: 5000 }, async t => {
-  const run = await startLauncher(t, 'exit', 7, true)
+  const run = await startLauncher(t, 'exit', 7, 'during')
   assert.deepEqual(await run.exited, { code: 7, signal: null })
 })
 
 test('npm launcher preserves Ctrl+C received before native process creation', { concurrency: true, skip: !unix, timeout: 5000 }, async t => {
-  const run = await startLauncher(t, 'exit', 7, 'before')
+  const run = await startLauncher(t, 'exit-on-eof', 7, 'before')
   assert.deepEqual(await run.exited, { code: 128 + os.constants.signals.SIGINT, signal: null })
 })
 

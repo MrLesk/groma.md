@@ -1,7 +1,9 @@
 import type { WebDataSource } from '../data.ts'
+import { NARROW_HEADER } from '../atoms/chrome.ts'
 import { bindPopover } from '../atoms/popover.ts'
 import type { WebBootPayload, WebPayload, WebWorkPayload } from '../payload.ts'
-import { NARROW_HEADER, pendingPairFields, revisionFields, revisionOptions, snapshotNotice, type RevisionField } from './view.ts'
+import { asksForRevisions } from '../url.ts'
+import { pendingPairFields, revisionFields, revisionOptions, snapshotNotice, type RevisionField } from './view.ts'
 
 interface RevisionControlOptions {
   box: HTMLElement
@@ -337,11 +339,22 @@ export function createRevisionControl(options: RevisionControlOptions) {
     },
   })
   setRevision(boot)
+  // A link from the multi-project view asks for the commit list. It opens once the page has laid out its header.
+  if (asksForRevisions(location)) requestAnimationFrame(() => open(current.comparison === undefined ? 'revision' : 'to'))
   return {
     get selected() { return selected() },
     get from() { return from() },
     get comparison() { return current.comparison },
     get live() { return live() },
+    /**
+     * Reads the stored world and shows it unless it is shown already. A write calls it to see its own result
+     * without waiting for the live update that announces it; that update is then skipped as already shown.
+     * While another revision is loading it shows nothing: that load or the next live update brings the world.
+     */
+    async showStoredWorld(): Promise<void> {
+      const payload = await data.readWorld()
+      if (!navigating) refreshWorld(payload)
+    },
     paintProjectEdit(root: ParentNode) {
       root.querySelector('[data-project-edit]')?.toggleAttribute('hidden', !live() || data.edit === undefined)
     },

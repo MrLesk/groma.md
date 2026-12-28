@@ -2,15 +2,21 @@
 type: C4 Component
 title: Work source loading
 status: stable
+tags:
+  - work
+  - plugins
 groma:
   id: work-sources
   parent: cli
-  group: Project work
   code:
     - scanner: typescript
       file: src/work/sources.ts
     - scanner: typescript
       file: src/work/backlog-cli.ts
+    - scanner: typescript
+      file: src/work/supergraph-work.ts
+  color: red
+  icon: plugin
 description: Runs the bundled work source config.json lists and owns its live subscription
 ---
 

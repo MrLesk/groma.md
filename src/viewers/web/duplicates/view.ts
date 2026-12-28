@@ -1,14 +1,8 @@
 import type { ArchitectureFindingInstance } from '../../../types.ts'
+import { node } from '../atoms/text.ts'
 import { chromeButton } from '../atoms/button.ts'
 import { highlightedLine } from '../source/highlight.ts'
 import type { ComparedLine } from './model.ts'
-
-export function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag)
-  element.textContent = text
-  element.className = className
-  return element
-}
 
 export function choice(label: string, entries: [string, string][], value: string, change: (value: string) => void): HTMLSelectElement {
   const select = node('select')
@@ -85,7 +79,10 @@ export const duplicatesCss = `
   #duplicates-panel .syntax-type { color: var(--syntax-type); }
   @media (max-width: 640px) {
     #duplicates-panel .duplicate-comparison { grid-template-columns: 1fr; }
-    #duplicates-panel .duplicate-row { grid-template-columns: 12px minmax(0, 1fr) 90px 60px; gap: 8px; }
+    #duplicates-panel .duplicate-row { grid-template-columns: 12px minmax(0, 1fr) auto; gap: 5px 8px; }
+    #duplicates-panel .duplicate-row > :nth-child(2) { grid-column: 2 / -1; }
+    #duplicates-panel .duplicate-row > :nth-child(3) { grid-column: 2; }
+    #duplicates-panel .duplicate-row > :nth-child(n+3) { color: var(--muted); }
     #duplicates-panel .duplicate-toolbar .duplicate-filters { width: 100%; }
     #duplicates-panel .duplicate-toolbar select { flex: 1; width: 0; }
   }

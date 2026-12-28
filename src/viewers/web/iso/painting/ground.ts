@@ -2,8 +2,10 @@ import { CONTAINER_FONT, GROUP_FONT, ISLAND_FONT, ISLAND_SPACING, textWidth } fr
 import type { Compass, PlateText, ProjectPlate, RichPlateText, Segment } from '../projection/blueprint.ts'
 import type { ProjectedScene, ProjectedZone, ProjectionView } from '../projection/project.ts'
 import { planeMatrix } from '../projection/project.ts'
-import { node, pointsAttribute, round, type SvgNode } from './svg.ts'
-import { surfaceLabel } from './text.ts'
+import { draftAttribute, plannedClass, stakes } from './drafts.ts'
+import type { Still } from './icon-camera.ts'
+import { surfaceTitle } from './names.ts'
+import { colorAttribute, node, pointsAttribute, round, type SvgNode } from './svg.ts'
 
 function pathOf(segments: readonly Segment[]): string {
   return segments.map(segment =>
@@ -84,43 +86,58 @@ export function sheetSvg(scene: ProjectedScene): SvgNode[] {
   ]
 }
 
-function zoneGroup(zone: ProjectedZone, view: ProjectionView, zoom: number): SvgNode {
-  const attributes: Record<string, string> = zone.zone.unidentifiedContainer
-    ? { 'data-id': zone.zone.key, 'aria-label': zone.zone.name } : {}
-  return node('g', attributes, 'zone', [
-    node('polygon', { points: pointsAttribute(zone.polygon) }, 'ground'),
-    surfaceLabel(zone.text, GROUP_FONT, view, 0, zoom),
+/**
+ * A zone selects what it draws when a person clicks anywhere on it. The zone of a group carries `data-group`, because
+ * a group is no element. The zone of the placement group carries `data-id`, as an element does.
+ */
+function zoneGroup({ zone, polygon, text }: ProjectedZone, view: ProjectionView, zoom: number, still?: Still): SvgNode {
+  const attributes: Record<string, string> = { 'data-zone': zone.key, ...colorAttribute(zone), ...draftAttribute(zone) }
+  if (zone.unidentifiedContainer) attributes['data-id'] = zone.key
+  if (zone.groupId !== undefined) attributes['data-group'] = zone.groupId
+  if (zone.unidentifiedContainer || zone.groupId !== undefined) attributes['aria-label'] = zone.name
+  const points = pointsAttribute(polygon)
+  return node('g', attributes, `zone${plannedClass(zone)}`, [
+    node('polygon', { points }, 'ground'),
+    node('polygon', { points }, 'pattern'),
+    ...stakes(zone, polygon),
+    ...surfaceTitle(text, GROUP_FONT, view, 0, zoom, zone.icon, still),
   ])
 }
 
-/** System islands carry their architecture identity; actor and external grounds do not. */
-export function islandsSvg(scene: ProjectedScene, zoom = 1): SvgNode[] {
+/**
+ * System islands carry their architecture identity. The island of all people and the one of all external systems are no
+ * elements, so they carry the key of the island. `zoom` picks the titles'
+ * size step. `still` is set for a drawing without a live stylesheet, such as a cover; the live map passes none.
+ */
+export function islandsSvg(scene: ProjectedScene, zoom = 1, still?: Still): SvgNode[] {
   return [
     ...scene.islands.map(({ island, polygon, text }) => {
       const attributes: Record<string, string> = island.element === null
-        ? {} : { 'data-id': island.element.representationId, 'aria-label': island.name }
-      return node('g', attributes, `island ${island.kind}`, [
+        ? { 'data-island': island.key } : { 'data-id': island.element.representationId, 'aria-label': island.name, ...colorAttribute(island.element) }
+      return node('g', { ...attributes, ...draftAttribute(island) }, `island ${island.kind}${plannedClass(island)}`, [
         node('polygon', { points: pointsAttribute(polygon) }, 'ground'),
         ...(island.kind === 'system' ? [] : [node('polygon', { points: pointsAttribute(polygon) }, 'pattern')]),
-        surfaceLabel(text, ISLAND_FONT, scene.view, ISLAND_SPACING, zoom),
+        ...stakes(island, polygon),
+        ...surfaceTitle(text, ISLAND_FONT, scene.view, ISLAND_SPACING, zoom, island.element?.icon, still),
       ])
     }),
     ...scene.zones.filter(zone => scene.islands.some(item => item.island.key === zone.zone.parent))
-      .map(zone => zoneGroup(zone, scene.view, zoom)),
+      .map(zone => zoneGroup(zone, scene.view, zoom, still)),
   ]
 }
 
-/** Container slabs have hanging sides, external names and zones on top. */
-export function slabsSvg(scene: ProjectedScene, zoom = 1): SvgNode[] {
+/** Container slabs have hanging sides, external names and zones on top. `zoom` and `still` are as for islandsSvg. */
+export function slabsSvg(scene: ProjectedScene, zoom = 1, still?: Still): SvgNode[] {
   return scene.slabs.map(({ slab, faces, text }) => {
-    const ghost = slab.origin === 'observed' ? '' : ` ghost ${slab.origin}`
     const top = faces.find(face => face.side === 'top')!
-    return node('g', { 'aria-label': slab.title, 'data-id': slab.representationId }, `slab${ghost}`, [
+    const attributes = { 'aria-label': slab.title, 'data-id': slab.representationId, ...colorAttribute(slab), ...draftAttribute(slab) }
+    return node('g', attributes, `slab${plannedClass(slab)}`, [
       ...faces.map(face => node('polygon', { points: pointsAttribute(face.points) }, `face ${face.side}`)),
       node('polygon', { points: pointsAttribute(top.points) }, 'pattern'),
-      surfaceLabel(text, CONTAINER_FONT, scene.view, 0, zoom),
+      ...stakes(slab, top.points),
+      ...surfaceTitle(text, CONTAINER_FONT, scene.view, 0, zoom, slab.icon, still),
       ...scene.zones.filter(zone => zone.zone.parent === slab.representationId)
-        .map(zone => zoneGroup(zone, scene.view, zoom)),
+        .map(zone => zoneGroup(zone, scene.view, zoom, still)),
     ])
   })
 }

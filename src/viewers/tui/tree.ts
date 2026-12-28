@@ -1,3 +1,4 @@
+import type { IconName } from '../../icons.ts'
 import { compareSemanticElements } from '../../element-order.ts'
 import type { AnnotatedElement, ArchitectureGraph, C4Kind, Origin } from '../../types.ts'
 
@@ -15,6 +16,8 @@ export interface TreeRow {
   external: boolean
   depth: number
   origin: Origin
+  /** The element's authored icon name; the web hierarchy draws it. */
+  icon?: IconName
   hasChildren: boolean
   expanded: boolean
   /** Direct children hidden behind a collapsed row. */
@@ -44,7 +47,7 @@ export function toggleExpansion(tree: TreeState, row: TreeRow): TreeState {
 
 export function ancestorsOf(
   id: string | undefined,
-  byId: ReadonlyMap<string, AnnotatedElement>,
+  byId: ReadonlyMap<string, Pick<AnnotatedElement, 'representationId' | 'parent'>>,
 ): Set<string> {
   const ancestors = new Set<string>()
   let current = id === undefined ? undefined : byId.get(id)
@@ -89,6 +92,7 @@ function rows<Element extends AnnotatedElement>(
       external: element.external,
       depth,
       origin: element.origin,
+      ...(element.icon === undefined ? {} : { icon: element.icon }),
       hasChildren: children.length > 0,
       expanded,
       count: children.length,

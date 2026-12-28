@@ -57,22 +57,25 @@ final class Declarations extends TreePathScanner<Void, Void> {
     }
 
     @Override public Void visitMethod(MethodTree tree, Void unused) {
-        if (tree.getBody() != null) {
-            var element = trees.getElement(getCurrentPath());
-            if (element == null) {
-                // javac's error recovery can leave a body unattributed, such as an anonymous class in a conditional
-                // super(...) argument of an unresolved superclass. Tokens need bindings, so none are taken.
-                operation(tree, tree.getName().toString());
-                return super.visitMethod(tree, unused);
-            }
-            // A method of an anonymous class, including an enum constant body, is an anonymous callback.
-            operation(tree, element.getEnclosingElement() + "#" + element, anonymous() ? null : Tokens.of(getCurrentPath(), trees, authored));
-            operationFor.put(element, operationAt.get(tree));
-            if (element instanceof ExecutableElement method && entryPoint(method)) {
-                entries.put(file(getCurrentPath().getCompilationUnit()), method.getEnclosingElement().getSimpleName().toString());
-            }
-        }
+        if (tree.getBody() != null) declareMethod(tree);
         return super.visitMethod(tree, unused);
+    }
+
+    private void declareMethod(MethodTree tree) {
+        // After a compiler error the body can still contain calls even when the method has no symbol.
+        if (!(trees.getElement(getCurrentPath()) instanceof ExecutableElement method)) {
+            operation(tree, tree.getName().toString());
+            return;
+        }
+        // A method of an anonymous class, including an enum constant body, is an anonymous callback.
+        var tokens = anonymous() ? null : Tokens.of(getCurrentPath(), trees, authored);
+        var owner = method.getEnclosingElement();
+        operation(tree, owner + "#" + method, tokens);
+        operationFor.put(method, operationAt.get(tree));
+        if (entryPoint(method)) {
+            var file = file(getCurrentPath().getCompilationUnit());
+            entries.put(file, owner.getSimpleName().toString());
+        }
     }
 
     /** Only the declaring class decides: a named local class inside an anonymous body still declares names. */

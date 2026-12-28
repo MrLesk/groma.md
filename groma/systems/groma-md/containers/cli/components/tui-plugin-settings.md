@@ -2,13 +2,18 @@
 type: C4 Component
 title: Terminal plugin settings
 status: stable
+tags:
+  - terminal
+  - map
+  - plugins
 groma:
   id: tui-plugin-settings
   parent: cli
-  group: Terminal map
   code:
     - scanner: typescript
       file: src/viewers/tui/plugin-settings.ts
+  color: pink
+  icon: plugin
 description: Shows plugins by kind and sends actions to the shared settings session
 ---
 

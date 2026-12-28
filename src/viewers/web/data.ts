@@ -1,13 +1,16 @@
 import type { PluginSettings, PluginSettingsAction } from '../../plugins/settings-model.ts'
-import type { AcceptInput, AddInput, DraftInput, EditArchitectureInput, RemoveInput } from '../../authoring.ts'
+import type { SavedAsset } from '../../assets.ts'
+import type { AddInput, EditArchitectureInput, RemoveInput } from '../../authoring.ts'
+import type { ApproveDraftInput, StoreDrawingInput } from '../../drafts/store.ts'
 import type { WorkItemDetails } from '../../types.ts'
 import { PUBLISHED_EVENT, PUBLISHED_VERSION_EVENT } from './payload.ts'
-import type { WebBootPayload, WebPayload, WebRevision, WebWorkPayload } from './payload.ts'
+import type { WebBootPayload, WebDelivery, WebPayload, WebRevision, WebWorkPayload } from './payload.ts'
 import type { SourcePayload } from '../source/read.ts'
 import type { CodeFile } from '../source/structure.ts'
 import type { TaskDiffPayload } from '../source/diff.ts'
 
 export interface WebDataSource {
+  // The two plugin settings functions are present only when the server runs the project's scanners.
   readPluginSettings?(checkUpdates?: boolean): Promise<PluginSettings>
   changePluginSettings?(action: PluginSettingsAction): Promise<PluginSettings>
   onPluginSettings?: (state: PluginSettings) => void
@@ -18,11 +21,14 @@ export interface WebDataSource {
   readTask(id: string): Promise<WorkItemDetails>
   readTaskDiff(id: string): Promise<TaskDiffPayload>
   /** The writers, absent in the published delivery, which has none. */
-  draft?(input: DraftInput): Promise<void>
-  add?(input: AddInput): Promise<void>
+  approve?(input: ApproveDraftInput): Promise<void>
+  /** Resolves to the id of the draft it stored. */
+  storeDrawing?(input: StoreDrawingInput): Promise<string>
+  /** Resolves to the id of the record it added. */
+  add?(input: AddInput): Promise<string>
   remove?(input: RemoveInput): Promise<void>
   edit?(input: EditArchitectureInput): Promise<void>
-  accept?(input: AcceptInput): Promise<void>
+  uploadAsset?(file: File): Promise<SavedAsset>
   subscribe(handlers: {
     world(payload: WebPayload): void
     work(payload: WebWorkPayload): void
@@ -35,7 +41,8 @@ async function responseJson<T>(path: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
-async function send(path: string, body: unknown): Promise<void> {
+/** Posts a write. A refused write becomes an error that carries the server's message. */
+async function post(path: string, body: unknown): Promise<Response> {
   const response = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -47,6 +54,18 @@ async function send(path: string, body: unknown): Promise<void> {
       : await response.text()
     throw new Error(message)
   }
+  return response
+}
+
+async function send(path: string, body: unknown): Promise<void> {
+  await post(path, body)
+}
+
+/** Posts a write that adds a record and resolves to the new record's id, which the server answers with. */
+async function sendForId(path: string, body: unknown): Promise<string> {
+  const response = await post(path, body)
+  const { id } = await response.json() as { id: string }
+  return id
 }
 
 function selected(path: string, values: Record<string, string | undefined>): string {
@@ -57,44 +76,64 @@ function selected(path: string, values: Record<string, string | undefined>): str
   return `${path}?${query}`
 }
 
-/** The writers of a live map. Without them the map offers no write controls, as for a published one. */
-const liveWriters: Pick<WebDataSource, 'readPluginSettings' | 'changePluginSettings' | 'draft' | 'add' | 'remove' | 'edit' | 'accept'> = {
-  readPluginSettings: checkUpdates => responseJson(checkUpdates ? '/plugin-settings?updates' : '/plugin-settings'),
+/*
+ * Every live address below is relative to the page. The page of a project stands at `/` on its own server and at
+ * `/projects/<key>/` on a workspace server, and the same addresses reach that project in both places.
+ */
+
+/**
+ * The plugin settings of a live map whose server runs the project's scanners. Without them the map shows no Plugins
+ * entry, scanning warning or Set up scanners action.
+ */
+const livePluginSettings: Pick<WebDataSource, 'readPluginSettings' | 'changePluginSettings'> = {
+  readPluginSettings: checkUpdates => responseJson(checkUpdates ? 'plugin-settings?updates' : 'plugin-settings'),
   async changePluginSettings(action) {
-    const response = await fetch('/plugin-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
+    const response = await fetch('plugin-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) })
     if (!response.ok) throw new Error(await response.text())
     return response.json() as Promise<PluginSettings>
   },
-  draft: input => send('/draft', input),
-  add: input => send('/add', input),
-  remove: input => send('/remove', input),
-  edit: input => send('/edit', input),
-  accept: input => send('/accept', input),
 }
 
-function liveDataSource(readOnly: boolean): WebDataSource {
+/** The writers of a live map. Without them the map offers no write controls, as for a published one. */
+const liveWriters: Pick<WebDataSource, 'approve' | 'add' | 'remove' | 'edit' | 'uploadAsset'> = {
+  approve: input => send('approve', input),
+  add: input => sendForId('add', input),
+  remove: input => send('remove', input),
+  edit: input => send('edit', input),
+  async uploadAsset(file) {
+    const form = new FormData()
+    form.set('file', file)
+    const response = await fetch('api/assets', { method: 'POST', body: form })
+    if (!response.ok) throw new Error(await response.text())
+    return response.json() as Promise<SavedAsset>
+  },
+}
+
+function liveDataSource(delivery: Extract<WebDelivery, { kind: 'live' }>): WebDataSource {
   return {
-    ...readOnly ? {} : liveWriters,
+    ...delivery.readOnly ? {} : liveWriters,
+    ...delivery.readOnly || delivery.isCombined ? {} : { storeDrawing: input => sendForId('draw', input) },
+    ...delivery.hasPluginSettings ? livePluginSettings : {},
     readRevisions() {
-      return responseJson('/revisions.json')
+      return responseJson('revisions.json')
     },
     readWorld(revision, from) {
-      return responseJson(selected('/world.json', { revision, from }))
+      return responseJson(selected('world.json', { revision, from }))
     },
     readCode(element, revision, from) {
-      return responseJson(selected('/code.json', { element, revision, from }))
+      return responseJson(selected('code.json', { element, revision, from }))
     },
     readSource(element, file, revision, from) {
-      return responseJson(selected('/source.json', { element, file, revision, from }))
+      return responseJson(selected('source.json', { element, file, revision, from }))
     },
     readTask(id) {
-      return responseJson(selected('/task.json', { task: id }))
+      return responseJson(selected('task.json', { task: id }))
     },
     readTaskDiff(id) {
-      return responseJson(selected('/task-diff.json', { task: id }))
+      return responseJson(selected('task-diff.json', { task: id }))
     },
     subscribe(handlers) {
-      const events = new EventSource('/events')
+      const events = new EventSource('events')
       events.addEventListener('plugin-settings', event => this.onPluginSettings?.(JSON.parse(event.data) as PluginSettings))
       events.addEventListener('world', event => {
         handlers.world(JSON.parse(event.data) as WebPayload)
@@ -189,9 +228,9 @@ export function openWebBoot(boot: WebBootPayload, url: Pick<Location, 'search'>)
   const params = new URLSearchParams(url.search)
   if (boot.delivery.kind === 'live' || (!params.has('revision') && !params.has('from'))) return boot
   const view = publishedView(boot, params.get('revision') ?? undefined, params.get('from') ?? undefined)
-  return { ...view.payload, delivery: boot.delivery }
+  return { ...view.payload, delivery: boot.delivery, themes: boot.themes }
 }
 
 export function createWebDataSource(boot: WebBootPayload): WebDataSource {
-  return boot.delivery.kind === 'live' ? liveDataSource(boot.delivery.readOnly === true) : publishedDataSource(boot)
+  return boot.delivery.kind === 'live' ? liveDataSource(boot.delivery) : publishedDataSource(boot)
 }

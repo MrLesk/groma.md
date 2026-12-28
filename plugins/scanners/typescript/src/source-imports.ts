@@ -1,20 +1,24 @@
-import path from 'node:path'
-import { isStringLiteral, type SourceFile, type Node } from 'typescript/ast'
-import type { Checker } from 'typescript/async'
+import type { SourceFile } from 'typescript/ast'
 
-export async function resolvedImports(root: string, source: SourceFile, specifiers: string[], checker: Checker): Promise<string[]> {
-  const used = new Set(specifiers)
-  const nodes: Node[] = []
-  function visit(node: Node): void {
-    if (isStringLiteral(node) && used.has(node.text)) nodes.push(node)
-    node.forEachChild(visit)
+import type { TypeScriptChecker } from './native-checker.ts'
+import { usedImportSpecifiers } from './source-usage.ts'
+
+/**
+ * Resolve used imports to selected source files by the compiler's path, without loading
+ * unselected files or library declarations.
+ */
+export async function resolvedImports(
+  source: SourceFile, checker: TypeScriptChecker, selectedFiles: ReadonlyMap<SourceFile['path'], string>,
+): Promise<string[]> {
+  // Resolve the import nodes themselves. A property key with the same text can point to another file.
+  const specifiers = await usedImportSpecifiers(source, checker)
+  const symbols = await checker.symbolsAt(specifiers)
+  const imports = new Set<string>()
+  // The handle already names its file. Resolving it would load the whole source from the compiler.
+  for (const declaration of symbols.flatMap(symbol => symbol?.declarations ?? [])) {
+    const file = selectedFiles.get(declaration.path)
+    // A module augmentation can have a declaration in the importing file itself.
+    if (file !== undefined && declaration.path !== source.path) imports.add(file)
   }
-  visit(source)
-  const symbols = await checker.getSymbolAtLocation(nodes)
-  const declarations = await Promise.all(symbols.flatMap(symbol => symbol?.declarations ?? []).map(handle => handle.resolve()))
-  const own = path.relative(root, source.fileName).split(path.sep).join('/')
-  // `declare module 'x'` beside an import of 'x' augments that module here; a file never imports itself.
-  return [...new Set(declarations.flatMap(declaration => declaration
-    ? [path.relative(root, declaration.getSourceFile().fileName).split(path.sep).join('/')] : []))]
-    .filter(file => file !== own).sort()
+  return [...imports].sort()
 }
