@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { GromaFileSystem } from '../groma-filesystem.ts'
+import { GromaFileSystem, gromaDirectories } from '../groma-filesystem.ts'
 import { directoryIdentity, type ProjectTree } from '../project-discovery.ts'
 import { superprojectTreeIfConfigured } from '../supergraph.ts'
 
@@ -86,6 +86,24 @@ export async function listGitRevisionFiles(
     .filter(Boolean)
 }
 
+export type GitFileChanges = Map<string, 'added' | 'modified' | 'removed'>
+
+/** A move contributes the old and new paths to their respective owners. Only a working tree has untracked files. */
+export async function changedGitFiles(root: string, from: string, to?: string): Promise<GitFileChanges> {
+  const endpoints = to === undefined ? [from] : [from, to]
+  const [tracked, untracked] = await Promise.all([
+    runGit(['--no-optional-locks', 'diff', '--relative', '--name-status', '-z', '--no-renames', ...endpoints, '--', '.'], root),
+    to === undefined ? runGit(['ls-files', '--others', '--exclude-standard', '-z', '--', '.'], root) : '',
+  ])
+  const changes: GitFileChanges = new Map()
+  const fields = tracked.split('\0')
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    changes.set(fields[i + 1]!, fields[i] === 'A' ? 'added' : fields[i] === 'D' ? 'removed' : 'modified')
+  }
+  for (const file of untracked.split('\0').filter(Boolean)) changes.set(file, 'added')
+  return changes
+}
+
 /** The ./ prefix resolves the path from this project, which can be below the Git root. */
 export async function readGitText(
   repositoryRoot: string,
@@ -112,22 +130,25 @@ export async function listGitRevisions(repositoryRoot: string): Promise<GitRevis
 
 const REVISION_FORMAT = '--format=%H%x00%h%x00%cI%x00%s%x00%b%x00%(decorate:prefix=,suffix=,separator=%x1f,tag=)%x00'
 
-/**
- * Two commits from older to newer, the order every comparison runs in, for an export, which has no history list to
- * read it from: an ancestor before its descendant. Commits on diverging branches keep their order.
- */
+/** Exports show the ancestor first. Commits on diverging branches keep their order. */
 export async function olderFirst(repositoryRoot: string, a: GitRevision, b: GitRevision): Promise<[GitRevision, GitRevision]> {
   const base = (await runGit(['merge-base', a.id, b.id], repositoryRoot)).trim()
   return base === b.id ? [b, a] : [a, b]
 }
 
-/** Resolves an explicit export reference, including a commit outside the current branch. */
+/** Resolve a caller's revision to one exact commit, including commits outside the current branch. */
+export async function resolveGitCommit(root: string, reference: string, isolateGitEnv = false): Promise<string> {
+  const args = ['rev-parse', '--verify', '--end-of-options', `${reference}^{commit}`]
+  return (await runGit(args, root, isolateGitEnv)).trim()
+}
+
+/** Load commit metadata for a viewer or export. */
 export async function readGitRevision(
   repositoryRoot: string,
   reference: string,
   isolateGitEnv = false,
 ): Promise<GitRevision> {
-  const id = (await runGit(['rev-parse', '--verify', '--end-of-options', `${reference}^{commit}`], repositoryRoot, isolateGitEnv)).trim()
+  const id = await resolveGitCommit(repositoryRoot, reference, isolateGitEnv)
   const output = await runGit(['log', '-1', '--decorate-refs=refs/tags/*', REVISION_FORMAT, id, '--'], repositoryRoot, isolateGitEnv)
   return parseRevisions(output)[0]!
 }
@@ -229,9 +250,10 @@ async function listGitTreeEntries(
   repositoryRoot: string,
   revisionId: string,
   isolateGitEnv = false,
+  paths: readonly string[] = [],
 ): Promise<{ blobs: SnapshotFile[]; gitlinks: SnapshotGitlink[] }> {
   // Git prints `<mode> <type> <object id> <size>\t<path>` per entry. With -z the path is verbatim and a NUL ends it.
-  const entries = await runGit(['ls-tree', '-r', '-l', '-z', revisionId], repositoryRoot, isolateGitEnv)
+  const entries = await runGit(['ls-tree', '-r', '-l', '-z', revisionId, '--', ...paths], repositoryRoot, isolateGitEnv)
   const blobs: SnapshotFile[] = []
   const gitlinks: SnapshotGitlink[] = []
   for (const entry of entries.split('\0').filter(Boolean)) {
@@ -320,6 +342,27 @@ async function writeSnapshotFiles(
   if (files.length === 0) return
   const directories = new Set(files.map(file => path.dirname(snapshotLocation(snapshotRoot, file.path))))
   for (const directory of directories) await mkdir(directory, { recursive: true })
+  await readBlobs(repositoryRoot, files, isolateGitEnv, (file, content) =>
+    writeFile(snapshotLocation(snapshotRoot, file), content))
+}
+
+/** Read the saved map directly from Git, without checking out source or running a scanner. */
+export async function revisionMarkdown(root: string, revision: string): Promise<Map<string, string>> {
+  const { blobs } = await listGitTreeEntries(root, revision, false, gromaDirectories)
+  const files = blobs.filter(file => file.path.endsWith('.md')
+    && !gromaDirectories.some(directory => file.path.startsWith(`${directory}/assets/`)))
+  const markdown = new Map<string, string>()
+  await readBlobs(root, files, false, (file, content) => { markdown.set(file, content.toString('utf8')) })
+  return markdown
+}
+
+async function readBlobs(
+  repositoryRoot: string,
+  files: SnapshotFile[],
+  isolateGitEnv: boolean,
+  consume: (file: string, content: Buffer) => void | Promise<void>,
+): Promise<void> {
+  if (files.length === 0) return
   // `git cat-file --batch` answers each object id, in order, with this header line, the content, and a line feed.
   const header = (file: SnapshotFile) => `${file.objectId} blob ${file.size}\n`
   // The listing gave every size, so the length of each answer is known before it arrives.
@@ -341,14 +384,14 @@ async function writeSnapshotFiles(
         throw new Error(`Git has no content for ${file.path}`)
       }
       const content = answer.subarray(expected.length, expected.length + file.size)
-      await writeFile(snapshotLocation(snapshotRoot, file.path), content)
+      await consume(file.path, content)
       written += 1
     }
     if (written < files.length) {
       throw new Error((await new Response(child.stderr).text()).trim() || 'git cat-file ended early')
     }
   } finally {
-    // Git has already finished unless writing stopped early.
+    // Git has already finished unless reading stopped early.
     child.kill()
   }
 }

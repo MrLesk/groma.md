@@ -121,37 +121,36 @@ async function openWeb(options: WebStartOptions): Promise<void> {
   }
 }
 
-async function openTerminalMap(root: string): Promise<void> {
-  const { startTerminalViewer } = await import('./view-host.ts')
-  const viewer = await startTerminalViewer(root)
-  await viewer.closed
-}
-
 async function continueWhenReady(repositoryRoot: string, interactive: boolean): Promise<boolean> {
-  const door = await ensureInitialized({
-    repositoryRoot, interactive, opensViewer: true,
-  })
+  const door = await ensureInitialized({ repositoryRoot, interactive, opensViewer: true })
   if (door !== 'ready' && door !== 'declined') process.exitCode = 1
   return door === 'ready'
 }
 
-async function openTerminalView(target: string | undefined, plain: boolean, window: ListWindow): Promise<void> {
+async function openTerminalView(
+  target: string | undefined, plain: boolean, window: ListWindow, changed?: true | string[],
+): Promise<void> {
   const root = await resolveCommandRoot(process.cwd(), selectedInOption())
+  if (changed !== undefined) {
+    const commits = changed === true ? [] : changed
+    if (target || commits.length > 2) throw new Error('Use groma view --changed with zero, one or two commits.')
+    const { renderPlainChanges } = await import('./plain-world.ts')
+    console.log(await renderPlainChanges(root, window, commits[0], commits[1]))
+    return
+  }
   if (!await continueWhenReady(root, target === undefined && !plain)) return
   if (target) {
     const { renderPlainRecord } = await import('./plain-world.ts')
     const result = await renderPlainRecord(root, target, plain, window)
-    if (!result.ok) {
-      console.error(result.message)
-      process.exitCode = 1
-      return
-    }
+    if (!result.ok) throw new Error(result.message)
     process.stdout.write(result.text)
   } else if (plain) {
     const { renderPlainWorld } = await import('./plain-world.ts')
     console.log(await renderPlainWorld(root, window))
   } else {
-    await openTerminalMap(root)
+    const { startTerminalViewer } = await import('./view-host.ts')
+    const viewer = await startTerminalViewer(root)
+    await viewer.closed
   }
 }
 
@@ -323,7 +322,7 @@ program
   .hook('preAction', async (_, command) => {
     // First, so a mistyped command fails before anything runs or writes.
     if (command === program && program.args.length > 0) rejectUnknownCommand(program.args[0])
-    if (command.name() === 'init') return
+    if (command.name() === 'init' || (command.name() === 'view' && command.opts().changed !== undefined)) return
     const target = selectedInOption()
     // Leave selection errors to the command that normally reports them.
     const root = target
@@ -416,16 +415,18 @@ withListWindowOptions(program
   .command('view')
   .description('Open the terminal map or inspect saved architecture')
   .argument('[target]', 'element, group, flow or draft ID, or an exact source path for its owner and connections')
+  .option('--changed [commits...]', 'compare HEAD or one commit to the working tree, or compare two commits in order')
   .option('--plain', 'show the map overview, parts and connections, or numbered flow steps (default outside interactive terminals)')
   .option('--markdown', 'print the complete Markdown record for an ID (default with an ID in an interactive terminal)'))
   .action(async (target: string | undefined, options) => {
     try {
       const forcePlain = Boolean(program.opts().plain || options.plain)
+      if (options.markdown && options.changed) throw new Error('--markdown cannot be combined with --changed.')
       if (options.markdown && forcePlain) throw new Error('--markdown cannot be combined with --plain.')
       if (options.markdown && !target) throw new Error('--markdown requires a record ID.')
       const plain = forcePlain || (!options.markdown && !interactiveTerminal())
         || (target === undefined && listWindowRequested(options))
-      await openTerminalView(target, plain, parseListWindow(options, process.argv.slice(2)))
+      await openTerminalView(target, plain, parseListWindow(options, process.argv.slice(2)), options.changed)
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error))
       process.exitCode = 1

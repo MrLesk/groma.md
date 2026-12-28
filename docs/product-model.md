@@ -78,6 +78,13 @@ block opts that file out until the next setup.
    Unknown targets fail with a clear message, and loading
    fails when several elements share a file. These reads do not scan or change
    architecture.
+   `groma view --changed` asks core for the components and files that
+   changed between HEAD and the working tree. One commit selects a different
+   starting point. Two commits select both endpoints in the given order.
+   A component's saved description or other record change also counts.
+   A working-tree comparison includes untracked files unless Git ignores them
+   and explains unowned files as a file lookup does. A committed comparison
+   reports ownership from the two saved maps, independent of local settings.
    If the architecture directory, index, or project record is missing, `groma web`
    serves browser setup for the project name and architecture folder. Submitting
    setup initializes the project, scans automatically, and opens the map at the

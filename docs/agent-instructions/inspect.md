@@ -21,6 +21,7 @@ interactive terminal, use `--plain` for the same result. Otherwise a bare
 | `groma scan` | none | Scans the repository and updates the stored architecture. Prints `ok` and a summary, not the architecture. While no element has a description or an overview, a single scan ends with `First scan. Ask your coding agent to curate this architecture.` |
 | `groma find <words...>` | words about a feature | Finds elements and flows containing every word as a case-insensitive literal substring. Matches on ID or title rank first, then description or group name, then overview or flow actions. The last field needed determines rank. Ties sort by ID. Rows give the ID, kind, title, parent and first owned file, plus matching text when needed. Use `--max-count`, `--skip` or `--count`. No matches exits 1. A partial map can miss real code. |
 | `groma view` | none | Shows the project and complete levels of its parts with connections, actors, external systems, flows and drafts. On an uncurated first scan it reports containers and directs you to source files. |
+| `groma view --changed` | zero, one or two commits | Shows changed components and their files, then files without an owner. Defaults to HEAD against the working tree. One commit replaces HEAD. Two commits compare the first to the second. |
 | `groma view <id>` | an element or group ID | Shows its parts, files and connections. Open an ID with a part count to see what is inside. |
 | | a flow ID | Prints the flow's title, description, and overview, then its steps numbered in order. |
 | | a draft ID | Prints the whole page that `groma draft` takes back. |
@@ -28,6 +29,14 @@ interactive terminal, use `--plain` for the same result. Otherwise a bare
 | `groma view <id> --markdown` | an element, group, flow or draft ID | Prints the complete saved Markdown, including metadata and links. For a part, group or flow that exists only in a draft, this prints the draft page. |
 | `groma plugin list` | none | Lists the plugins `config.json` lists and whether this computer has them. |
 | `groma lint` | none | Lists broken file links and detached rows from saved Markdown, then possible duplicate logic from current scanner evidence. |
+
+For a review before committing, run `groma view --changed` or
+`groma view --changed HEAD~2`. Both include staged, unstaged and untracked
+files that Git does not ignore. To review a committed change independently
+of local edits, run `groma view --changed HEAD~1 HEAD`. A changed component
+record counts even when none of its files changed. Each component stays
+with its files when paging. `--count` counts components and unowned files.
+The command does not scan or refresh agent instructions.
 
 A trailing `draft:<draft-id>` marks a part, connection, or flow that only that
 draft plans, so no code for it exists yet. A relationship line reads

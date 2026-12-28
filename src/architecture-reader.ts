@@ -147,6 +147,10 @@ async function parseDocument(
 ): Promise<ArchitectureDocument> {
   const sourceFilename = filesystem.sourceFilename(relativeFilename)
   const source = await readMarkdown(filesystem, relativeFilename, onFilesystemAccess)
+  return parseStoredDocument(sourceFilename, source)
+}
+
+async function parseStoredDocument(sourceFilename: string, source: string): Promise<ArchitectureDocument> {
   let tree: Awaited<ReturnType<typeof parseArchitectureMarkdown>>
   try {
     tree = await parseArchitectureMarkdown(source)
@@ -204,13 +208,32 @@ async function readArchitecture(
   onFilesystemAccess?: FilesystemAccessHandler,
 ): Promise<ArchitectureRecords> {
   await requireGromaPackage(filesystem, onFilesystemAccess)
+  const filenames = (await listMarkdownFiles(filesystem, '', onFilesystemAccess)).filter(isRecord)
+  const parsed = await Promise.all(filenames.map(filename => parseDocument(filesystem, filename, onFilesystemAccess)))
+  return groupRecords(parsed, await readDraftRecords(filesystem, onFilesystemAccess))
+}
+
+function isRecord(filename: string): boolean {
+  return !rootDocuments.has(filename) && !isReservedDocument(filename)
+}
+
+/** The same records from the Markdown saved in a commit, with draft pages kept as text. */
+export async function savedRecords(markdown: ReadonlyMap<string, string>): Promise<ArchitectureRecords> {
+  const documents: Promise<ArchitectureDocument>[] = []
+  const drafts: DraftRecord[] = []
+  for (const [sourceFilename, source] of markdown) {
+    const filename = sourceFilename.slice(sourceFilename.indexOf('/') + 1)
+    if (!isRecord(filename)) continue
+    if (filename.startsWith('drafts/')) drafts.push({ sourceFilename, markdown: source })
+    else documents.push(parseStoredDocument(sourceFilename, source))
+  }
+  return groupRecords(await Promise.all(documents), drafts.filter(isDraftPage))
+}
+
+function groupRecords(parsed: ArchitectureDocument[], drafts: DraftRecord[]): ArchitectureRecords {
   const documents: ArchitectureDocument[] = []
   const flows: ArchitectureDocument[] = []
   const groups: ArchitectureDocument[] = []
-
-  const filenames = (await listMarkdownFiles(filesystem, '', onFilesystemAccess))
-    .filter(filename => !rootDocuments.has(filename) && !isReservedDocument(filename))
-  const parsed = await Promise.all(filenames.map(filename => parseDocument(filesystem, filename, onFilesystemAccess)))
   for (const document of parsed) {
     if (!isConcept(document.frontmatter)) continue
     const type = requireConceptType(document.frontmatter, document.sourceFilename)
@@ -219,5 +242,5 @@ async function readArchitecture(
     if (c4Kind(type) !== undefined) documents.push(document)
   }
 
-  return { documents, drafts: await readDraftRecords(filesystem, onFilesystemAccess), flows, groups }
+  return { documents, drafts, flows, groups }
 }

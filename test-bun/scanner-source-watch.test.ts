@@ -39,7 +39,7 @@ test.concurrent('an edit during the initial scan is collected after the initial 
       scannerIds: ['fixture'],
       useGitignore: true,
       watchesFile: file => file === 'source.fixture',
-      readersOfFile: async () => ({ readers: [], failures: [] }),
+      sourceReaders: async () => ({ byFile: new Map(), failures: [] }),
       async collectObservations(_root, files) {
         // The next scan must wait until the previous batch has been applied.
         expect(scans).toBe(folded)
