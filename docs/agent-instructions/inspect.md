@@ -24,7 +24,7 @@ interactive terminal, use `--plain` for the same result. Otherwise a bare
 | `groma view <id>` | an element or group ID | Shows its parts, files and connections. Open an ID with a part count to see what is inside. |
 | | a flow ID | Prints the flow's title, description, and overview, then its steps numbered in order. |
 | | a draft ID | Prints the whole page that `groma draft` takes back. |
-| `groma view <path>` | an exact repository-relative source file | Shows the owner, the file's incoming and outgoing connections across components, and the command for the owner's full record. Use `groma view <owner-id>` for the owner's relationships. |
+| `groma view <path>` | an exact repository-relative source file | Shows the owner's ID, kind, title and parent, plus its technology and description when set. Lists the file's incoming and outgoing connections across components and the command for the owner's full record. Use `groma view <owner-id>` for the owner's relationships. |
 | `groma view <id> --markdown` | an element, group, flow or draft ID | Prints the complete saved Markdown, including metadata and links. For a part, group or flow that exists only in a draft, this prints the draft page. |
 | `groma plugin list` | none | Lists the plugins `config.json` lists and whether this computer has them. |
 | `groma lint` | none | Lists broken file links and detached rows from saved Markdown, then possible duplicate logic from current scanner evidence. |

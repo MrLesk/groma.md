@@ -69,9 +69,9 @@ block opts that file out until the next setup.
    for a record ID in an interactive terminal.
    A group record includes its Members list, and a flow record includes its ordered Steps table. An exact
    repository-relative source file resolves the element whose `groma.code`
-   names it and returns that owner's ID, kind, title, and parent, the file
-   connections of map relationships, split into incoming and outgoing, and the
-   command that prints the owner's complete record. Rows between files of one
+   names it. It shows the owner's ID, kind, title and parent, plus its
+   technology and description when set. It lists the file's incoming and
+   outgoing connections and the command for the owner's complete record. Rows between files of one
    component are not listed. A draft ID always returns its whole page. For
    a part, group or flow that exists only in a draft, the plain view shows
    the plan on the map and `--markdown` returns the draft page.
