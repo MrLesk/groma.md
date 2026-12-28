@@ -18,7 +18,8 @@ test.concurrent('the Elixir scanner reads only the sources Mix compiles and give
     const { scanner, selected } = elixir
     const sources = [
       'apps/dynamic/src/plugin.ex', 'apps/shop/extra/audit.ex', 'apps/shop/lib/shop/application.ex',
-      'apps/shop/lib/shop/cli.ex', orders, wire, 'apps/tool/lib/tool/cli.ex', 'apps/tool/lib/tool/shape.ex',
+      'apps/shop/lib/shop/cli.ex', orders, wire, 'apps/tool/lib/tool/cli.ex', 'apps/tool/lib/tool/copies.ex',
+      'apps/tool/lib/tool/shape.ex',
     ]
     // Selected by the include list but compiled by no project: the umbrella root's lib and a template under priv.
     expect(selected).toEqual(expect.arrayContaining(['lib/stray.ex', 'apps/shop/priv/templates/report.ex']))
@@ -76,6 +77,35 @@ test.concurrent('Elixir functions are one operation per name and arity, and thei
       ['map', source.indexOf('Enum.map')], ['sum', source.indexOf('Enum.sum')], [undefined, source.indexOf('apply_discount(discount)')],
     ])
     expect(observation.invocations!.every(call => call.unresolved && call.targets.length === 0)).toBeTrue()
+  })
+}, 60000)
+
+test.concurrent('Elixir functions are compared by all their clauses, whatever the function and its variables are called', async () => {
+  await withFixture('elixir-mix', { elixir: buildPackage }, async (root, { elixir }) => {
+    const observation = await observe(root, elixir)
+    const compared = (name: string, arity = 2) =>
+      observation.operations!.find(operation => operation.name === `Tool.Copies.${name}/${arity}`)!
+    const first = compared('first')
+    // Both clauses, from the first line of the first to the last line of the second.
+    expect([first.startLine, first.endLine]).toEqual([2, 11])
+    expect(first.tokens).toEqual(compared('second').tokens)
+    expect(first.tokens).not.toEqual(compared('different').tokens)
+    expect(first.tokens).not.toEqual(compared('other_clause').tokens)
+    // A name in the pattern of `fn` is a variable of that clause, unless it is pinned.
+    expect(compared('declared').tokens).toEqual(compared('declared_again').tokens)
+    const pinned = compared('pinned')
+    expect(pinned.tokens).toEqual(compared('pinned_again').tokens)
+    expect(pinned.tokens).not.toEqual(compared('pinned_other').tokens)
+    // A bit-string size and a receive timeout read the parameter they name, and a bit-string type keeps its name.
+    const framed = compared('framed', 3)
+    for (const other of ['framed_size', 'framed_timeout', 'framed_bits']) {
+      expect(framed.tokens).not.toEqual(compared(other, 3).tokens)
+    }
+    const store = compared('store')
+    expect(store.tokens).toEqual(compared('store_again').tokens)
+    expect(store.tokens).not.toEqual(compared('remove').tokens)
+    // A delegate has no body to compare.
+    expect(compared('count', 1).tokens).toBeUndefined()
   })
 }, 60000)
 

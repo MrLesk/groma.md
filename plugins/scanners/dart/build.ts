@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 
 const execute = promisify(execFile)
 const root = fileURLToPath(new URL('./', import.meta.url))
-const sdkVersion = '3.13.6'
+const sdkVersion = '3.14.5'
 
 /** Build only: the native executable embeds analyzer and a Dart runtime, so scans need neither SDK nor dependencies. */
 export async function buildPackage(destination: string): Promise<void> {

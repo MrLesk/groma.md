@@ -23,11 +23,12 @@ async function commandFiles(root: string, declaration: string): Promise<string[]
  * manifest names, read only when it is among `files` too.
  */
 async function inventory(root: string, files: readonly string[]) {
-  const sources = files.filter(file => file.endsWith('.php'))
+  const isSource = (file: string) => file.endsWith('.php') || file.endsWith('.phtml')
+  const sources = files.filter(isSource)
   const manifests = files.filter(file => path.posix.basename(file) === 'composer.json')
   const commands = new Set<string>()
   for (const declaration of manifests) for (const file of await commandFiles(root, declaration)) commands.add(file)
-  for (const file of files.filter(file => commands.has(file) && !file.endsWith('.php'))) {
+  for (const file of files.filter(file => commands.has(file) && !isSource(file))) {
     if ((await readFile(path.join(root, file), 'utf8')).includes('<?php')) sources.push(file)
   }
   return { sources: sources.sort(), manifests }

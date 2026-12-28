@@ -53,14 +53,15 @@ public final class Main {
         Map<String, String> content = new LinkedHashMap<>();
         input.files.forEach((file, text) -> {
             String uri = root.resolve(file).toUri().toString();
-            sources.put(uri, new Source(file, text));
-            content.put(uri, text);
+            Source source = Source.read(file, text);
+            sources.put(uri, source);
+            content.put(uri, source.parserText());
         });
         var engine = Engine.create(root, content, input.copybookPaths);
         var mode = input.outline ? CopybookProcessingMode.SKIP : CopybookProcessingMode.ENABLED;
         for (var entry : sources.entrySet()) {
             if (!entry.getValue().file().toLowerCase(java.util.Locale.ROOT).matches(".*\\.(cbl|cob)$")) continue;
-            var result = engine.analyze(entry.getKey(), entry.getValue().text(), AnalysisConfig.defaultConfig(mode));
+            var result = engine.analyze(entry.getKey(), entry.getValue().parserText(), AnalysisConfig.defaultConfig(mode));
             checkDiagnostics(result);
             extract(entry.getKey(), result, input.outline);
         }
@@ -74,7 +75,9 @@ public final class Main {
             if (source == null) return;
             for (var item : items) {
                 String code = item.getCode() == null ? "COBOL_SYNTAX" : item.getCode().getLeft();
-                int line = item.getRange().getStart().getLine() + 1;
+                // The engine also marks each parent. The child's own diagnostic decides whether the scan fails.
+                if ("postprocessing.copybookHasErrors".equals(code)) continue;
+                int line = source.originalLine(item.getRange().getStart().getLine()) + 1;
                 boolean context = "missing copybook".equals(code) || "semantics.notDefined".equals(code);
                 if (item.getSeverity() == DiagnosticSeverity.Error && !context) {
                     failures.add(source.file() + ":" + line + ": " + item.getMessage());
@@ -117,8 +120,9 @@ public final class Main {
         }
         var literal = call.getDepthFirstStream().filter(node -> node instanceof SubroutineNameNode
             && node.getNearestParentByType(NodeType.SUBROUTINE).orElse(null) == call).findFirst();
-        String target = literal.map(node -> Source.unquote(sources.get(uri).text(node.getLocality()))).orElse(null);
+        var source = sources.get(uri);
+        String target = literal.map(node -> Source.unquote(source.text(node.getLocality()))).orElse(null);
         var start = call.getLocality().getRange().getStart();
-        calls.add(new Call(owner.id(), target, start.getLine() + 1, sources.get(uri).offset(start)));
+        calls.add(new Call(owner.id(), target, source.originalLine(start.getLine()) + 1, source.offset(start)));
     }
 }

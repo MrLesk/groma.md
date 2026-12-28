@@ -297,11 +297,15 @@ test.concurrent('Python rejects syntax and scope errors without returning partia
   } finally { await rm(temporary, { recursive: true, force: true }) }
 })
 
-test.concurrent('Python scans valid module-level await without executing it', async () => {
+test.concurrent('Python scans a lazy import and module-level await without executing either', async () => {
   const { root, temporary, scanner } = await fixture()
   try {
-    await writeFile(path.join(root, 'await.py'), 'async def main(): pass\nawait main()\n')
-    expect((await scanner.scan(root, {}, await pythonFiles(root)))!.files.some(file => file.file === 'await.py')).toBe(true)
+    const source = 'lazy import missing_module\nasync def main(): pass\nawait main()\n'
+    await writeFile(path.join(root, 'await.py'), source)
+    const observation = (await scanner.scan(root, {}, await pythonFiles(root)))!
+    expect(observation.files.some(file => file.file === 'await.py')).toBe(true)
+    const main = observation.operations!.find(operation => operation.file === 'await.py')
+    expect(main?.position).toBe(source.indexOf('async def main'))
   } finally { await rm(temporary, { recursive: true, force: true }) }
 })
 

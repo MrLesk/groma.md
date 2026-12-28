@@ -69,15 +69,22 @@ block opts that file out until the next setup.
    for a record ID in an interactive terminal.
    A group record includes its Members list, and a flow record includes its ordered Steps table. An exact
    repository-relative source file resolves the element whose `groma.code`
-   names it and returns that owner's ID, kind, title, and parent, the file
-   connections of map relationships, split into incoming and outgoing, and the
-   command that prints the owner's complete record. Rows between files of one
+   names it. It shows the owner's ID, kind, title and parent, plus its
+   technology and description when set. It lists the file's incoming and
+   outgoing connections and the command for the owner's complete record. Rows between files of one
    component are not listed. A draft ID always returns its whole page. For
    a part, group or flow that exists only in a draft, the plain view shows
    the plan on the map and `--markdown` returns the draft page.
    Unknown targets fail with a clear message, and loading
    fails when several elements share a file. These reads do not scan or change
    architecture.
+   `groma view --changed` asks core for the components and files that
+   changed between HEAD and the working tree. One commit selects a different
+   starting point. Two commits select both endpoints in the given order.
+   A component's saved description or other record change also counts.
+   A working-tree comparison includes untracked files unless Git ignores them
+   and explains unowned files as a file lookup does. A committed comparison
+   reports ownership from the two saved maps, independent of local settings.
    If the architecture directory, index, or project record is missing, `groma web`
    serves browser setup for the project name and architecture folder. Submitting
    setup initializes the project, scans automatically, and opens the map at the

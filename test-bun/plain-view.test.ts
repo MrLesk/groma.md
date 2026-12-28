@@ -58,9 +58,11 @@ test.concurrent('a file lists only the rows whose endpoint is that file, not the
 })
 
 test.concurrent('a file without relationship rows still answers with its owner and the owner record command', async () => {
-  const answer = await renderPlainRecord(plainViewFixture, 'src/routes/orders.ts', false, parseListWindow({}, []))
-  expect(answer.ok).toBe(true)
-  expect(answer.ok ? answer.text.trimEnd() : '').toEndWith('groma view orders --markdown')
+  const file = record(plainViewFixture, 'src/routes/orders.ts', false)
+  const text = await file({})
+  expect(blocks(text).filter(block => block.endsWith('\nnone recorded'))).toHaveLength(2)
+  expect(await file({ count: true })).toBe('0')
+  expect(text).toEndWith('groma view orders --markdown')
 })
 
 type Render = (input: ListWindowInput) => Promise<string>
@@ -95,6 +97,16 @@ async function expectPagesRejoin(render: Render, size: number, headBlocks: numbe
   expect(second.slice(0, headBlocks)).toEqual(complete.slice(0, headBlocks))
   expect([...first, ...second.slice(headBlocks)]).toEqual(complete)
 }
+
+test.concurrent('a source file shows only the technology and description its owner declares', async () => {
+  const orders = await record(plainViewFixture, 'src/orders.ts', false)({})
+  expect(orders).toContain('technology: TypeScript')
+  expect(orders).toContain('description: Processes')
+
+  const stock = await record(plainViewFixture, 'src/stock.ts', true)({})
+  expect(stock).not.toContain('technology:')
+  expect(stock).not.toContain('description:')
+})
 
 test.concurrent('consecutive overview pages print the complete answer once, in order', async () => {
   await expectPagesRejoin(overview(viewerViewFixture), 10, 2)

@@ -6,6 +6,12 @@ Feature: Scan this repository once
     And the command exits
     And the output does not include elements, IDs, or a machine-readable architecture
 
+  Scenario: Scan a PHP view
+    Given a .phtml template with PHP inside HTML
+    When someone scans the repository with the PHP scanner
+    Then the Code outline shows the PHP declarations at their template lines
+    And the template alone does not start an application
+
   Scenario: Observed match refreshes only code
     Given an observed component with a matching code reference
     When Groma folds that candidate

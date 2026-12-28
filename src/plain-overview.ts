@@ -8,6 +8,7 @@ import type { AnnotatedElement, ArchitectureGraph } from './types.ts'
 export interface PlainSection {
   title: string
   items: string[]
+  empty?: string
 }
 
 interface PlainAnswer {
@@ -22,16 +23,16 @@ function pageFits(text: string): boolean {
   return Buffer.byteLength(text) < 10_000 && text.split('\n').length <= 120
 }
 
-/** A title line, a separator as long as the title, then the lines, or `none` when there are none. */
-export function plainBlock(title: string, lines: readonly string[]): string {
-  return [title, '-'.repeat(title.length), ...(lines.length > 0 ? lines : ['none'])].join('\n')
+/** The empty message is shown in place of rows and never counts as an item. */
+export function plainBlock(title: string, lines: readonly string[], empty = 'none'): string {
+  return [title, '-'.repeat(title.length), ...(lines.length > 0 ? lines : [empty])].join('\n')
 }
 
 /**
  * A page is its slice of the complete answer, so consecutive pages print every item, empty section and
  * tail once, in order. The head prints on every page. The sections share one window over their items in
  * order: a section prints on the pages holding its first position or any of its items, so an empty
- * section prints `none` on the page holding the item after it, and the tail prints on the page holding
+ * section prints its message on the page holding the item after it, and the tail prints on the page holding
  * the last item. A cut page ends with the footer naming the following items.
  */
 export function pagedAnswer(answer: PlainAnswer, window: ListWindow, firstPageSize?: number): string {
@@ -75,7 +76,7 @@ function answerText(answer: PlainAnswer, window: ListWindow): string {
     position += section.items.length
     const items = page.items.filter(entry => entry.index === index).map(entry => entry.item)
     const shown = items.length > 0 || holds(start)
-    return shown ? [plainBlock(section.title, items)] : []
+    return shown ? [plainBlock(section.title, items, section.empty)] : []
   })
   const tail = holds(Math.max(0, answer.tailAfter ?? page.total)) ? answer.tail ?? [] : []
   const footer = listWindowFooter(page, window.command)

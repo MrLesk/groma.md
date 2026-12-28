@@ -9,6 +9,13 @@ Feature: Inspect an Elixir application with Phoenix and Ash
     And each project that declares an application callback or an escript supplies one execution entry
     And scanning does not run Elixir or Mix or install application dependencies
 
+  Scenario: Find Elixir functions that repeat each other
+    Given an Elixir module with a function, and another function that differs only in its name and its variable names
+    And the Elixir scanner is installed and enabled
+    When a developer scans the repository
+    Then both functions supply the same compared tokens for all their clauses
+    And a function that calls something else or matches another pattern supplies different tokens
+
   Scenario: Trace a browser request to the Phoenix action that answers it
     Given a Phoenix router with scopes, resources, LiveView routes and a browser client
     When a developer scans the repository with the Elixir and JavaScript scanners
