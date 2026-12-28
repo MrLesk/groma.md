@@ -1,6 +1,6 @@
 # PHP scanner
 
-The PHP scanner reads `.php` files, including PHP embedded in HTML. It also
+The PHP scanner reads `.php` and `.phtml` files, including PHP embedded in HTML. It also
 reads extensionless PHP commands named by a Composer `bin` or direct `php`
 script when the file contains a PHP opening tag. It does not require
 Composer, PHP, WordPress, project dependencies, or application execution.
@@ -46,7 +46,7 @@ expose file ownership without adding a new architecture level or stored graph.
 Repeated scans preserve one physical owner and authored architecture. The
 package's default [include and exclude lists](../index.md#selecting-source-files)
 decide which files the scanner reads. The include list names PHP source and
-Composer manifests, `**/*.php` and `**/composer.json`, and the paths where
+Composer manifests, `**/*.php`, `**/*.phtml` and `**/composer.json`, and the paths where
 Composer projects keep their commands, `**/bin/*` and `**/artisan`, such as a
 package `bin`, Symfony's `bin/console` and Laravel's `artisan`. A command that a
 manifest names elsewhere is read only after its path is added to the include

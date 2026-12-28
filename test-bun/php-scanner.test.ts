@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { CodeSymbol, ScannerPlugin } from '@groma/scanner'
@@ -60,6 +60,26 @@ test.concurrent('packaged PHP discovers source without Composer and reports exac
     const curated = await loadAnnotatedArchitecture(root)
     expect((await reconcileScanObservations(root, [scan])).created).toBe(0)
     expect(await loadAnnotatedArchitecture(root)).toEqual(curated)
+  } finally { await rm(temporary, { recursive: true, force: true }) }
+})
+
+test.concurrent('a PHP view alone discovers the scanner and keeps its embedded code at .phtml positions', async () => {
+  const { temporary, root, scanner } = await setup()
+  try {
+    const file = 'view.phtml'
+    await rm(path.join(root, 'plugin.php'))
+    await rename(path.join(root, 'view.php'), path.join(root, file))
+    const source = await readFile(path.join(root, file), 'utf8')
+    const discovery = await discoverScanners(root)
+    expect(discovery.findings.some(finding => finding.file === file && finding.technology === 'php')).toBeTrue()
+    const files = await phpFiles(root)
+    expect(await scanner.listSourceFiles!(root, {}, files)).toEqual([file])
+    const scan = (await scanner.scan(root, {}, files))!
+    const call = scan.invocations!.find(call => call.position === source.indexOf('strtoupper'))!
+    expect(scan.operations!.find(operation => operation.id === call.source)?.file).toBe(file)
+    expect(scan.entryPoints ?? []).toHaveLength(0)
+    const outline = await scanner.readCodeStructure!(root, [{ file, symbols: [] }])
+    expect(outline[0]!.declarations).toMatchObject([{ name: 'renderItems', line: 3 }])
   } finally { await rm(temporary, { recursive: true, force: true }) }
 })
 
