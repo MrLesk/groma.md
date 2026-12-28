@@ -260,3 +260,9 @@ facts can derive a row and that uncertainty blocks false rows.
 These checks qualify the documented extraction subset and its core integration.
 They do not establish complete Ruby metaprogramming support, every client-library
 API, the application's runtime route table, or runtime network behavior.
+
+## ERB qualification
+
+`test-bun/ruby-erb.test.ts` builds the package and verifies ERB selection, declarations and original source positions, outlines, cross-tag blocks, comments and escaped tags. It also checks that templates supply no launch evidence or compared-body tokens. Run it with the packaged regression checks above.
+
+The local package scanned 91 ERB templates in NomadNest on 29 October 2026. Each template retained unique source ownership, and a repeat scan created no additional records. Render relationships, partial lookup and Hotwire ownership were not inferred.
