@@ -5,6 +5,7 @@ import path from 'node:path'
 import { type AddInput, writes } from '../src/authoring.ts'
 import { annotateArchitecture, loadAnnotatedArchitecture } from '../src/core.ts'
 import { loadArchitecture } from '../src/architecture-reader.ts'
+import type { StructuralResult } from '../src/curate.ts'
 import { findRecords } from '../src/search.ts'
 import { parseListWindow } from '../src/list-window.ts'
 import type { ListWindowInput } from '../src/list-window.ts'
@@ -59,7 +60,7 @@ test.concurrent('a file lists only the rows whose endpoint is that file, not the
 test.concurrent('a file without relationship rows still answers with its owner and the owner record command', async () => {
   const answer = await renderPlainRecord(plainViewFixture, 'src/routes/orders.ts', false, parseListWindow({}, []))
   expect(answer.ok).toBe(true)
-  expect(answer.ok ? answer.text.trimEnd() : '').toEndWith('groma view orders')
+  expect(answer.ok ? answer.text.trimEnd() : '').toEndWith('groma view orders --markdown')
 })
 
 type Render = (input: ListWindowInput) => Promise<string>
@@ -160,10 +161,11 @@ function stepLines(text: string): string[] {
   return steps === undefined ? [] : steps.split('\n').slice(2)
 }
 
-test.concurrent('a plain flow numbers its resolved steps in order and keeps the numbers on a later page', async () => {
+test.concurrent('a non-interactive flow view numbers the steps unless the full Markdown is requested', async () => {
   await withFixture(fixture, async root => {
-    const flow = record(root, 'process-request', true)
-    const text = await flow({})
+    const cli = path.resolve(import.meta.dir, '../src/cli.ts')
+    const view = (...args: string[]) => Bun.$`${process.execPath} ${cli} view process-request ${args}`.cwd(root).quiet().text()
+    const text = (await view()).trimEnd()
     expect(text).not.toStartWith('---')
     expect(text).not.toContain('.md')
     expect(blocks(text)[0]).toContain('description: Complete two units of requested work.')
@@ -173,8 +175,9 @@ test.concurrent('a plain flow numbers its resolved steps in order and keeps the 
       '3. worker -> entry | Report progress',
       '4. entry -> worker | Run the second unit',
     ])
-    expect(stepLines(await flow({ skip: '2', maxCount: '1' }))).toEqual(['3. worker -> entry | Report progress'])
-    expect(await record(root, 'process-request', false)({})).toStartWith('---')
+    expect(stepLines(await view('--plain', '--skip', '2', '--max-count', '1'))).toEqual(['3. worker -> entry | Report progress'])
+    const markdown = await readFile(path.join(root, 'groma/flows/process-request.md'), 'utf8')
+    expect(await view('--markdown')).toBe(markdown)
   })
 })
 
@@ -259,11 +262,43 @@ test.concurrent('flows saved in nested superprojects read at the outer root unde
   }
 })
 
-test.concurrent('a draft summary pages the elements it touches', async () => {
-  const draft = record(plainViewFixture, 'next', false)
-  const complete = blocks(await draft({}))
-  const total = Number(await draft({ count: true }))
-  expect(total).toBe(1)
-  const pastEnd = await draft({ skip: '1' })
-  expect(blocks(pastEnd)).toEqual(complete.slice(0, -1))
+const backInStock = `---
+title: Back in stock
+---
+
+Buyers hear when goods are back.
+
+## Parts
+
+- [Api](api)
+  - **Alerts** (component): Tells the buyer when goods are back
+- **Mail service** (external system)
+
+## Connections
+
+- [Stock](stock) → Alerts: Reports new goods
+- Alerts → Mail service (HTTPS): Sends the alert
+
+## Flow: Goods are back
+
+1. [Stock](stock) → Alerts: Reports the goods
+`
+
+test.concurrent('plain views mark what only a draft plans, and a draft prints as the page that stores it', async () => {
+  await withFixture(plainViewFixture, async root => {
+    const { id } = await writes.draft(root, backInStock) as StructuralResult
+    const lines = (await overview(root)({})).split('\n').map(line => line.trim())
+    expect(lines.filter(line => line.endsWith(`draft:${id}`)).map(line => line.split('  ')[0])).toEqual([
+      'alerts', 'mail-service', 'shop -> mail-service | Sends the alert | HTTPS', 'goods-are-back',
+    ])
+    expect(lines).toContain(`${id}  Back in stock  waiting for approval`)
+    await writes.approve(root, { id })
+    expect((await overview(root)({})).split('\n')).toContain(`${id}  Back in stock  approved, 0 of 1 discovered`)
+
+    const page = await readFile(path.join(root, `groma/drafts/${id}.md`), 'utf8')
+    expect(await record(root, id, true)({})).toBe(page.trimEnd())
+    // A planned part and a planned flow have no record of their own.
+    for (const target of [id, 'alerts', 'goods-are-back']) expect(await record(root, target, false)({})).toBe(page.trimEnd())
+    expect(await record(root, 'alerts', true)({})).toContain(`stock -> alerts | Reports new goods  draft:${id}`)
+  })
 })

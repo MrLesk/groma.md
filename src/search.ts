@@ -1,7 +1,7 @@
 import Fuse from 'fuse.js/basic'
 
 import { compareSemanticElements } from './element-order.ts'
-import type { AnnotatedElement, ArchitectureGraph } from './types.ts'
+import type { AnnotatedElement, AnnotatedGroup, ArchitectureGraph } from './types.ts'
 
 export interface ArchitectureSearchResult {
   element: AnnotatedElement
@@ -22,7 +22,7 @@ export interface ArchitectureSearch {
 export const fuzzyMatching = { threshold: 0.35, ignoreLocation: true, includeScore: true } as const
 
 /** Gives each of `elements` its ancestor titles, from the architecture root to the element's parent. */
-export function ancestorPaths(elements: readonly AnnotatedElement[]): (element: AnnotatedElement) => string[] {
+function ancestorPaths(elements: readonly AnnotatedElement[]): (element: AnnotatedElement) => string[] {
   const byId = new Map(elements.map(element => [element.representationId, element]))
   return element => {
     const path: string[] = []
@@ -63,6 +63,41 @@ export function createArchitectureSearch(
         path: item.path,
         score: score!,
       }))
+    },
+  }
+}
+
+export interface GroupSearchResult {
+  group: AnnotatedGroup
+  /** Ancestor titles from the architecture root to the container of the group's members. */
+  path: readonly string[]
+  score: number
+}
+
+/**
+ * Finds stored groups by title and id, each with the path to its container. All members of a group have the same
+ * container (docs/component-markdown.md, Groups), so the path of the first member is the group's.
+ */
+export function createGroupSearch(
+  groups: readonly AnnotatedGroup[],
+  elements: readonly AnnotatedElement[],
+): { find(query: string): GroupSearchResult[] } {
+  const pathOf = ancestorPaths(elements)
+  const records = groups.map(group => {
+    const member = elements.find(element => element.group === group.id)
+    return { group, path: member === undefined ? [] : pathOf(member) }
+  })
+  const fuse = new Fuse(records, {
+    ...fuzzyMatching,
+    keys: [
+      { name: 'group.title', weight: 0.7 },
+      { name: 'group.id', weight: 0.3 },
+    ],
+  })
+  return {
+    find(query) {
+      const pattern = query.trim()
+      return pattern.length === 0 ? [] : fuse.search(pattern).map(({ item, score }) => ({ ...item, score: score! }))
     },
   }
 }

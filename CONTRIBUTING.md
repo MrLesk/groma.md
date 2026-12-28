@@ -6,7 +6,7 @@ Thank you for helping build groma.md. This guide takes you from a fresh checkout
 
 Read the [groma.md manifesto](MANIFESTO.md) to understand the product principles, then use the
 [documentation index](docs/index.md) to find the contract or product flow relevant to your change. Architecture Markdown
-is the source of truth for what groma.md represents and shows. It follows groma.md's strict OKF v0.2 architecture profile;
+is the source of truth for what groma.md represents and shows. It follows groma.md's strict OKF v0.3 architecture profile;
 the [component Markdown contract](docs/component-markdown.md) defines its reserved files, metadata, body, and
 relationships.
 
@@ -14,7 +14,7 @@ Keep each contribution focused on one approved outcome and one supported example
 
 ## Set up the repository
 
-Developing groma.md requires Bun 1.4.4 or newer and Node.js 26.12.1 or newer. Published macOS binaries are Apple Silicon only; Intel Macs are not a supported architecture.
+Developing groma.md requires Bun 1.4.4 or newer and Node.js 24 or newer. Published macOS binaries are Apple Silicon only; Intel Macs are not a supported architecture.
 
 ```sh
 bun install
@@ -34,10 +34,9 @@ Biome applies its recommended lint rules and reports cognitive complexity above 
 cleanup work; do not add new ones. Biome formatting and import assist are disabled, so keep the surrounding file style
 when making changes.
 
-`bun install` applies the checked-in Parcel Watcher patch. It makes native binding imports explicit so Bun can embed
-them in a single-file bytecode executable; development and compiled builds use the same package loader. When updating
-Parcel, review the patch against its platform packages and run `bun test test-bun/parcel-bytecode.test.ts`. This test
-receives native file events in both source mode and a compiled executable with no accompanying source or dependencies.
+`bun install` applies the Parcel Watcher patch so Bun can embed native bindings in the executable.
+When updating Parcel, review the patch against its platform packages. Run `bun test/fixtures/parcel-watch/probe.ts`
+to check native file events. Then verify that the standalone map refreshes when a watched file changes.
 
 ## Repository structure
 
@@ -55,12 +54,29 @@ The repository uses Bun workspaces. The directory names describe responsibility:
 
 ## Build and release versions
 
-Build a single-file executable with Bun 1.4.4 bytecode:
+Use these commands to build a standalone executable and check its version.
 
 ```sh
 bun run build
 ./dist/groma --version
 ```
+
+Groma uses bytecode so Bun can compile [WebAssembly loaded at runtime](https://bun.com/docs/compiler/compatibility#webassembly)
+by installed scanners such as Python. An ahead-of-time build interprets those modules and slows scans.
+
+Bun 1.5 builds [trim](https://bun.com/docs/compiler/size) four tools from the executable. These are the
+ahead-of-time compiler, type checker, formatter and linter. Keep the Bun command line because Groma uses
+it to look up and install scanner packages with the user's registry settings.
+
+Run `bun test test-bun/compiled-scanner.test.ts` to verify local scanner dependencies and the embedded guide.
+To verify a registry install using the built binary, run this check against the local test registry.
+
+```sh
+GROMA_TEST_CLI=dist/groma bun test test-bun/scanner-installation.test.ts --test-name-pattern '^packaged Groma'
+```
+
+On pull requests, the `release-build` job in the [CI workflow](.github/workflows/ci.yml) builds each release
+executable on its release runner the way the release workflow does and runs the `packaged Groma` checks against it.
 
 Windows produces `dist/groma.exe`. Pass an output path after `bun run build` to choose a different location.
 The compiled executable embeds the browser renderer, dependency credit files, and the agent guide under `docs/` as asset directories (resolved through `compiledAsset` in `src/compiled-asset.ts` using `Bun.isStandaloneExecutable`), so it does not read those from the source checkout or run a bundler at runtime.
@@ -77,6 +93,35 @@ After every successful groma.md release, update the `groma-version` default in
 [Action release checklist](https://github.com/MrLesk/groma.md-action/blob/main/CONTRIBUTING.md#releases). This final release step verifies the new
 groma.md version in the Action, publishes an approved Action release, and updates its major-version pointer. It is manual;
 groma.md's release workflow does not update the Action repository.
+
+### macOS release signing
+
+Publishing the Apple Silicon CLI, including a manual `cli_release: publish` run, requires Apple credentials.
+Pull requests, scanner builds and `cli_release: check` run without them.
+[Release](.github/workflows/release.yml) runs [the signing script](scripts/sign-macos.sh) before uploading
+the binary used by both npm and GitHub. Apple must accept the submission and the signed CLI must launch.
+The ZIP is only for submission. macOS looks up the ticket online because
+[Apple cannot attach a ticket to a standalone executable](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
+
+1. Create a GitHub Actions environment named `macos-signing` in the repository settings.
+   Under **Deployment branches and tags**, select **Selected branches and tags** and allow only the tag pattern `v*.*.*`.
+2. In Xcode, use **Settings → Apple Accounts → Manage Certificates** to create or select a
+   [Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/).
+   Export it with its private key as a password-protected `.p12`.
+3. In [App Store Connect](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api),
+   open **Users and Access → Integrations → App Store Connect API → Team Keys**. Generate a key with the
+   **Developer** role. Save the `.p8` download, Key ID and Issuer ID. Keep both files outside the checkout.
+4. Set the five environment secrets from a Mac. Replace the file paths below. The last three commands
+   prompt for the export password, Key ID and Issuer ID.
+
+```sh
+repo=MrLesk/groma.md
+base64 -i /path/to/certificate.p12 | gh secret set APPLE_CERTIFICATE_BASE64 -R "$repo" --env macos-signing
+base64 -i /path/to/AuthKey_KEYID.p8 | gh secret set APPLE_NOTARY_KEY_BASE64 -R "$repo" --env macos-signing
+gh secret set APPLE_CERTIFICATE_PASSWORD -R "$repo" --env macos-signing
+gh secret set APPLE_NOTARY_KEY_ID -R "$repo" --env macos-signing
+gh secret set APPLE_NOTARY_ISSUER_ID -R "$repo" --env macos-signing
+```
 
 ## PR architecture comparisons
 

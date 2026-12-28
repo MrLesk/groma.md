@@ -3,10 +3,16 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
-import { DETAILS_PANE_WIDTH, HIERARCHY_PANE_WIDTH, type PaneVisibility } from '../src/viewers/tui/layout.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
+import { buildArchitectureModel } from '../src/architecture-model.ts'
+import { architectureElementPath } from '../src/architecture-path.ts'
+import { loadArchitecture } from '../src/architecture-reader.ts'
+import { renderArchitectureDocument, writeDocument } from '../src/markdown-emitter.ts'
+import { kebabCase } from '../src/naming.ts'
+import { measuredSheetScene } from '../src/sheet/scene.ts'
+import type { SheetScene } from '../src/sheet/types.ts'
 import type { TerminalViewModel } from '../src/viewers/tui/model.ts'
 import type {
+  AnnotatedArchitectureModel,
   AnnotatedGroup,
   ArchitectureWorld,
   ArchitectureFlow,
@@ -26,6 +32,18 @@ export async function mountProjects(folder: string, projects: readonly string[])
   await writeFile(path.join(folder, 'groma/config.json'), JSON.stringify({ projects }))
 }
 
+/** Stores a part that exists, as a scan would leave it, and returns its ID. */
+export async function storeElement(
+  root: string, { kind, name, parent, overview = '' }: { kind: 'system' | 'container' | 'component'; name: string; parent?: string; overview?: string },
+): Promise<string> {
+  const { elements } = buildArchitectureModel((await loadArchitecture(root)).documents)
+  const parentSourceFilename = elements.find(element => element.id === parent)?.sourceFilename
+  const id = kebabCase(name)
+  const filename = architectureElementPath({ root: 'groma', kind, id, ...(parentSourceFilename === undefined ? {} : { parentSourceFilename }) })
+  await writeDocument(root, filename, renderArchitectureDocument({ id, kind, name, overview, ...(parent === undefined ? {} : { parent }) }))
+  return id
+}
+
 /** Even architecture reads create a project lock, so keep them out of shared fixture sources. */
 export async function withFixture<T>(source: string, read: (root: string) => Promise<T>): Promise<T> {
   const root = await mkdtemp(path.join(tmpdir(), 'groma-fixture-'))
@@ -35,7 +53,6 @@ export async function withFixture<T>(source: string, read: (root: string) => Pro
   } finally { await rm(root, { recursive: true, force: true }) }
 }
 
-export const fixtureRoot = path.join(repositoryRoot, 'test', 'fixtures', 'core-view')
 export const okfFixtureRoot = path.join(repositoryRoot, 'test', 'fixtures', 'validate')
 export const containersFixtureRoot = path.join(
   repositoryRoot,
@@ -64,26 +81,8 @@ export const openclawFixtureRoot = path.join(
 
 export { loadTerminalModel as terminalModel } from '../src/view-host.ts'
 
-/** Where the screen puts its panes at a terminal size: one row above and below, the frames, and the recap row. */
-export function paneLayout(width: number, height: number, panes: PaneVisibility = { hierarchy: true, details: true }) {
-  const body = { y: 2, height: Math.max(1, height - 4) }
-  const detailsWidth = panes.details ? DETAILS_PANE_WIDTH : 0
-  const hierarchy = { x: 0, ...body, width: panes.hierarchy ? HIERARCHY_PANE_WIDTH : 0 }
-  const details = { x: Math.max(hierarchy.width, width - detailsWidth), ...body, width: detailsWidth }
-  const map = { x: hierarchy.width, ...body, width: Math.max(3, details.x - hierarchy.width) }
-  return {
-    header: { x: 0, y: 1, width, height: 1 },
-    hierarchy,
-    map,
-    mapViewport: { x: map.x + 1, y: map.y + 1, width: Math.max(1, map.width - 2), height: Math.max(1, map.height - 3) },
-    details,
-    footer: { x: 0, y: height - 2, width, height: 1 },
-  }
-}
-
-export function mapViewportOf(size: { width: number; height: number }): Bounds {
-  return paneLayout(size.width, size.height).mapViewport
-}
+/** A terminal of an ordinary size, for the tests that do not depend on it. */
+export const SCREEN = { width: 120, height: 36 }
 
 export function box(
   id: string,
@@ -121,8 +120,9 @@ export function navigationWorld(): ArchitectureWorld & TerminalViewModel {
     parent: 'observed:zeta',
     children: ['observed:pfar'],
   })
-  const world: ArchitectureWorld = {
+  const world = {
     flows: [],
+    drafts: [],
     bounds: { x: 0, y: 0, width: 180, height: 70 },
     relationships: [],
     groups: [],
@@ -153,7 +153,12 @@ export function navigationWorld(): ArchitectureWorld & TerminalViewModel {
       }),
     ],
   }
-  return { ...world, drafts: [], sheet: sheetScene(world) }
+  return { ...world, sheet: sheetScene(world) }
+}
+
+/** The shared sheet of a world with its routes, as the web map draws it. */
+export function sheetScene(world: AnnotatedArchitectureModel): SheetScene {
+  return measuredSheetScene(world).scene
 }
 
 /** One group for every group id the boxes name, titled by that id. */
@@ -161,20 +166,21 @@ function groupsNamedBy(elements: readonly { group?: string }[]): AnnotatedGroup[
   return [...new Set(elements.flatMap(element => element.group ?? []))].map(id => ({ id, title: id, overview: '' }))
 }
 
-/** A world of hand-built boxes with no layout bounds of its own. */
+/** A world of hand-built boxes with no layout bounds of its own, for either viewer: its sheet has the web map's routes. */
 export function worldOf(
   elements: WorldElement[],
   relationships: WorldRelationship[] = [],
   flows: ArchitectureFlow[] = [],
-): ArchitectureWorld & TerminalViewModel {
-  const world: ArchitectureWorld = {
+): ArchitectureWorld & TerminalViewModel & { sheet: SheetScene } {
+  const world = {
     bounds: { x: 0, y: 0, width: 1, height: 1 },
+    drafts: [],
     elements,
     groups: groupsNamedBy(elements),
     relationships,
     flows,
   }
-  return { ...world, drafts: [], sheet: sheetScene(world) }
+  return { ...world, sheet: sheetScene(world) }
 }
 
 /** An observed relationship between two boxes, by id. */

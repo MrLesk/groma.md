@@ -15,7 +15,7 @@ export async function buildPackage(destination: string): Promise<void> {
     target: 'bun', format: 'esm', naming: 'index.js',
   })
   if (!built.success) throw new Error(built.logs.join('\n'))
-  const runtime = require.resolve('web-tree-sitter/tree-sitter.wasm')
+  const runtime = require.resolve('web-tree-sitter/web-tree-sitter.wasm')
   const grammar = path.dirname(require.resolve('@davisvaughan/tree-sitter-r/package.json'))
   await cp(runtime, path.join(dist, 'tree-sitter.wasm'))
   await cp(path.join(grammar, 'tree-sitter-r.wasm'), path.join(dist, 'tree-sitter-r.wasm'))

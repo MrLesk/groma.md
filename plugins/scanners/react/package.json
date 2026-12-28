@@ -54,7 +54,7 @@
     "typescript": "6.0.3"
   },
   "devDependencies": {
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.4",
     "react": "19.3.1"
   },
   "description": "Complementary React framework evidence; a dependency declaration does not verify runtime use."

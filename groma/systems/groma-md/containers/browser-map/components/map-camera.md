@@ -19,6 +19,9 @@ groma:
       file: src/viewers/web/iso/camera/layer.ts
     - scanner: typescript
       file: src/viewers/web/iso/camera/session.ts
+    - scanner: typescript
+      file: src/viewers/web/iso/camera/focus.ts
+      symbol: createCameraFocus
   color: orange
   icon: camera
 description: Fits, pans and zooms the browser map camera
@@ -31,5 +34,5 @@ Fits, pans, and zooms the map. Handles pointer input and moves the camera with t
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
 | [src/viewers/web/iso/camera/layer.ts](../../../../../../src/viewers/web/iso/camera/layer.ts) | [src/viewers/web/iso/painting/map.ts](../../../../../../src/viewers/web/iso/painting/map.ts) | Invokes supplied callbacks: drawCamera, moveStarted, settled | typescript |
-| [src/viewers/web/iso/camera/pointer.ts](../../../../../../src/viewers/web/iso/camera/pointer.ts) | [src/viewers/web/render.ts](../../../../../../src/viewers/web/render.ts) | Invokes supplied callbacks: editProject, orbit, orbiting, select | typescript |
+| [src/viewers/web/iso/camera/pointer.ts](../../../../../../src/viewers/web/iso/camera/pointer.ts) | [src/viewers/web/render.ts](../../../../../../src/viewers/web/render.ts) | Invokes supplied callbacks: orbit, orbiting, select, tool | typescript |
 | [src/viewers/web/iso/camera/session.ts](../../../../../../src/viewers/web/iso/camera/session.ts) | [src/viewers/web/render.ts](../../../../../../src/viewers/web/render.ts) | Invokes supplied callbacks: bounds, focus, frame, move | typescript |

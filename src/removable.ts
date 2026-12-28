@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
-import type { ArchitectureElement, ArchitectureGraph, RelationshipConnection } from './types.ts'
+import { draftNeeding } from './drafts/part-ids.ts'
+import type { AnnotatedArchitectureModel, AnnotatedElement, ArchitectureElement, ArchitectureGraph } from './types.ts'
 
 /** Whether a repository has source files checked out on disk rather than an architecture-only bundle. */
 export function hasCheckedOutSourceTree(
@@ -28,30 +29,25 @@ export function isStaleRelationshipEndpoint(
  * Why a relationship row cannot be removed right now, or undefined when the verb would succeed.
  *
  * - A flow that steps through the relationship keeps it.
- * - A planned row is a proposal a person may withdraw.
  * - A row whose file endpoint has no owner or is missing from a checked-out source tree is stale, so a person may remove it.
  * - A current row between live owned source files stays: the next scan would derive it again.
  * - A current row with a virtual component at one end has no source behind it, so a person removes it.
  *   That is also what frees the component for removal.
  */
 export function relationshipRemovalBlocker(
-  row: RelationshipConnection,
   hasVirtualEnd: boolean,
   flowIds: readonly string[],
   hasStaleEnd = false,
 ): string | undefined {
   if (flowIds.length > 0) return `cannot remove relationship: used by flows ${flowIds.join(', ')}`
-  const planned = row.authored && row.status === 'draft'
-  if (!planned && !hasVirtualEnd && !hasStaleEnd) {
-    return 'only draft relationships, stale relationships, and relationships with a virtual component can be removed'
+  if (!hasVirtualEnd && !hasStaleEnd) {
+    return 'only stale relationships and relationships with a virtual component can be removed'
   }
   return undefined
 }
 
-/** Why an element cannot be removed right now, or undefined when the verb would succeed. */
-export function removalBlocker(graph: ArchitectureGraph, id: string): string | undefined {
-  const element = graph.elements.find(candidate => candidate.id === id)
-  if (element === undefined) return `unknown id "${id}"`
+function elementRemovalBlocker(graph: ArchitectureGraph, element: AnnotatedElement): string | undefined {
+  const { id } = element
   if (element.origin === 'observed' && element.kind !== 'actor' && !element.external && element.code.length > 0) {
     return `${id} is found by the scanner; remove its code or combine it instead`
   }
@@ -69,13 +65,13 @@ export function removalBlocker(graph: ArchitectureGraph, id: string): string | u
   return undefined
 }
 
-/** A draft record leaves only once no ghost belongs to it; the stable parts it touched just lose the tag. */
-export function draftRemovalBlocker(graph: ArchitectureGraph, draft: string): string | undefined {
-  const ghosts = graph.elements
-    .filter(element => element.origin === 'draft' && element.draft === draft)
-    .map(element => element.id)
-  if (ghosts.length > 0) {
-    return `cannot remove ${draft}: ghosts ${ghosts.join(', ')} still belong to it`
-  }
-  return undefined
+/** Why an element or a group cannot be removed right now, or undefined when the verb would succeed. */
+export function removalBlocker(world: AnnotatedArchitectureModel, id: string): string | undefined {
+  const element = world.elements.find(candidate => candidate.id === id)
+  if (element === undefined && !world.groups.some(group => group.id === id)) return `unknown id "${id}"`
+  // The components of a group stay when it goes, so only a draft can keep it.
+  const blocker = element === undefined ? undefined : elementRemovalBlocker(world, element)
+  if (blocker !== undefined) return blocker
+  const draft = draftNeeding(id, world.drafts)
+  return draft === undefined ? undefined : `cannot remove ${id}: the draft ${draft.id} names it`
 }

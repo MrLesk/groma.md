@@ -88,15 +88,17 @@ export async function initializeGroma(
 
   const status = await filesystem.withAccess(async () => {
     const current = await existingProjectProfile(filesystem)
-    const status = current === undefined ? 'initialized' : current.title === projectName ? 'unchanged' : 'updated'
+    const renamed = current !== undefined && current.title !== projectName
     if (current === undefined) {
       await filesystem.write('project.md', await renderProjectProfile({ title: projectName, overview: `Architecture for ${projectName}.` }))
       await recordDefaultWebHost(repositoryRoot)
-    } else if (status === 'updated') {
+    } else if (renamed) {
       await saveProjectProfile(repositoryRoot, { ...current, title: projectName })
     }
     await filesystem.refreshIndex()
-    return status
+    const upgraded = await filesystem.upgradeOkfVersion()
+    if (current === undefined) return 'initialized'
+    return renamed || upgraded ? 'updated' : 'unchanged'
   })
   await initializeAgentInstructions(repositoryRoot)
 

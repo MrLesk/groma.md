@@ -1,6 +1,6 @@
 {
   "name": "@groma/scanner-cpp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": false,
   "type": "module",
   "license": "MIT",
@@ -55,7 +55,7 @@
   },
   "dependencies": {
     "@groma/scanner": "workspace:*",
-    "web-tree-sitter": "0.27.1"
+    "web-tree-sitter": "0.27.3"
   },
   "devDependencies": {
     "tree-sitter-cpp": "0.23.4"

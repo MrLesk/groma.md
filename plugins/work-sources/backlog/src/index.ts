@@ -128,7 +128,12 @@ function watchBacklog(command: string, repositoryRoot: string, onTasks: (tasks: 
       return
     }
     try { process.kill(-child.pid, 'SIGTERM') }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
+    catch (error) {
+      // Every process in our own group has already ended, so nothing is left to stop.
+      // macOS answers EPERM until they are reaped, and ESRCH after that.
+      const { code } = error as NodeJS.ErrnoException
+      if (code !== 'EPERM' && code !== 'ESRCH') throw error
+    }
   }
   async function close(): Promise<void> {
     if (!closed) { closed = true; stopProcess() }

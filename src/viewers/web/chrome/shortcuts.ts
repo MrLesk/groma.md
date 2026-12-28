@@ -28,7 +28,7 @@ export function shortcut(key: string, typing: boolean): keyof ShortcutActions | 
 }
 
 /** Radio buttons and checkboxes are controls, not text fields. */
-function isTextField(target: EventTarget | null): boolean {
+export function isTextField(target: EventTarget | null): boolean {
   return target instanceof Element && !target.closest('input[type="radio"], input[type="checkbox"]')
     && target.closest('input, textarea, select, [contenteditable]') !== null
 }

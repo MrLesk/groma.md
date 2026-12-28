@@ -183,7 +183,7 @@ Curated responsibility.
     const summary = await reconcileScanObservations(root, [scan])
     await reconcileScanObservations(root, [scan])
 
-    expect(summary).toEqual({ created: 3, refreshed: 1, matched: 0 })
+    expect(summary).toEqual({ created: 3, refreshed: 1 })
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -226,7 +226,7 @@ Curated without source evidence.
       { file: 'src/orders.ts', symbols: ['placeOrder'] },
     ])])
 
-    expect(summary).toEqual({ created: 1, refreshed: 0, matched: 0 })
+    expect(summary).toEqual({ created: 1, refreshed: 0 })
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -238,7 +238,7 @@ test.concurrent('reconciliation qualifies reserved document names', async () => 
     expect(await reconcileScanObservations(root, [observation([
       { file: 'src/index.ts' },
       { file: 'src/log.ts' },
-    ])])).toEqual({ created: 2, refreshed: 0, matched: 0 })
+    ])])).toEqual({ created: 2, refreshed: 0 })
 
     const qualified = (await loadArchitecture(root)).documents.flatMap(document => {
       if (!document.sourceFilename.includes('/components/src-')) return []
@@ -281,9 +281,9 @@ test.concurrent('an empty source project does not create architecture on repeat 
   })
   try {
     expect(await reconcileScanObservations(root, [emptyProject]))
-      .toEqual({ created: 0, refreshed: 0, matched: 0 })
+      .toEqual({ created: 0, refreshed: 0 })
     expect(await reconcileScanObservations(root, [emptyProject]))
-      .toEqual({ created: 0, refreshed: 0, matched: 0 })
+      .toEqual({ created: 0, refreshed: 0 })
   } finally {
     await rm(root, { recursive: true, force: true })
   }

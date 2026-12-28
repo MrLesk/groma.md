@@ -1,9 +1,10 @@
-import type { ArchitectureFlow, ArchitectureGraph } from '../../../types.ts'
+import type { AnnotatedArchitectureModel, ArchitectureFlow, ArchitectureGraph } from '../../../types.ts'
 import { paragraph, showIdOnHover } from '../atoms/text.ts'
 import { chromeButton } from '../atoms/button.ts'
 import type { FlowRef } from '../../flows.ts'
 import { markdownBlock } from '../markdown/render-markdown.ts'
 import { flowEditEntry } from '../organisms/commands.ts'
+import { planRow } from '../organisms/record-rows.ts'
 import { isWriteViewOpen, paintWriteEntries } from '../organisms/write-view.ts'
 import type { FlowWrites } from '../organisms/writes.ts'
 import { tagRow } from '../tags/tag-row.ts'
@@ -54,7 +55,7 @@ export function paintFlowDetails(
   host: HTMLElement,
   flow: ArchitectureFlow,
   active: FlowRef,
-  world: ArchitectureGraph,
+  world: AnnotatedArchitectureModel,
   { onStep, onInspect, focusTags, onToggleTag }: FlowReading,
   writes: FlowWrites | undefined,
 ): void {
@@ -67,6 +68,7 @@ export function paintFlowDetails(
   body.replaceChildren()
   if (flow.description) body.append(paragraph('description', flow.description))
   if (flow.overview) body.append(markdownBlock(flow.overview))
+  body.append(...planRow(flow.draft, world.drafts, onInspect))
   if (flow.tags?.length) body.append(tagRow(flow.tags, focusTags, onToggleTag))
   const controls = document.createElement('div')
   controls.className = 'flow-controls'

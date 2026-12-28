@@ -5,14 +5,18 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-11-02T16:18:00Z'
-updated_date: '2026-12-16T08:20:41Z'
+updated_date: '2026-12-28T19:54:44Z'
+field_updated_at:
+  status: '2026-12-28T19:54:44.914Z'
+  assignee: '2026-12-28T19:51:04.064Z'
+  content: '2026-12-28T19:54:44.914Z'
 labels: []
 dependencies: []
 references:
+  - src-core
   - src/plain-world.ts
-  - test-bun/plain-view.test.ts
   - docs/agent-instructions/inspect.md
-  - docs/product-model.md
+  - https://github.com/MrLesk/groma.md/pull/261
 modified_files:
   - test-bun/plain-view.test.ts
   - src/plain-world.ts
@@ -20,6 +24,14 @@ modified_files:
   - docs/product-model.md
 type: enhancement
 ordinal: 700000
+workflow_history:
+  - at: '2026-12-28T19:51:04Z'
+    from: To Do
+    status: In Progress
+  - at: '2026-12-28T19:54:44Z'
+    from: In Progress
+    status: Done
+    checked: {ac: [1, 2, 3, 4, 5], dod: [1, 2, 3, 4]}
 ---
 
 ## Description
@@ -52,21 +64,17 @@ The element view (`groma view <id> --plain`) already prints `technology:` and `d
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-1. Include the saved technology and description when showing a source file's owner. Keep the existing parent, exact file connections, page boundaries and final command.
-2. The file view tests check connections and navigation but miss absent or invented owner details. Compare the Orders and Stock file headers against their optional metadata in the plain-view fixture (criteria 1, 2 and 4).
-3. Update the inspect guide and product model. Check the CLI, run the repository checks and review the changed lines.
+Show the saved owner technology and description in fileAnswer and document them in the file view. TASK-643 requires both optional values. Current file tests cover relationships and the record link only. Compare one file with both values and one with neither to catch missing details or empty labels.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-The new test failed on the original file answer because it lacked the technology. In a copy of the plain-view fixture, the CLI showed both saved fields for src/orders.ts and neither for src/stock.ts. Both retained their parent, directed file connections and owner command. All 13 plain view tests passed, including consecutive pages. The inspect guide and product model now describe the optional fields.
-
-The first repository run exposed npm 12's changed pack JSON and a local pre-commit hook that exceeded the export test's time limit. With npm 11 and an isolated test home, bun run check passed (29 Node, 1,029 Bun, 67 skipped). No test limits changed. Codehygiene and git diff --check were clean.
+The file-view case failed against main because neither owner detail appeared. It now shows both values for orders and no labels for stock. All 13 plain view tests and bun run check passed. The file heading, relationships, paging and complete Markdown command still use the same path. The inspect guide and product model describe the new details. The readability check only flagged an unchanged line in the overview.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-A source file lookup now shows the owner's technology and description when present. It uses the same saved fields as the element view. The plain view tests and repository checks passed.
+A file lookup now shows its owner's technology and description when present. The same saved record still owns both values.
 <!-- SECTION:FINAL_SUMMARY:END -->

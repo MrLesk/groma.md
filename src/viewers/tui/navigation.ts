@@ -1,48 +1,44 @@
 import type { TaskDiffPayload } from '../source/diff.ts'
 import { flowsThrough } from '../flows.ts'
-import { reduceFlowReading, toggleFlow } from './flow-navigation.ts'
+import { choicesById } from './choices.ts'
+import { clearFlow, keepLit, reduceFlowReading, toggleFlow } from './flow-navigation.ts'
 import type { PaneVisibility } from './layout.ts'
-import {
-  canEnter,
-  enterView,
-  firstContainer,
-  leaveView,
-  levelFor,
-  moveView,
-} from './navigation-spatial.ts'
+import type { Size } from './map/bounds.ts'
+import type { MapDirection } from './map/stops.ts'
+import type { Zoom } from './map/zoom.ts'
+import { goIn, moveChosen, openingZoom, reduceZoomAndPan } from './navigation-map.ts'
 import { compareSemanticElements } from '../../element-order.ts'
-import { detailsTabs, elementsById, pickedCommandId, pickedPair, selectionPairs, syncTree } from './navigation-selection.ts'
+import { detailsTabs, elementsById, goToChoice, pickedCommandId, selectionPairs, shownFlow, withChosen } from './navigation-selection.ts'
 import { initialTree } from './tree.ts'
 import type { TreeState } from './tree.ts'
 import type { TerminalViewModel } from './model.ts'
-import type { SearchState } from './navigation-search.ts'
-import { reduceHistoryNavigation, type HistoryState } from './navigation-history.ts'
+import { searchAgain, type MapSearch, type SearchState } from './navigation-search.ts'
+import { leaveRevision, onOtherRevision, reduceHistoryNavigation, type HistoryState } from './navigation-history.ts'
 import {
   reduceDetailsNavigation,
+  reduceOverlay,
+  toggleOverlay,
   type CodeStructureState,
+  type DetailsOverlay,
   type DiffViewState,
   type SourceViewState,
 } from './navigation-details.ts'
-import { initialWorkFocus } from './work/model.ts'
+import { initialWorkFocus, reconcileWorkFocus } from './work/model.ts'
 import type { WorkFocus, WorkListSettings } from './work/model.ts'
 import { reduceComponentTasks, reduceWorkFocus } from './work/navigation.ts'
 import { reduceTree } from './navigation-tree.ts'
-import type {
-  AnnotatedElement,
-  AnnotatedRelationship,
-  ArchitectureFlow,
-  TerminalLevel,
-  WorkItemDetails,
-} from '../../types.ts'
+import type { AnnotatedRelationship, ArchitectureFlow, Point, WorkItemDetails } from '../../types.ts'
 
 export type ViewerFocus = 'architecture' | 'hierarchy' | 'details'
 export type DetailsTab = 'what' | 'how' | 'tasks'
-export type MapDirection = 'up' | 'down' | 'left' | 'right'
 export type ViewerAction =
   | 'enter'
   | 'toggle-selection'
-  | 'leave'
+  | 'closer'
+  | 'out'
+  | Zoom
   | MapDirection
+  | `pan-${MapDirection}`
   | 'tab'
   | 'toggle-details'
   | 'toggle-hierarchy'
@@ -54,21 +50,25 @@ export type ViewerAction =
   | 'step-action'
   | 'toggle-work'
 
-type MapViewerAction = Exclude<ViewerAction, 'toggle-history'>
-
 export interface ViewerState {
-  level: TerminalLevel
+  zoom: Zoom
+  /** The chosen element or group: the map lights it and the details describe it. */
   currentId?: string
+  /** What was chosen at a closer zoom, while the box around it stands for it. */
+  returnId?: string
+  /** The size of the whole terminal. */
+  screen: Size
+  /** The cell of the map in the top left corner of its window. */
+  camera: Point
   focus: ViewerFocus
   tree: TreeState
+  /** The panes the reader keeps open. Others open while they are needed. */
   panes: PaneVisibility
   /** Rows beyond the selected link, or from the top in a plain reading view. */
   detailsScroll: number
   detailsTab: DetailsTab
-  /** The project profile is showing in the details pane instead of the selection. */
-  profile?: boolean
-  /** The keys box is showing in the details pane, over whatever it showed before. */
-  keys?: boolean
+  /** The project profile or the keys box, which lies over whatever the details pane showed before. */
+  overlay?: DetailsOverlay
   /** The full record of one task is showing in the details pane; its details arrive from the work source. */
   taskRecord?: { id: string; row: number; details?: WorkItemDetails; diff?: TaskDiffPayload | null }
   /** The source outline of the selected component's Code files, read once per selection for the How tab. */
@@ -90,38 +90,22 @@ export interface ViewerState {
   history?: HistoryState
   /** The commit the viewer should show; absent means the live working tree. */
   revisionId?: string
-  /** Terminal columns used by the shared pane and reading layout. */
-  terminalWidth: number
-  /** The map's cells, which decide whether an open container shows every group. */
-  mapSize: { width: number; height: number }
   /** Present only while the terminal is using its task-focused side panes. */
   work?: WorkFocus
   workList?: WorkListSettings
 }
 
-export function defaultSelection(
-  world: TerminalViewModel,
-  level: TerminalLevel,
-): AnnotatedElement | undefined {
-  const ranked = [...world.elements].sort(compareSemanticElements)
-  if (level === 'context') {
-    return firstContainer(world)
-      ?? ranked.find(element => element.kind === 'system' && !element.external)
-  }
-  return ranked.find(element => element.kind === 'component')
-}
-
-export function initialState(world: TerminalViewModel): ViewerState {
+/** The whole architecture, with nothing chosen and every pane folded. */
+export function initialState(world: TerminalViewModel, screen: Size): ViewerState {
   return {
-    level: 'context',
-    currentId: defaultSelection(world, 'context')?.representationId,
+    zoom: openingZoom(world, screen),
+    screen,
+    camera: { x: 0, y: 0 },
     focus: 'architecture',
     tree: initialTree(),
-    panes: { hierarchy: true, details: true },
+    panes: { hierarchy: false, details: false },
     detailsScroll: 0,
     detailsTab: 'what',
-    terminalWidth: 120,
-    mapSize: { width: 86, height: 28 },
     revisionId: world.revision?.id,
   }
 }
@@ -129,104 +113,66 @@ export function initialState(world: TerminalViewModel): ViewerState {
 /** The pickable command rows the details pane shows for its tab. */
 export function detailsCommands(
   world: TerminalViewModel,
-  state: Pick<ViewerState, 'currentId' | 'detailsTab' | 'profile' | 'keys'>,
+  state: Pick<ViewerState, 'currentId' | 'detailsTab'>,
 ): (AnnotatedRelationship | ArchitectureFlow)[] {
-  if (state.profile || state.keys || state.detailsTab !== 'what') return []
-  if (state.currentId === undefined) return []
+  if (state.currentId === undefined || state.detailsTab !== 'what') return []
   // A relationship pair is picked by its first relationship.
   const relationships = selectionPairs(world, state.currentId).map(pair => pair.relationships[0]!)
   return [...relationships, ...flowsThrough(state.currentId, world)]
 }
 
-/** One focused flow or relationship, with every relationship a picked details pair summarizes. */
-export interface LitAction {
-  id?: string
-  relationshipIds?: readonly string[]
-}
-
-/** The one selected flow or relationship pair, temporarily quiet while Work owns the map. */
-export function litAction(
-  world: TerminalViewModel,
-  state: ViewerState,
-): LitAction {
-  if (state.work !== undefined) return {}
-  const pair = pickedPair(world, state)
-  return pair === undefined
-    ? { id: state.activeActionId }
-    : { id: state.activeActionId, relationshipIds: pair.relationships.map(relationship => relationship.id) }
-}
-
-function resolve(
-  world: TerminalViewModel,
-  state: ViewerState,
-): { selected?: AnnotatedElement; currentId?: string } {
-  const byId = elementsById(world)
-  const selected = state.currentId === undefined
-    ? defaultSelection(world, state.level)
-    : byId.get(state.currentId) ?? defaultSelection(world, state.level)
-  return { selected, currentId: selected?.representationId }
-}
-
-function reduceMapNavigation(world: TerminalViewModel, state: ViewerState, action: MapViewerAction): ViewerState {
-  const { selected, currentId } = resolve(world, state)
-  const current = { ...state, currentId }
-  if (action === 'toggle-keys' || action === 'toggle-details' || action === 'toggle-hierarchy') return reducePaneKeys(world, current, action)
-  const workAction = current.work === undefined ? undefined : reduceWorkFocus(world, current, action)
-  if (workAction !== undefined) return workAction
-  const shortcut = reduceShortcuts(world, current, action)
-  if (shortcut !== undefined) return shortcut
+function reduceMapNavigation(world: TerminalViewModel, current: ViewerState, action: ViewerAction): ViewerState {
+  if (action === 'toggle-details' || action === 'toggle-hierarchy') return reducePaneKeys(world, current, action)
+  if (action === 'toggle-keys') return toggleOverlay(current, 'keys')
+  if (action === 'toggle-profile') return world.project === undefined ? current : toggleOverlay(current, 'profile')
+  const handled = reduceOverlay(current, action)
+    ?? (current.work === undefined ? undefined : reduceWorkFocus(world, current, action))
+    ?? reduceShortcuts(world, current, action)
+  if (handled !== undefined) return handled
+  if (current.focus === 'architecture') return reduceMapKeys(world, current, action)
   if (action === 'dismiss') return { ...current, focus: 'architecture' }
-  if (action === 'leave') {
-    return syncTree(world, current, { ...leaveView(world, current, selected), focus: 'architecture' })
-  }
   if (current.focus === 'hierarchy') return reduceTree(world, current, action)
-  if (current.focus === 'details') return reduceSelectionDetails(world, current, action)
-  if (action === 'enter') {
-    return selected && canEnter(selected)
-      ? syncTree(world, current, enterView(world, selected))
-      : enterDetails(world, current)
-  }
-  if (!selected || !isMapDirection(action)) return current
-  return syncTree(world, current, moveView(world, current, selected, action))
+  return reduceSelectionDetails(world, current, action)
+}
+
+/** The keys that mean something else in a pane. */
+function reduceMapKeys(world: TerminalViewModel, current: ViewerState, action: ViewerAction): ViewerState {
+  if (action === 'dismiss') return dismissOnMap(world, current)
+  if (action === 'enter') return goIn(world, current) ?? enterDetails(world, current)
+  return isMapDirection(action) ? moveChosen(world, current, action) : current
+}
+
+/** Escape puts out everything that is lit. With nothing lit it leaves a revision. */
+function dismissOnMap(world: TerminalViewModel, current: ViewerState): ViewerState {
+  const isLit = current.currentId !== undefined || current.activeActionId !== undefined
+  if (!isLit && world.revision !== undefined) return leaveRevision(current)
+  return withChosen(world, clearFlow(current), { currentId: undefined })
 }
 
 function isMapDirection(action: ViewerAction): action is MapDirection {
   return action === 'up' || action === 'down' || action === 'left' || action === 'right'
 }
 
-function reduceShortcuts(world: TerminalViewModel, current: ViewerState, action: MapViewerAction): ViewerState | undefined {
+function reduceShortcuts(world: TerminalViewModel, current: ViewerState, action: ViewerAction): ViewerState | undefined {
   if (action === 'toggle-work') {
     return {
       ...current, work: initialWorkFocus(world.work, current, current.workList), focus: 'hierarchy',
-      panes: { hierarchy: true, details: true }, profile: false, detailsScroll: 0, actionCursor: undefined,
+      panes: { hierarchy: true, details: true }, overlay: undefined, detailsScroll: 0, actionCursor: undefined,
     }
   }
   if (action === 'tab') {
-    if (current.flowReading || current.focus !== 'details' || current.taskRecord || current.sourceView || current.diffView || current.profile || current.keys) return current
+    if (current.flowReading || current.focus !== 'details' || current.taskRecord || current.sourceView) return current
     const tabs = detailsTabs(world, current.currentId)
     if (tabs.length < 2) return current
     return { ...current, detailsTab: tabs[(tabs.indexOf(current.detailsTab) + 1) % tabs.length]!, detailsScroll: 0, actionCursor: undefined }
   }
-  if (action === 'toggle-profile') {
-    return reducePaneKeys(world, current, action)
-  }
-  if (action === 'dismiss') return dismissDetailsMode(current) ?? reduceFlowReading(world, current, action)
+  // A source is the only thing to read here that Escape closes: a task record and its diffs belong to Work focus.
+  if (action === 'dismiss' && current.sourceView !== undefined) return { ...current, sourceView: undefined, detailsScroll: current.sourceView.returnScroll }
   return reduceFlowReading(world, current, action)
 }
 
-function dismissDetailsMode(current: ViewerState): ViewerState | undefined {
-  if (current.sourceView !== undefined) return { ...current, sourceView: undefined, detailsScroll: current.sourceView.returnScroll }
-  if (current.diffView !== undefined) return { ...current, diffView: undefined, detailsScroll: 0 }
-  if (current.taskRecord !== undefined) return { ...current, taskRecord: undefined, detailsScroll: 0 }
-  if (current.keys) return { ...current, keys: false, focus: 'architecture', detailsScroll: 0 }
-  if (current.profile) return { ...current, profile: false, focus: 'architecture', detailsScroll: 0 }
-  return undefined
-}
-
-function reduceSelectionDetails(world: TerminalViewModel, current: ViewerState, action: MapViewerAction): ViewerState {
-  if (current.detailsTab === 'tasks' && !current.profile && !current.keys && current.taskRecord === undefined) {
-    return reduceComponentTasks(world, current, action)
-  }
+function reduceSelectionDetails(world: TerminalViewModel, current: ViewerState, action: ViewerAction): ViewerState {
+  if (current.detailsTab === 'tasks' && current.taskRecord === undefined) return reduceComponentTasks(world, current, action)
   const commands = detailsCommands(world, current)
   const handled = reduceDetailsNavigation(world, current, action, commands.map(item => item.id))
   if (handled !== undefined) return handled
@@ -234,67 +180,50 @@ function reduceSelectionDetails(world: TerminalViewModel, current: ViewerState, 
   const picked = commands.find(item => item.id === current.actionCursor)
   if (picked === undefined) return current
   if ('steps' in picked) return toggleFlow(current, picked.id)
-  if (world.flows.some(flow => flow.id === current.activeActionId)) return followRelationship(world, current, picked)
+  if (shownFlow(world, current) !== undefined) return followRelationship(world, current, picked)
   const pickedId = pickedCommandId(world, current)
   if (action === 'enter' && picked.id === pickedId) return followRelationship(world, current, picked)
   return { ...current, activeActionId: pickedId === picked.id ? undefined : picked.id, actionStep: undefined }
 }
 
-/** The one terminal reducer: history owns its modal rules, then the normal map handles everything else. */
-export function reduceViewer(
-  world: TerminalViewModel,
-  state: ViewerState,
-  action: ViewerAction,
-): ViewerState {
-  if (action === 'toggle-history') return reduceHistoryNavigation(world, state, action) ?? state
-  return reduceHistoryNavigation(world, state, action) ?? reduceMapNavigation(world, state, action)
+/** The one terminal reducer: zooming and moving the map work everywhere, history owns its modal rules, and the rest goes to the map and the panes. */
+export function reduceViewer(world: TerminalViewModel, state: ViewerState, action: ViewerAction): ViewerState {
+  return reduceZoomAndPan(world, state, action)
+    ?? reduceHistoryNavigation(world, state, action)
+    ?? reduceMapNavigation(world, state, action)
 }
 
-/**
- * The pane keys focus their pane, or fold it when already focused. A folding pane
- * drops its focus to the map and folding the details ends the profile and the box; the profile needs a project.
- */
+/** The pane keys open and focus their pane, or fold it when already focused, which gives the keys to the map. */
 function reducePaneKeys(
   world: TerminalViewModel,
   current: ViewerState,
-  action: 'toggle-details' | 'toggle-hierarchy' | 'toggle-profile' | 'toggle-keys',
+  action: 'toggle-details' | 'toggle-hierarchy',
 ): ViewerState {
-  if (action === 'toggle-keys') return toggleDetailsMode(current, 'keys')
-  if (action === 'toggle-profile') return world.project === undefined ? current : toggleDetailsMode(current, 'profile')
   const pane = action === 'toggle-details' ? 'details' : 'hierarchy'
-  const open = current.focus !== pane || !current.panes[pane]
-  const closingDetails = pane === 'details' && !open
-  return {
-    ...current, panes: { ...current.panes, [pane]: open },
-    tree: pane === 'hierarchy' && open ? { ...current.tree, cursor: current.tree.cursor ?? current.currentId } : current.tree,
-    focus: open ? pane : current.focus === pane ? 'architecture' : current.focus,
-    profile: closingDetails ? false : current.profile,
-    keys: closingDetails ? false : current.keys,
+  if (current.focus === pane) {
+    const ended = pane === 'details' ? { overlay: undefined, flowReading: false } : {}
+    return { ...current, ...ended, panes: { ...current.panes, [pane]: false }, focus: 'architecture' }
   }
+  const state: ViewerState = pane === 'details' ? enterDetails(world, current) : { ...current, focus: pane }
+  const cursor = state.tree.cursor ?? state.currentId
+  return { ...state, panes: { ...state.panes, [pane]: true }, tree: { ...state.tree, cursor } }
 }
 
-/** A details mode, the profile or the keys box, closes when showing and otherwise opens the pane with it. */
-function toggleDetailsMode(current: ViewerState, mode: 'profile' | 'keys'): ViewerState {
-  return current[mode]
-    ? { ...current, [mode]: false, detailsScroll: 0 }
-    : { ...current, [mode]: true, focus: 'details', panes: { ...current.panes, details: true }, detailsScroll: 0 }
+/** Details that open describe what is chosen, the lit flow or the task. With none of them that is the system itself. */
+function withSubject(world: TerminalViewModel, current: ViewerState): ViewerState {
+  if (current.currentId !== undefined || current.work !== undefined) return current
+  if (shownFlow(world, current) !== undefined) return { ...current, flowReading: true }
+  const system = [...world.elements].sort(compareSemanticElements).find(element => element.kind === 'system' && !element.external)
+  return system === undefined ? current : goToChoice(world, current, system)
 }
 
 /**
- * The peer a relationship row names becomes the selection at its own level. A details command exists only while an
- * element is selected, and a relationship command is its pair's first relationship.
+ * The peer a relationship row names becomes the selection, and the relationship stays lit. A details command exists only
+ * while something is chosen, and a relationship command is its pair's first relationship.
  */
 function followRelationship(world: TerminalViewModel, current: ViewerState, relationship: AnnotatedRelationship): ViewerState {
   const pair = selectionPairs(world, current.currentId!).find(candidate => candidate.relationships[0]!.id === relationship.id)!
-  const peer = elementsById(world).get(pair.peerId)!
-  return syncTree(world, current, { level: levelFor(peer), currentId: peer.representationId, actionCursor: undefined })
-}
-
-/** A click on the map: the element under the cell becomes the selection. */
-export function selectMapItem(world: TerminalViewModel, state: ViewerState, id: string): ViewerState {
-  if (state.work !== undefined) return state
-  const element = world.elements.find(item => item.representationId === id)!
-  return syncTree(world, state, { level: levelFor(element), currentId: id, focus: 'architecture' })
+  return goToChoice(world, current, elementsById(world).get(pair.peerId)!, { actionCursor: undefined, activeActionId: current.activeActionId })
 }
 
 /** A click on a hierarchy row: the cursor lands there and Enter follows. */
@@ -302,12 +231,37 @@ export function clickTreeRow(world: TerminalViewModel, state: ViewerState, id: s
   return reduceViewer(world, { ...state, focus: 'hierarchy', tree: { ...state.tree, cursor: id } }, 'enter')
 }
 
-/** Details focus starts with the cursor on the already-picked command. */
+/** The details get the keys, with the cursor on the lit relationship or flow, else where it was. */
 function enterDetails(world: TerminalViewModel, current: ViewerState): ViewerState {
-  return {
-    ...current,
-    focus: 'details',
-    actionCursor: pickedCommandId(world, current),
-    panes: { ...current.panes, details: true },
+  const state = withSubject(world, current)
+  return { ...state, focus: 'details', actionCursor: pickedCommandId(world, state) ?? state.actionCursor }
+}
+
+/**
+ * The state on a newly read architecture. What is no longer there is no longer chosen, lit or found. Anything new in the
+ * state that names a part of the architecture needs a line here.
+ */
+export function withNewWorld(
+  before: TerminalViewModel,
+  next: TerminalViewModel,
+  state: ViewerState,
+  mapSearch: MapSearch,
+): ViewerState {
+  const choices = choicesById(next)
+  const isGone = (id: string | undefined): boolean => id !== undefined && !choices.has(id)
+  const { search, currentId, returnId, flowReading } = state
+  const isSameRevision = before.revision?.id === next.revision?.id
+  const kept = isSameRevision ? state : onOtherRevision(state)
+  const read: ViewerState = {
+    ...kept,
+    // The first elements of an empty project open the map anew.
+    zoom: before.elements.length === 0 ? openingZoom(next, state.screen) : state.zoom,
+    returnId: isGone(returnId) ? undefined : returnId,
+    search: search && { ...search, before: withNewWorld(before, next, search.before, mapSearch) },
+    work: reconcileWorkFocus(next.work, kept.work),
+    // Live news may come while a commit is still being read.
+    revisionId: isSameRevision ? state.revisionId : next.revision?.id,
   }
+  const chosen = isGone(currentId) ? withChosen(next, read, { currentId: undefined, flowReading }) : read
+  return searchAgain(next, mapSearch, keepLit(next, chosen))
 }

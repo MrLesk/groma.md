@@ -5,7 +5,6 @@ import type { ScanContext, ScanDiagnostic, ScanHttpEndpoint, ScanHttpRequest, Sc
 
 import { closeCompilerApi, compilerApi, disposeProgramSafely } from './compiler.ts'
 import { bindAbortTeardown } from '../../worker-process.ts'
-import { usedImportSpecifiers } from './source-usage.ts'
 import { buildOutputs, typescriptProjects, type TypeScriptProject } from './projects.ts'
 import { resolvedImports } from './source-imports.ts'
 import { sourceOperations } from './source-operations.ts'
@@ -109,6 +108,7 @@ export async function analyzeSourceFiles(
     // A file's imports come from its own config's program, whose aliases it is written for; a file no config owns
     // takes them from any program that reaches it.
     const configured = new Set(projects.flatMap(project => project.config === undefined ? [] : project.files.map(file => path.resolve(file))))
+    const filenames = paths.map(file => path.resolve(repositoryRoot, file))
     const programs: ProjectEvidence[] = []
     for (const project of projects) {
       context?.signal?.throwIfAborted()
@@ -122,7 +122,7 @@ export async function analyzeSourceFiles(
         tainted = false
       }
       context?.reportProgress?.(projectProgressLabel(repositoryRoot, project))
-      const { evidence, disposed } = await analyzeProject(api, repositoryRoot, paths, project, workspacePaths, configured)
+      const { evidence, disposed } = await analyzeProject(api, repositoryRoot, filenames, project, workspacePaths, configured)
       programs.push(evidence)
       tainted = !disposed
     }
@@ -142,7 +142,7 @@ export async function analyzeSourceFiles(
  * largest one, not of all of them together.
  */
 async function analyzeProject(
-  api: API, repositoryRoot: string, paths: string[], project: TypeScriptProject, workspacePaths: Record<string, string[]>,
+  api: API, repositoryRoot: string, filenames: readonly string[], project: TypeScriptProject, workspacePaths: Record<string, string[]>,
   configured: ReadonlySet<string>,
 ): Promise<{ evidence: ProjectEvidence; disposed: boolean }> {
   const options: CompilerOptions = project.config?.options ?? {
@@ -152,24 +152,29 @@ async function analyzeProject(
   // Repository packages resolve to their source without node_modules; an identical key in the config's own paths wins.
   const program = await api.createProgram(project.files,
     { ...options, paths: { ...workspacePaths, ...options.paths }, noEmit: true })
-  const sources = await inBatches(paths, file => program.getSourceFile(path.join(repositoryRoot, file)))
+  // A project can also import another project's files. Filter the selection in scanner order
+  // by what this program actually compiled before requesting source trees from the worker.
+  if (project.files.length < filenames.length) {
+    const key = (file: string) => program.getCanonicalFileName(path.normalize(file))
+    const included = new Set((await program.getSourceFileNames()).map(key))
+    filenames = filenames.filter(file => included.has(key(file)))
+  }
+  const sources = await inBatches(filenames, file => program.getSourceFile(file))
   const selectedProgramSources = sources.filter((source): source is SourceFile => source !== undefined)
   // The program's selected files by the compiler's path, so an import is matched to its file without loading it.
   const selectedFiles = new Map(selectedProgramSources.map(source =>
     [source.path, path.relative(repositoryRoot, source.fileName).split(path.sep).join('/')]))
-  const checker = program.getProject().checker
-  // One adapter per program, so operations and entries share its answers.
-  const sharedChecker = nativeChecker(checker)
-  const evidence = await sourceOperations(repositoryRoot, selectedProgramSources, checker, sharedChecker)
+  // One adapter per program shares answers across calls, HTTP, imports and entry points.
+  const checker = nativeChecker(program.getProject().checker)
+  const evidence = await sourceOperations(repositoryRoot, selectedProgramSources, checker)
   const owned = new Set(project.files.map(file => path.resolve(file)))
   const readsImports = ({ fileName }: SourceFile) => owned.has(path.resolve(fileName)) || !configured.has(path.resolve(fileName))
   const files = await inBatches(selectedProgramSources.filter(readsImports), async source => {
     const file = selectedFiles.get(source.path)!
-    const specifiers = await usedImportSpecifiers(source, checker)
-    const imports = await resolvedImports(source, specifiers, checker, selectedFiles)
+    const imports = await resolvedImports(source, checker, selectedFiles)
     return { file, imports, symbols: exportSymbols(file, source) }
   })
-  const entries = await sourceBuildEntries(repositoryRoot, { ...syntax, SyntaxKind }, sharedChecker, selectedProgramSources)
+  const entries = await sourceBuildEntries(repositoryRoot, { ...syntax, SyntaxKind }, checker, selectedProgramSources)
   const disposed = await disposeProgramSafely(program)
   return { evidence: { files, ...evidence, entries }, disposed }
 }

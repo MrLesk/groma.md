@@ -45,6 +45,11 @@ groma:
       file: src/viewers/web/markdown/context.ts
     - scanner: typescript
       file: src/viewers/web/markdown/details-history.ts
+    - scanner: typescript
+      file: src/viewers/web/organisms/record-rows.ts
+    - scanner: typescript
+      file: src/viewers/web/organisms/record-panes.ts
+      symbol: createRecordPanes
   color: orange
   icon: document
 description: Reads and edits selected elements, groups, and relationships

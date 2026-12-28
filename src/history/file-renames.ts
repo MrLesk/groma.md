@@ -84,11 +84,10 @@ export async function detectGitFileRenames(
   eligibleTargets: ReadonlySet<string>,
 ): Promise<Map<string, string>> {
   if (missingFiles.size === 0 || eligibleTargets.size === 0) return new Map()
-  if (!existsSync(path.join(repositoryRoot, '.git'))) return new Map()
   const bases = await baseCommitsForMissingFiles(repositoryRoot, [...missingFiles])
   const pairs: Array<{ from: string; to: string }> = []
   for (const base of bases) {
-    const out = await runGit(repositoryRoot, ['diff', '--cached', '--find-renames', '--diff-filter=R', '-z', '--name-status', base])
+    const out = await runGit(repositoryRoot, ['diff', '--cached', '--relative', '--find-renames', '--diff-filter=R', '-z', '--name-status', base])
     for (const { from, to } of fileMoves(out ?? '')) {
       if (to) pairs.push({ from, to })
     }

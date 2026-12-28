@@ -136,8 +136,24 @@ export function tweenSheet(from: SheetScene, to: SheetScene, amount: number): Sh
     zones: blend(from.zones, to.zones, amount, zone => zone.key, glide, sizedSurface(GROUP_FONT)),
     slabs: blend(from.slabs, to.slabs, amount, slab => slab.representationId, glide, sizedSurface(CONTAINER_FONT)),
     buildings: blend(from.buildings, to.buildings, amount, building => building.representationId, (a, b) => blendBuilding(a, b, amount), sizedBuilding),
-    routes: blend(from.routes, to.routes, amount, route => route.id, (a, b) => blendRoute(a, b, amount),
+    // The id of a connection is its position among all, so it changes when another one comes or goes.
+    routes: blend(from.routes, to.routes, amount, route => `${route.source}\0${route.target}`, (a, b) => blendRoute(a, b, amount),
       (route, size) => ({ ...route, points: drawnPath(route.points, size) })),
+  }
+}
+
+/** The sheet with some of its pieces where a person put them, and with the new ones among them. */
+export function withPieces(sheet: SheetScene, pieces: Omit<SheetScene, 'sheet' | 'routes'>): SheetScene {
+  const replaced = <T>(items: readonly T[], next: readonly T[], keyOf: (item: T) => string): T[] => {
+    const keys = new Set(next.map(keyOf))
+    return [...items.filter(item => !keys.has(keyOf(item))), ...next]
+  }
+  return {
+    ...sheet,
+    islands: replaced(sheet.islands, pieces.islands, island => island.key),
+    zones: replaced(sheet.zones, pieces.zones, zone => zone.key),
+    slabs: replaced(sheet.slabs, pieces.slabs, slab => slab.representationId),
+    buildings: replaced(sheet.buildings, pieces.buildings, building => building.representationId),
   }
 }
 

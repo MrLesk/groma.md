@@ -1,0 +1,92 @@
+--- a/grammar.js
++++ b/grammar.js
+@@ -82,6 +82,7 @@
+     $._no_nl_lparen,
+     $._no_nl_closure_lbrace,
+     $._member_dot,
++    $._line_negative_sign,
+     $._view_eol,
+     $._no_postfix_open,
+     $._no_postfix_brace,
+@@ -136,7 +137,7 @@
+     ),
+
+     manifest_item: $ => seq(
+-      choice('Package', 'Workspace'),
++      choice('Package', 'Workspace', 'Migration'),
+       '{',
+       repeat(seq($.field_initializer, optional(','))),
+       '}',
+@@ -700,7 +701,10 @@
+       );
+     },
+
+-    unary_expr: $ => prec(PREC.UNARY, seq(choice('!', '-', '~', 'move'), $._expr)),
++    unary_expr: $ => prec(PREC.UNARY, seq(
++      choice('!', '-', alias($._line_negative_sign, '-'), '~', 'move'),
++      $._expr,
++    )),
+
+     cast_expr: $ => prec.left(PREC.CAST, seq($._expr, 'as', $._type)),
+
+@@ -834,6 +838,7 @@
+
+     primary: $ => choice(
+       $.path,
++      $.tagged_string,
+       $.implicit_variant,
+       $.self,
+       $.self_type,
+@@ -1224,8 +1229,14 @@
+       /[0-9]([0-9_]*[0-9])?(_?(f32|f64)|u8|u16|u32|u64|i8|i16|i32|i64)?/,
+     )),
+
+-    string: $ => seq(
+-      '"',
++    tagged_string: $ => seq($.path, choice(
++      seq(token.immediate('"'), $._string_tail),
++      token.immediate(/"""([^"]|"[^"]|""[^"])*"""/),
++    )),
++
++    string: $ => seq('"', $._string_tail),
++
++    _string_tail: $ => seq(
+       repeat(choice(
+         $.interpolation_name,
+         $.interpolation_expression,
+--- a/src/scanner.c
++++ b/src/scanner.c
+@@ -55,6 +55,7 @@
+   NO_NL_LPAREN,
+   NO_NL_CLOSURE_LBRACE,
+   MEMBER_DOT,
++  LINE_NEGATIVE_SIGN,
+   VIEW_EOL,
+   NO_POSTFIX_OPEN,
+   NO_POSTFIX_BRACE,
+@@ -586,7 +587,8 @@
+
+   if (!valid_symbols[RAW_STRING] && !valid_symbols[NO_NL_LBRACKET] &&
+       !valid_symbols[NO_NL_LPAREN] && !valid_symbols[NO_NL_CLOSURE_LBRACE] &&
+-      !valid_symbols[MEMBER_DOT] && !valid_symbols[VIEW_EOL]) {
++      !valid_symbols[MEMBER_DOT] && !valid_symbols[LINE_NEGATIVE_SIGN] &&
++      !valid_symbols[VIEW_EOL]) {
+     return false;
+   }
+
+@@ -631,6 +633,15 @@
+     return true;
+   }
+
++  // On a new line, -1 can start a match arm. A space after the minus keeps subtraction.
++  if (valid_symbols[LINE_NEGATIVE_SIGN] && saw_newline && lexer->lookahead == '-') {
++    lexer->advance(lexer, false);
++    if (!is_digit(lexer->lookahead)) return false;
++    lexer->mark_end(lexer);
++    lexer->result_symbol = LINE_NEGATIVE_SIGN;
++    return true;
++  }
++
+   if (valid_symbols[NO_NL_LBRACKET] && !valid_symbols[NO_POSTFIX_OPEN] &&
+       !saw_newline && lexer->lookahead == '[') {
+     lexer->advance(lexer, false);

@@ -1,4 +1,5 @@
 import type { ColorName } from '../colors.ts'
+import type { DraftMark } from '../drafts/marks.ts'
 import type { IconName } from '../icons.ts'
 import type { AnnotatedRelationship, C4Kind, Origin } from '../types.ts'
 
@@ -22,10 +23,15 @@ export interface SheetItem {
   icon?: IconName
 }
 
+/** What the drafts say about a surface or a building. Nothing for most of what exists. */
+export interface Drafted {
+  draftMark?: DraftMark
+}
+
 export type IslandKind = 'actors' | 'external' | 'system'
 
 /** A flat island on the sheet. Actors and external systems share one island each; every internal system has its own. */
-export interface Island {
+export interface Island extends Drafted {
   key: string
   kind: IslandKind
   name: string
@@ -36,7 +42,7 @@ export interface Island {
 }
 
 /** A narrative group drawn as a flat zone around its members, on an island or on a slab deck. */
-export interface Zone {
+export interface Zone extends Drafted {
   key: string
   name: string
   /** The id of the stored group this zone draws, when it draws one. */
@@ -55,7 +61,7 @@ export interface Zone {
 }
 
 /** A container: a slab level with its system island. */
-export interface Slab extends SheetItem {
+export interface Slab extends SheetItem, Drafted {
   island: string
   /** Packed envelope including the external label band along +gy. */
   rect: CellRect
@@ -75,7 +81,7 @@ export interface BuildingFloor {
 }
 
 /** A component, actor or external system standing on a slab or island. */
-export interface Building extends SheetItem {
+export interface Building extends SheetItem, Drafted {
   kind: C4Kind
   external: boolean
   /** Slab representation id or island key the building stands on. */
@@ -102,12 +108,17 @@ export type Route = Pick<AnnotatedRelationship, 'id' | 'source' | 'target' | 'de
   points: RoutePoint[]
 }
 
-export interface SheetScene {
+/** Where everything stands on the shared sheet. The terminal map takes this alone and finds its own routes. */
+export interface Placement {
   /** The map domain in cells; islands sit at least MARGIN cells inside it. */
   sheet: CellRect
   islands: Island[]
   zones: Zone[]
   slabs: Slab[]
   buildings: Building[]
+}
+
+/** The shared sheet with the routes that the web map draws. */
+export interface SheetScene extends Placement {
   routes: Route[]
 }

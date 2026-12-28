@@ -23,3 +23,4 @@ Inspects and maintains the architecture of a software project. Runs scans and ar
 | [Developer](developer.md "developer") | [Task changes panel](../systems/groma-md/containers/browser-map/components/task-diff-panel.md "task-diff-panel") | Reviews task changes | Browser UI |
 | [Developer](developer.md "developer") | [Revision selector](../systems/groma-md/containers/browser-map/components/revision-selector.md "revision-selector") | Browses past revisions | Browser UI |
 | [Developer](developer.md "developer") | [Architecture editing](../systems/groma-md/containers/browser-map/components/web-editing.md "web-editing") | Edits architecture on the map | Browser UI |
+| [Developer](developer.md "developer") | [Draft drawing](../systems/groma-md/containers/browser-map/components/draft-drawing.md "draft-drawing") | Draws drafts on the map | Browser UI |

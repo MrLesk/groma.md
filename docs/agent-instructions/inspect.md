@@ -11,31 +11,34 @@ add descriptions, actors, flows, groups, or relationship rows.
 
 ## Commands
 
+These examples assume a non-interactive shell. When either input or output
+is redirected, `groma view` prints plain text without scanning. In an
+interactive terminal, use `--plain` for the same result. Otherwise a bare
+`groma view` opens the terminal map and a record ID prints its Markdown.
+
 | Command | Target | Result |
 | --- | --- | --- |
 | `groma scan` | none | Scans the repository and updates the stored architecture. Prints `ok` and a summary, not the architecture. While no element has a description or an overview, a single scan ends with `First scan. Ask your coding agent to curate this architecture.` |
-| `groma find <words...> --plain` | words about a feature | Finds elements and flows containing every word as a case-insensitive literal substring. Matches on ID or title rank first, then description or group name, then overview or flow actions. The last field needed determines rank. Ties sort by ID. Rows give the ID, kind, title, parent and first owned file, plus matching text when needed. Use `--max-count`, `--skip` or `--count`. No matches exits 1. A partial map can miss real code. |
-| `groma view --plain` | none | Shows the project and complete levels of its parts with connections, actors, external systems, flows and drafts. On an uncurated first scan it reports containers and directs you to source files. Does not scan. |
-| `groma view <id> --plain` | an element or group ID | Shows its parts, files and connections. Open an ID with a part count to see what is inside. Does not scan. |
-| | a flow ID | Prints the flow's title, description, and overview, then its steps numbered in order. Does not scan. |
-| `groma view <target>` | an element ID: actor, external system, system, container, or component | Without `--plain`, prints that complete Markdown record, including its Code references. Does not scan. |
-| | a flow ID | Prints the flow record with its steps. |
-| | a draft ID | Prints the draft's outcome and the elements it touches. |
-| | an exact repository-relative source file | Shows the owning component's ID, kind, title and parent, plus its technology and description when set. Lists the file's incoming and outgoing connections and the command for the owner's complete record. Connections within one component are omitted. Use `groma view <owner-id> --plain` for relationships that name the owner. |
+| `groma find <words...>` | words about a feature | Finds elements and flows containing every word as a case-insensitive literal substring. Matches on ID or title rank first, then description or group name, then overview or flow actions. The last field needed determines rank. Ties sort by ID. Rows give the ID, kind, title, parent and first owned file, plus matching text when needed. Use `--max-count`, `--skip` or `--count`. No matches exits 1. A partial map can miss real code. |
+| `groma view` | none | Shows the project and complete levels of its parts with connections, actors, external systems, flows and drafts. On an uncurated first scan it reports containers and directs you to source files. |
+| `groma view <id>` | an element or group ID | Shows its parts, files and connections. Open an ID with a part count to see what is inside. |
+| | a flow ID | Prints the flow's title, description, and overview, then its steps numbered in order. |
+| | a draft ID | Prints the whole page that `groma draft` takes back. |
+| `groma view <path>` | an exact repository-relative source file | Shows the owner's ID, kind, title and parent, plus its technology and description when set. Lists the file's incoming and outgoing connections across components and the command for the owner's full record. Use `groma view <owner-id>` for the owner's relationships. |
+| `groma view <id> --markdown` | an element, group, flow or draft ID | Prints the complete saved Markdown, including metadata and links. For a part, group or flow that exists only in a draft, this prints the draft page. |
 | `groma plugin list` | none | Lists the plugins `config.json` lists and whether this computer has them. |
 | `groma lint` | none | Lists broken file links and detached rows from saved Markdown, then possible duplicate logic from current scanner evidence. |
 
-A relationship line reads `source -> target | description | technology`, with
-a trailing `| draft` on a draft relationship. The overview lifts each end to
+A trailing `draft:<draft-id>` marks a part, connection, or flow that only that
+draft plans, so no code for it exists yet. A relationship line reads
+`source -> target | description | technology`. The overview lifts each end to
 its actor or system; a drill-down names the stored endpoints, which can sit
 below the listed children. A flow step reads `n. source -> target | action`
 and names the element IDs at its ends. At a superproject root, a
 `<key>::<id>` target that the combined map does not show answers with that
-project's local IDs; follow them with `groma --in <key> view <id> --plain`.
+project's local IDs; follow them with `groma --in <key> view <id>`.
 
-`groma view <target>` accepts the targets above and a group ID, which prints
-the group's record. `project` and `relation` are `groma edit` targets, not
-`groma view` targets.
+`groma view` does not accept the `groma edit` targets `project` and `relation`.
 
 A target with no record exits non-zero and prints one reason, which separates a
 mistyped name from a coverage gap:
@@ -48,9 +51,6 @@ mistyped name from a coverage gap:
 | `no owner: <file>; no enabled scanner reads it` | No enabled scanner selects the file for analysis, so no scan can own it. |
 | `no owner: <file>; read by <scanners> and waiting for a scan, so run groma scan` | Those scanners select the file, their exclusions keep it, and no scan has given it an owner since it appeared or was detached. |
 | `no owner: <file>; <scanner> could not list its sources: <error>` | That scanner's listing failed, so it may or may not read the file; its error's first line follows. When other scanners read the file, it follows the waiting-for-a-scan reason. |
-
-On a terminal, `groma view` without a target and `groma web` scan and open
-interactive maps for a human.
 
 ## Paging
 
@@ -66,14 +66,13 @@ footer.
 | `--skip <n>` | leave out the first n items |
 | `--count` | print only the number of items, as in `grep -c` |
 
-`groma view --plain`, `groma view <id> --plain`, `groma view <draft-id>`,
-`groma view <source-file>`, `groma lint`, `groma scanner discover`, and
-`groma plugin list` page their items. A `groma view` page repeats the element,
-flow, owner, or draft it describes; consecutive pages, read in order, print the
-complete answer once. `groma scan` counts findings and shows up to five
+Plain views of the map, parts, groups, flows and source files support paging,
+as do `groma lint`, `groma scanner discover` and `groma plugin list`. Each
+view page repeats the element, flow or owner it describes. Consecutive pages
+show each item once. `groma scan` counts findings and shows up to five
 unresolved links per project. Run `groma lint` for the full list and
-`groma agent-instructions relationships` for repair commands. The complete Markdown record of
-`groma view <id>` and every `--json` result stay whole.
+`groma agent-instructions relationships` for repair commands. The complete record from
+`groma view <id> --markdown`, draft pages and `--json` results stay whole.
 
 ## Scanner coverage
 

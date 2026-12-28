@@ -2,6 +2,7 @@ import { StyledText, TextAttributes } from '@opentui/core'
 import type { RGBA, TextChunk } from '@opentui/core'
 
 import { kindGlyph } from '../../atoms/kind.ts'
+import { textWidth } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
 import type { C4Kind } from '../../../types.ts'
 
@@ -28,8 +29,8 @@ export const bold = (theme: ViewerTheme, text: string): TextChunk => chunk(text,
 export const accent = (theme: ViewerTheme, text: string): TextChunk => chunk(text, theme.selected, TextAttributes.BOLD)
 /** Quiet text in the palette's bright black. */
 export const quietText = (theme: ViewerTheme, text: string): TextChunk => chunk(text, theme.quiet)
-/** The cursor row: the accent behind default-background text, so it reads in any theme. */
-export const inverse = (theme: ViewerTheme, text: string): TextChunk => chunk(text, theme.background, TextAttributes.BOLD, theme.selected)
+/** Text on the green of the cursor row. */
+export const inverse = (theme: ViewerTheme, text: string): TextChunk => chunk(text, theme.onSelected, TextAttributes.BOLD, theme.selected)
 
 /** The kind glyph; external systems stay dim. */
 export function kindMark(theme: ViewerTheme, kind: C4Kind, external: boolean): TextChunk {
@@ -37,7 +38,7 @@ export function kindMark(theme: ViewerTheme, kind: C4Kind, external: boolean): T
 }
 
 export function lineWidth(line: Line): number {
-  return line.reduce((width, part) => width + [...part.text].length, 0)
+  return line.reduce((width, part) => width + textWidth(part.text), 0)
 }
 
 /** A row with the cursor is inverted edge to edge; a lit row reads in the accent; the rest keeps its chunks. */
@@ -53,23 +54,4 @@ export function styleRow(theme: ViewerTheme, line: Line, width: number, lit: boo
 
 export function styledLines(lines: readonly Line[]): StyledText {
   return new StyledText(lines.flatMap((line, index) => index === 0 ? line : [chunk('\n'), ...line]))
-}
-
-/** Prose breaks between words. Code keeps exact spelling and breaks after a directory when possible. */
-export function wrap(value: string, width: number, mode: 'text' | 'code' = 'text'): string[] {
-  if (width <= 0 || value.length === 0) return []
-  const lines: string[] = []
-  let rest = value
-  while (rest.length > 0) {
-    if (rest.length <= width) {
-      lines.push(rest)
-      break
-    }
-    const breakAt = mode === 'code' ? rest.lastIndexOf('/', width - 1) + 1 : rest.lastIndexOf(' ', width)
-    const take = breakAt <= 0 ? width : breakAt
-    lines.push(rest.slice(0, take))
-    rest = rest.slice(take)
-    if (mode === 'text') rest = rest.trimStart()
-  }
-  return lines
 }

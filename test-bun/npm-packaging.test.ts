@@ -56,8 +56,8 @@ async function packedCli(root: string, binary: string) {
   await packagePlatform(runtime, manifest.version, { name: host, os: process.platform, cpu: process.arch, binary })
   // Bundle only the test host's native fixture so real npm installation needs no registry or shared cache.
   await writeFile(filename, JSON.stringify({ ...manifest, bundledDependencies: [host] }))
-  const packed = JSON.parse(await npm(['pack', '--json', `--pack-destination=${root}`], root, staged)) as { filename: string }[]
-  return path.join(root, packed[0]!.filename)
+  const tarball = await npm(['pack', '--silent', `--pack-destination=${root}`], root, staged)
+  return path.join(root, tarball.trim())
 }
 
 async function installCli(root: string, tarball: string, global: boolean) {
@@ -99,15 +99,15 @@ async function verifyCleanup(command: string, binDirectory: string, root: string
   }
 }
 
-test.concurrent('npm local and global commands work with scripts disabled and preserve process lifetime', async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'groma-npm-native-'))
-  try {
-    const binary = path.join(root, 'fixture.exe')
-    const build = await Bun.build({ entrypoints: [path.resolve('test/fixtures/npm-launcher/native.cjs')], compile: { outfile: binary } })
-    expect(build.success, build.logs.map(String).join('\n')).toBe(true)
-    const tarball = await packedCli(root, binary)
-    for (const global of [false, true]) {
-      const { command, binDirectory } = await installCli(root, tarball, global)
+// Each installation is a check of its own: on a slow Windows machine, two of them do not fit into one time limit.
+for (const global of [false, true]) {
+  test.concurrent(`npm ${global ? 'global' : 'local'} commands work with scripts disabled and preserve process lifetime`, async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'groma-npm-native-'))
+    try {
+      const binary = path.join(root, 'fixture.exe')
+      const build = await Bun.build({ entrypoints: [path.resolve('test/fixtures/npm-launcher/native.cjs')], compile: { outfile: binary } })
+      expect(build.success, build.logs.map(String).join('\n')).toBe(true)
+      const { command, binDirectory } = await installCli(root, await packedCli(root, binary), global)
       const commands = process.platform === 'win32' ? [command, command.replace(/\.cmd$/, '.ps1')] : [command]
       for (const entry of commands) {
         const run = startCommand(entry, ['args', 'two words', '--flag=value'], binDirectory)
@@ -116,10 +116,10 @@ test.concurrent('npm local and global commands work with scripts disabled and pr
         const failure = startCommand(entry, ['exit', 'unused', '7'], binDirectory)
         expect(await failure.exited, failure.error()).toEqual({ code: 7, signal: null })
       }
-      if (global) await verifyCleanup(command, binDirectory, root)
-    }
-  } finally { await rm(root, { recursive: true, force: true }) }
-}, 60000)
+      await verifyCleanup(command, binDirectory, root)
+    } finally { await rm(root, { recursive: true, force: true }) }
+  }, 60000)
+}
 
 test.skipIf(standalone === undefined).concurrent('packaged Groma keeps native and npm runtime requirements separate', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-npm-standalone-'))

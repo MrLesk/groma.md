@@ -9,7 +9,8 @@ import { viewerTheme } from '../src/viewers/tui/atoms/theme.ts'
 import { detailsContentWidth } from '../src/viewers/tui/layout.ts'
 
 import { initialState, reduceViewer, type ViewerState } from '../src/viewers/tui/navigation.ts'
-import { navigationWorld } from './helpers.ts'
+import { openWorkTask } from '../src/viewers/tui/work/navigation.ts'
+import { SCREEN, navigationWorld } from './helpers.ts'
 
 const emptyRecord = { id: 'TASK-1', description: '', acceptanceCriteria: [], definitionOfDone: [], implementationPlan: '', implementationNotes: '', comments: [] }
 
@@ -37,7 +38,7 @@ test.concurrent('details declarations open source at their exact line and Escape
   const file = 'src/accounting/operations/order-book.ts'
   owner.code = [{ scanner: 'typescript', file, lines: 120 }]
   let state: ViewerState = {
-    ...initialState(model),
+    ...initialState(model, SCREEN),
     currentId: 'observed:pleft',
     focus: 'details',
     detailsTab: 'how',
@@ -102,7 +103,7 @@ test.concurrent('details declarations open source at their exact line and Escape
 test.concurrent('declarations sharing a line are separate cursor stops', () => {
   const model = navigationWorld()
   let state: ViewerState = {
-    ...initialState(model),
+    ...initialState(model, SCREEN),
     currentId: 'observed:pleft',
     focus: 'details',
     detailsTab: 'how',
@@ -135,12 +136,8 @@ test.concurrent('a task modified file opens its diff and Escape returns to the r
   const owner = model.elements.find(element => element.id === 'pmid')!
   owner.code = [{ scanner: 'typescript', file: 'src/orders.ts' }]
   task.references = ['src/orders.ts']
-  let state: ViewerState = {
-    ...initialState(model),
-    currentId: 'observed:ann',
-    focus: 'details',
-    taskRecord: { id: 'TASK-1', row: 0, details: emptyRecord },
-  }
+  const opened = openWorkTask(model, { ...initialState(model, SCREEN), currentId: 'observed:ann' }, 'TASK-1')
+  let state: ViewerState = { ...opened, taskRecord: { ...opened.taskRecord!, details: emptyRecord } }
 
   const rows = taskRecordView(viewerTheme(), task, emptyRecord, detailsContentWidth(state), undefined)
   const fileRow = rows.links.findIndex(link => link && 'file' in link && link.file === 'src/orders.ts')

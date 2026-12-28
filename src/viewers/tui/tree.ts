@@ -47,7 +47,7 @@ export function toggleExpansion(tree: TreeState, row: TreeRow): TreeState {
 
 export function ancestorsOf(
   id: string | undefined,
-  byId: ReadonlyMap<string, AnnotatedElement>,
+  byId: ReadonlyMap<string, Pick<AnnotatedElement, 'representationId' | 'parent'>>,
 ): Set<string> {
   const ancestors = new Set<string>()
   let current = id === undefined ? undefined : byId.get(id)

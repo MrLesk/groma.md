@@ -6,8 +6,9 @@ import { foldWorkStatus, initialWorkFocus, reconcileWorkFocus, workRows } from '
 import { taskRecordView } from '../src/viewers/tui/panes/details.ts'
 import { detailsScrollOffset } from '../src/viewers/tui/panes/screen.ts'
 import { READING_CONTENT_WIDTH } from '../src/viewers/tui/layout.ts'
+import { openWorkTask } from '../src/viewers/tui/work/navigation.ts'
 import { viewerTheme } from '../src/viewers/tui/atoms/theme.ts'
-import { navigationWorld } from './helpers.ts'
+import { SCREEN, navigationWorld } from './helpers.ts'
 
 function model() {
   const items: WorkItem[] = ['To Do', 'In Progress', 'Done'].map((status, index) => ({
@@ -19,7 +20,7 @@ function model() {
 
 test.concurrent('status folding preserves map filters and keeps future work visible while its list stays folded', () => {
   const world = model()
-  const focus = initialWorkFocus(world.work, initialState(world))
+  const focus = initialWorkFocus(world.work, initialState(world, SCREEN))
   assert.deepEqual(focus.expanded, ['In Progress'])
   assert.deepEqual(focus.shown, ['To Do', 'In Progress'])
   assert.deepEqual(workRows(world, focus).map(row => row.kind), ['status', 'status', 'task', 'status'])
@@ -28,13 +29,13 @@ test.concurrent('status folding preserves map filters and keeps future work visi
   assert.deepEqual(folded.shown, focus.shown)
   assert.equal(workRows(world, folded).some(row => row.kind === 'task'), false)
   assert.equal(workRows(world, foldWorkStatus(world, folded, 'To Do', true)).filter(row => row.kind === 'task').length, 1)
-  const delayed = reconcileWorkFocus(world.work, initialWorkFocus(undefined, initialState(world)))!
+  const delayed = reconcileWorkFocus(world.work, initialWorkFocus(undefined, initialState(world, SCREEN)))!
   assert.deepEqual(delayed.shown, ['To Do', 'In Progress'])
 })
 
 test.concurrent('component task groups and global Work share folding without coupling it to map visibility', () => {
   const world = model()
-  let state: ViewerState = { ...initialState(world), currentId: 'observed:pmid', level: 'components', focus: 'details', detailsTab: 'tasks' }
+  let state: ViewerState = { ...initialState(world, SCREEN), currentId: 'observed:pmid', zoom: 'components', focus: 'details', detailsTab: 'tasks' }
   state = reduceViewer(world, state, 'down')
   assert.equal(state.actionCursor, 'status:To Do')
   state = reduceViewer(world, state, 'enter')
@@ -59,7 +60,8 @@ test.concurrent('a long record reads every row before and after links and return
   world.work.items[1]!.modifiedFiles = files
   const item = world.work.items[1]!
   const details = { id: item.id, description: Array.from({ length: 45 }, (_, index) => `Detail ${index}`).join('\n'), acceptanceCriteria: [{ text: 'Result', checked: false }], definitionOfDone: [{ text: 'Proof', checked: false }], implementationPlan: 'Steps', implementationNotes: 'Note\n'.repeat(40), comments: [] }
-  let state: ViewerState = { ...initialState(world), focus: 'details', taskRecord: { id: item.id, row: 0, details } }
+  const record = openWorkTask(world, initialState(world, SCREEN), item.id)
+  let state: ViewerState = { ...record, taskRecord: { ...record.taskRecord!, details } }
   const content = taskRecordView(viewerTheme(), item, details, READING_CONTENT_WIDTH, undefined)
   const lines = content.lines
   const opened = new Set<string>()

@@ -34,11 +34,11 @@ from storage. A successful derivation refreshes core-owned relationships and
 preserves authored ones. Scan failure does not establish that a relationship
 disappeared: the existing complete-observation boundary remains authoritative.
 
-The relationship document has separate derived, current authored, and draft
+The relationship document has separate derived and authored
 sections. A scan replaces the derived section. Current authored text takes
-precedence for the same exact file pair; a draft remains separate. Editing a
+precedence for the same exact file pair. Editing a
 derived row takes authorship. This precedence does not verify the authored
-statement or accept a draft.
+statement.
 
 ## OKF and C4
 
