@@ -180,7 +180,7 @@
     },
     "plugins/scanners/php": {
       "name": "@groma/scanner-php",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "dependencies": {
         "@groma/scanner": "workspace:*",
         "php-parser": "3.7.0",
