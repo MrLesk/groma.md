@@ -3,6 +3,7 @@ import type { Node } from 'web-tree-sitter'
 import { clauseCalls } from './calls.ts'
 import { moduleFunctions, type FunctionDeclaration, type ModuleScope } from './modules.ts'
 import { declarationId, lineOf, positional } from './syntax.ts'
+import { comparedFunction } from './tokens.ts'
 
 /*
  * The language evidence of one file: a symbol and an outline type per module, a symbol and an
@@ -55,7 +56,7 @@ function addFunction(scope: ModuleScope, declared: FunctionDeclaration, source: 
   source.symbols.push({ id, name, kind: declared.kind })
   members.push({ name: local, line: nameLine(declared.node), visibility: declared.visibility, entry: entries.includes(name) })
   if (declared.executable) {
-    source.operations.push({ id, file: source.file, name, position: declared.node.startIndex })
+    source.operations.push({ id, file: source.file, name, position: declared.node.startIndex, ...comparedFunction(declared.clauses) })
     for (const clause of declared.clauses) source.invocations.push(...clauseCalls(clause, id))
   }
   return { name: declared.name, arity: declared.arity, public: declared.visibility === 'public',
