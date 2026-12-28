@@ -84,7 +84,7 @@
     },
     "plugins/scanners/cobol": {
       "name": "@groma/scanner-cobol",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "dependencies": {
         "@groma/scanner": "workspace:*",
       },
