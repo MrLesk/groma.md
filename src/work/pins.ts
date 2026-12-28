@@ -70,6 +70,12 @@ export function touchedElements(item: WorkItem, world: Pick<ArchitectureGraph, '
 
 export type WorkStage = 'todo' | 'progress' | 'done'
 
+/** What the status of a task means: the default one is still to do, and the last one is done. */
+export function stageOf({ statuses, defaultStatus }: Pick<WorkSnapshot, 'statuses' | 'defaultStatus'>, { status }: WorkItem): WorkStage {
+  if (status === defaultStatus) return 'todo'
+  return status === statuses.at(-1) ? 'done' : 'progress'
+}
+
 export interface ElementWorkGroup {
   stage: WorkStage
   items: WorkItem[]
@@ -82,13 +88,8 @@ export function elementWorkGroups(
   world: Pick<ArchitectureGraph, 'elements'>,
 ): ElementWorkGroup[] {
   const grouped: Record<WorkStage, WorkItem[]> = { todo: [], progress: [], done: [] }
-  const terminal = work.statuses.at(-1)
   for (const item of work.items) {
-    if (!touchedElements(item, world).includes(elementId)) continue
-    const stage = item.status === work.defaultStatus
-      ? 'todo'
-      : item.status === terminal ? 'done' : 'progress'
-    grouped[stage].push(item)
+    if (touchedElements(item, world).includes(elementId)) grouped[stageOf(work, item)].push(item)
   }
   return (['todo', 'progress', 'done'] as const)
     .filter(stage => grouped[stage].length > 0)

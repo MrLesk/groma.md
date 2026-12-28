@@ -7,9 +7,7 @@ import { parseFrontmatter } from 'comark/plugins/frontmatter'
 import { writes } from '../src/authoring.ts'
 import { loadArchitecture } from '../src/architecture-reader.ts'
 import { loadAnnotatedArchitecture } from '../src/core.ts'
-import type { StructuralResult } from '../src/curate.ts'
 import { scanRepository } from '../src/scanner.ts'
-import { creationParent, enclosed, gestureBounds } from '../src/viewers/web/editing/intent.ts'
 import { okfFixtureRoot, repositoryRoot, withFixture } from './helpers.ts'
 import { EMPTY_WORK_SNAPSHOT } from '@groma/work-source'
 import { createWebMapSession } from '../src/viewers/web/map-session.ts'
@@ -24,7 +22,7 @@ async function fixture(): Promise<string> {
   return root
 }
 
-const relation = { kind: 'relation' as const, name: 'src/stock.ts', relation: 'src/orders.ts', description: 'Checks availability', technology: 'Call' }
+const relation = { thing: 'relation' as const, name: 'src/stock.ts', relation: 'src/orders.ts', description: 'Checks availability', technology: 'Call' }
 
 test.concurrent('adding a virtual component writes a stable document in its container and keeps the other origins distinct', async () => {
   await withFixture(okfFixtureRoot, async root => {
@@ -131,7 +129,7 @@ test.concurrent('web edits reject conflicting fields as one request and accept u
     const technology = changedEdit({ technology: inspected.technology }, { technology: 'TypeScript' })
     assert.equal((await send(technology)).status, 200)
     assert.equal((await read()).technology, 'TypeScript')
-    await writes.draft(root, relation)
+    await writes.add(root, relation)
     const relationship = {
       id: relation.name, relation: relation.relation,
       description: ' Reserves items. ', technology: ' HTTP ',
@@ -230,47 +228,5 @@ test.concurrent('icon edits set and clear the name, refuse an unknown one and th
     assert.equal((await read()).icon, 'database')
     await writes.edit(root, { id: 'api', icon: '' })
     assert.equal((await read()).icon, undefined)
-  } finally { await rm(root, { recursive: true, force: true }) }
-})
-
-test.concurrent('draft relationships survive edits and scans and require explicit acceptance', async () => {
-  const root = await fixture()
-  try {
-    const drafted = Bun.spawn(['bun', path.join(repositoryRoot, 'src/cli.ts'), 'draft', 'relation', 'src/stock.ts', 'src/orders.ts', '--description', relation.description, '--technology', relation.technology], { cwd: root, stderr: 'pipe' })
-    assert.equal(await drafted.exited, 0, await new Response(drafted.stderr).text())
-    const read = async () => (await loadAnnotatedArchitecture(root)).relationships.find(row => row.source === 'stock' && row.target === 'orders')!
-    assert.equal((await read()).origin, 'draft')
-    await writes.edit(root, { id: 'src/stock.ts', relation: 'src/orders.ts', description: 'Reserves availability' })
-    assert.equal((await read()).origin, 'draft')
-    await scanRepository(root)
-    assert.equal((await read()).origin, 'draft')
-    const accepted = Bun.spawn(['bun', path.join(repositoryRoot, 'src/cli.ts'), 'accept', 'relation', 'src/stock.ts', 'src/orders.ts'], { cwd: root, stderr: 'pipe' })
-    assert.equal(await accepted.exited, 0, await new Response(accepted.stderr).text())
-    assert.equal((await read()).origin, 'observed')
-    const before = await read()
-    await assert.rejects(writes.remove(root, { id: 'src/stock.ts', relation: 'src/orders.ts' }))
-    assert.deepEqual(await read(), before)
-  } finally { await rm(root, { recursive: true, force: true }) }
-})
-
-test.concurrent('drop intent chooses ancestry and grouping keeps world ownership', async () => {
-  const root = await fixture()
-  try {
-    const world = await loadAnnotatedArchitecture(root)
-    assert.equal(creationParent(world.elements, 'component', 'stock'), 'api')
-    assert.equal(creationParent(world.elements, 'container', 'stock'), 'shop')
-    assert.equal(creationParent(world.elements, 'system', undefined), undefined)
-    assert.throws(() => creationParent(world.elements, 'component', undefined))
-    const id = await writes.draft(root, { kind: 'component', name: 'Planned check', parent: 'api', overview: '' })
-    const group = await writes.add(root, { thing: 'group', name: 'Checks', members: ['stock', id] }) as StructuralResult
-    await writes.edit(root, { id, title: 'Inventory check', technology: 'Bun' })
-    const selected = (await loadAnnotatedArchitecture(root)).elements.filter(element => ['stock', id].includes(element.id))
-    assert.equal(selected.length, 2)
-    assert.ok(selected.every(element => element.parent === 'api' && element.group === group.id))
-    const created = selected.find(element => element.id === id)!
-    assert.equal(created.origin, 'draft')
-    const bounds = gestureBounds({ x: 100, y: 100 }, { x: 0, y: 0 })
-    assert.equal(enclosed(bounds, { x: 10, y: 10, width: 40, height: 40 }), true)
-    assert.equal(enclosed(bounds, { x: 80, y: 10, width: 40, height: 40 }), false)
   } finally { await rm(root, { recursive: true, force: true }) }
 })

@@ -1,26 +1,42 @@
+import { DRAFT_MARK, ROLE_MARKS, TASK_MARKS } from './map/drawing/marks.ts'
 import type { ViewerAction } from './navigation.ts'
 
-/** One key the viewer handles: the toolkit's key name and the reducer action it becomes, or none when the viewer handles it itself. */
-export interface MapKey {
+/** A key by the toolkit's name for it, and what it does. */
+interface MapKey {
   name: string
-  action?: ViewerAction
-  ctrl?: boolean
+  action: ViewerAction
+  /** Set where the key means something else together with Shift. */
+  shift?: boolean
 }
 
-/** Every key the viewer handles; a key belongs here and in KEYS_BOX or nowhere. */
+/**
+ * The keys that only change what the viewer shows. Those that do more, such as `/`, `r`, Shift+S and `q`, are handled in
+ * `terminal-viewer.ts`. KEYS_BOX explains all of them, so a new key needs a row there as well.
+ */
 export const MAP_KEYS: readonly MapKey[] = [
-  { name: 'up', action: 'up' },
-  { name: 'down', action: 'down' },
+  { name: 'up', shift: false, action: 'up' },
+  { name: 'down', shift: false, action: 'down' },
   { name: 'k', action: 'up' },
   { name: 'j', action: 'down' },
-  { name: 'left', action: 'left' },
-  { name: 'right', action: 'right' },
+  { name: 'left', shift: false, action: 'left' },
+  { name: 'right', shift: false, action: 'right' },
+  { name: 'up', shift: true, action: 'pan-up' },
+  { name: 'down', shift: true, action: 'pan-down' },
+  { name: 'left', shift: true, action: 'pan-left' },
+  { name: 'right', shift: true, action: 'pan-right' },
   { name: 'return', action: 'enter' },
+  { name: '+', action: 'closer' },
+  { name: '=', action: 'closer' },
+  { name: '-', action: 'out' },
+  { name: '_', action: 'out' },
+  { name: 'backspace', action: 'out' },
+  { name: '1', action: 'system' },
+  { name: '2', action: 'containers' },
+  { name: '3', action: 'components' },
+  { name: '4', action: 'close-up' },
   { name: 'space', action: 'toggle-selection' },
-  { name: 'backspace', action: 'leave' },
   { name: 'tab', action: 'tab' },
-  { name: 'escape' },
-  { name: '/' },
+  { name: 'escape', action: 'dismiss' },
   { name: 'h', action: 'toggle-history' },
   { name: 'w', action: 'toggle-work' },
   { name: 't', action: 'toggle-hierarchy' },
@@ -28,35 +44,43 @@ export const MAP_KEYS: readonly MapKey[] = [
   { name: 's', action: 'step-action' },
   { name: 'x', action: 'clear-action' },
   { name: 'p', action: 'toggle-profile' },
-  { name: 'r' },
   { name: '?', action: 'toggle-keys' },
-  { name: 'c', ctrl: true },
 ]
 
-/** One row of the keys box: how the keys read and what they do. */
-export interface KeysRow {
+/** A row of the keys box. A label of up to seven letters leaves room for a meaning of nineteen on the same line. */
+interface KeysBoxRow {
   label: string
   meaning: string
-  names: readonly string[]
 }
 
-export const KEYS_BOX: readonly KeysRow[] = [
-  { label: '↑ ↓ ← →', meaning: 'Navigate; in a flow, ↑↓ step and ← inspects From', names: ['up', 'down', 'left', 'right'] },
-  { label: 'j / k', meaning: 'Down / Up through the same selection or reading cursor', names: ['j', 'k'] },
-  { label: 'Enter', meaning: 'Open; in a flow, inspect its To endpoint', names: ['return'] },
-  { label: 'Space', meaning: 'Toggle a flow or task status on the map', names: ['space'] },
-  { label: 'Backspace', meaning: 'Back to the root map', names: ['backspace'] },
-  { label: 'Tab', meaning: 'Switch the focused details tab', names: ['tab'] },
-  { label: 'Esc', meaning: 'Back to flow, preceding details, or the map', names: ['escape'] },
-  { label: '/', meaning: 'Search the architecture', names: ['/'] },
-  { label: 'h', meaning: 'Browse Groma revisions', names: ['h'] },
-  { label: 'w', meaning: 'Work focus', names: ['w'] },
-  { label: 't', meaning: 'Focus hierarchy; press again to fold', names: ['t'] },
-  { label: 'd', meaning: 'Focus details; press again to fold', names: ['d'] },
-  { label: 's', meaning: 'Step the lit flow', names: ['s'] },
-  { label: 'x', meaning: 'Clear the lit flow', names: ['x'] },
-  { label: 'p', meaning: 'Project profile', names: ['p'] },
-  { label: 'r', meaning: 'Refresh', names: ['r'] },
-  { label: '?', meaning: 'This keys box', names: ['?'] },
-  { label: 'Ctrl+C', meaning: 'Exit', names: ['c'] },
+export const KEYS_BOX: readonly KeysBoxRow[] = [
+  { label: '↑ ↓ ← →', meaning: 'Select' },
+  { label: 'j / k', meaning: 'Down / up' },
+  { label: 'Enter', meaning: 'Open what is chosen' },
+  { label: '+ / -', meaning: 'Zoom closer / out' },
+  { label: '1 2 3 4', meaning: 'Go to a zoom' },
+  { label: '/', meaning: 'Search' },
+  { label: 'd', meaning: 'Details on or off' },
+  { label: 't', meaning: 'Hierarchy on or off' },
+  { label: 'w', meaning: 'Tasks on or off' },
+  { label: 'h', meaning: 'Revisions on or off' },
+  { label: 'p', meaning: 'Project on or off' },
+  { label: 'Esc', meaning: 'One step back' },
+  { label: 'Click', meaning: 'Select; twice, open' },
+  { label: 'Drag', meaning: 'Move the map' },
+  { label: 'Wheel', meaning: 'Move the map' },
+  { label: 'Ctrl', meaning: 'The wheel zooms' },
+  { label: 'Shift', meaning: 'Arrows move the map' },
+  { label: 'Tab', meaning: 'Next details tab' },
+  { label: 'Space', meaning: 'Show it on the map' },
+  { label: 's', meaning: 'Next step of a flow' },
+  { label: 'x', meaning: 'Clear the flow' },
+  { label: 'r', meaning: 'Refresh' },
+  { label: 'Shift+S', meaning: 'Plugins' },
+  { label: '?', meaning: 'This list' },
+  { label: 'q', meaning: 'Quit' },
 ]
+
+/** The keys box also explains the marks, as the map draws them. */
+export const MARKS_BOX: readonly KeysBoxRow[] = [...Object.values(ROLE_MARKS), ...Object.values(TASK_MARKS), DRAFT_MARK]
+  .map(({ glyph, meaning }) => ({ label: glyph, meaning }))

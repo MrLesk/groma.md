@@ -3,14 +3,14 @@ import { tagFocusInUse, type TagFocus } from '../../tag-selection.ts'
 import { comparisonDefaultTab } from './comparison/details.ts'
 import type { Comparison } from '../../history/comparison.ts'
 import type { GitRevision } from '../../history/revisions.ts'
-import type { AnnotatedElement, AnnotatedRelationship, ArchitectureGraph, C4Kind, WorkItem } from '../../types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedElement, AnnotatedRelationship, ArchitectureGraph, C4Kind, WorkItem } from '../../types.ts'
 import type { FlowRef } from '../flows.ts'
 import { bundledThemes } from '../../themes/bundled.ts'
 import { AUTO_THEME, isThemeMode, type ThemeDefinition } from '../../themes/definition.ts'
 import { mapControlEntries, readMapControls, type MapControls } from './chrome/map-view.ts'
 import type { DetailsTab } from './organisms/details.ts'
 import { flowSelection } from './flow/state.ts'
-import { noSelection, selectArchitecture, selectedArchitecture, selectTask } from './selection.ts'
+import { draftWithId, noSelection, selectArchitecture, selectedArchitecture, selectTask } from './selection.ts'
 import type { Selection } from './selection.ts'
 
 /** What the page's query string carries, so a view opens again from its link. */
@@ -193,7 +193,7 @@ function appendTab(pairs: [string, string][], state: ViewState, change: Componen
 
 /**
  * Reads the ordered architecture selection (repeated `<kind>=<id>` and
- * `relationship=<source id>/<target id>` entries, or a single `group=<id>`) or `task=<id>`,
+ * `relationship=<source id>/<target id>` entries, or a single `group=<id>`), `task=<id>` or `draft=<id>`,
  * checked flows (repeated `flow=<id>`) and the last flow's one-based `step=<number>`,
  * tag focus (repeated `tag=<tag>` and `not=<tag>`, `match=all`), `tab=how|tasks`, `view=iso|2d|layers`, `hide=<comma-separated filters>`,
  * `theme=auto|<theme id>` and `hud=off`. A query theme overrides
@@ -202,7 +202,7 @@ function appendTab(pairs: [string, string][], state: ViewState, change: Componen
  */
 export function readView(
   url: Pick<URL, 'search' | 'pathname'>,
-  world: ArchitectureGraph,
+  world: AnnotatedArchitectureModel,
   work: readonly WorkItem[],
   revisions: readonly GitRevision[] = [],
   defaultTheme: string = AUTO_THEME,
@@ -237,15 +237,16 @@ export function readView(
   }
 }
 
-/** The architecture named by the link owns the pane first, then a task, then the last checked flow. */
+/** The architecture named by the link owns the pane first, then a task, then a draft, then the last checked flow. */
 function readSelection(
-  params: URLSearchParams, world: ArchitectureGraph, work: readonly WorkItem[], flows: readonly FlowRef[],
+  params: URLSearchParams, world: AnnotatedArchitectureModel, work: readonly WorkItem[], flows: readonly FlowRef[],
 ): Selection {
   const architecture = architectureSelection(params, world)
   if (architecture.kind !== 'none') return architecture
   const task = work.find(candidate => candidate.id === params.get('task'))
   if (task !== undefined) return selectTask(task.id)
-  return flowSelection(flows)
+  const draft = draftWithId(params.get('draft') ?? undefined, world)
+  return draft === undefined ? flowSelection(flows) : { kind: 'draft', id: draft.id }
 }
 
 function relationshipEnds(
@@ -276,6 +277,7 @@ function appendSelection(
     }
     return
   }
+  if (state.selection.kind === 'draft') pairs.push(['draft', state.selection.id])
   if (state.selection.kind !== 'task') return
   const taskId = state.selection.id
   const task = work.find(item => item.id === taskId)

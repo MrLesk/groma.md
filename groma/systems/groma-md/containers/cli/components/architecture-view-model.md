@@ -36,6 +36,9 @@ groma:
       file: src/supergraph-row-blockers.ts
     - scanner: typescript
       file: src/plain-overview.ts
+    - scanner: typescript
+      file: src/element-children.ts
+      symbol: withDirectChildren
   color: blue
   icon: eye
 description: Prepares element details and display order for the viewers

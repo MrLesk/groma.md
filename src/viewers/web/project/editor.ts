@@ -1,6 +1,8 @@
 import type { ProjectProfile } from '../../../project-profile.ts'
 import { changedEdit, type EditValues } from '../../../authoring-conflict.ts'
 import { approvalBar } from '../atoms/write-form.ts'
+import type { WebDataSource } from '../data.ts'
+import type { IsoMap } from '../iso/painting/map.ts'
 import { readSavedEditorMode } from '../markdown/context.ts'
 import { createMarkdownEditorField } from '../markdown/editor.ts'
 
@@ -70,7 +72,7 @@ function placeEditor(dialog: HTMLDialogElement, anchor: Element, line: HTMLEleme
   line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`
 }
 
-export function createProjectEditor(
+function createProjectEditor(
   save: (input: EditValues & { original: EditValues }) => Promise<void>,
 ) {
   const dialog = document.createElement('dialog')
@@ -134,4 +136,23 @@ export function createProjectEditor(
       title.focus()
     },
   }
+}
+
+/**
+ * Opens the editor from the pencil on the project plate. Answers with the way a click opens it; the keyboard is bound
+ * here. `profile` is undefined while the project cannot be edited.
+ */
+export function bindProjectPencil(map: IsoMap, edit: WebDataSource['edit'], profile: () => ProjectProfile | undefined): () => void {
+  if (edit === undefined) return () => {}
+  const editor = createProjectEditor(input => edit({ id: 'project', ...input }))
+  const open = (): void => {
+    const current = profile()
+    if (current !== undefined) editor.open(current)
+  }
+  map.svg.addEventListener('keydown', event => {
+    if (!map.isProjectEdit(event.target) || (event.key !== 'Enter' && event.key !== ' ')) return
+    event.preventDefault()
+    open()
+  })
+  return open
 }

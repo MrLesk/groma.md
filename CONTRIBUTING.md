@@ -6,7 +6,7 @@ Thank you for helping build groma.md. This guide takes you from a fresh checkout
 
 Read the [groma.md manifesto](MANIFESTO.md) to understand the product principles, then use the
 [documentation index](docs/index.md) to find the contract or product flow relevant to your change. Architecture Markdown
-is the source of truth for what groma.md represents and shows. It follows groma.md's strict OKF v0.2 architecture profile;
+is the source of truth for what groma.md represents and shows. It follows groma.md's strict OKF v0.3 architecture profile;
 the [component Markdown contract](docs/component-markdown.md) defines its reserved files, metadata, body, and
 relationships.
 
@@ -14,7 +14,7 @@ Keep each contribution focused on one approved outcome and one supported example
 
 ## Set up the repository
 
-Developing groma.md requires Bun 1.4.4 or newer and Node.js 26.12.1 or newer. Published macOS binaries are Apple Silicon only; Intel Macs are not a supported architecture.
+Developing groma.md requires Bun 1.4.4 or newer and Node.js 24 or newer. Published macOS binaries are Apple Silicon only; Intel Macs are not a supported architecture.
 
 ```sh
 bun install

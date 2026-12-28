@@ -9,6 +9,8 @@ export interface FlowResolutionModel {
   relationships: readonly { sourceId: string; targetId: string }[]
   /** IDs among `elements` that the map hides. A flow that steps onto one is left out instead of failing. */
   hidden?: ReadonlySet<string>
+  /** Connections that a draft only plans. A flow of groma 1.0.0 that steps over one is left out until the connection exists. */
+  planned?: readonly { source: string; target: string }[]
 }
 
 /**
@@ -70,6 +72,7 @@ function resolveStep(
     return relationship.sourceId === source && relationship.targetId === target ? [index] : []
   })
   const action = textField(document, nodeText(cells[2]).trim(), 'step action')
+  if (matches.length === 0 && model.planned?.some(connection => connection.source === source && connection.target === target)) return
   if (matches.length === 0 && unresolved) {
     unresolved.push({ flow, source, target })
     return
@@ -115,8 +118,8 @@ export function resolveFlows(
     const title = textField(document, document.frontmatter.title, 'title')
     const rows = stepRows(document)
     const steps = rows.map(row => resolveStep(document, row, model, id, unresolved)).filter(step => step !== undefined)
-    // A step onto a hidden element, or a missing relationship that review shows, leaves the flow out:
-    // a partial flow would misrepresent its steps.
+    // A step onto a hidden element, over a planned connection, or over a missing relationship that review shows,
+    // leaves the flow out: a partial flow would misrepresent its steps.
     if (steps.length !== rows.length) return []
     return {
       id,

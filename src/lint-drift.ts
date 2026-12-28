@@ -120,7 +120,7 @@ export function reviewSuperprojectLinks(
   }))
 }
 
-/** Reports stale authored/draft file relationships and waiting detached rows from saved single-repo Markdown alone. */
+/** Reports stale authored file relationships and waiting detached rows from saved single-repo Markdown alone. */
 export function collectRepositoryDriftItems(
   repositoryRoot: string,
   documents: readonly ArchitectureDocument[],

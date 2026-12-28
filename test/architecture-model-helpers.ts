@@ -32,7 +32,6 @@ interface ElementDocumentFixture {
   /** The OKF lifecycle word; pass null to build a document without one. */
   status?: unknown
   parent?: string | null
-  draft?: unknown
   technology?: unknown
   /** The top-level OKF tags value, valid or not. */
   tags?: unknown
@@ -49,7 +48,6 @@ export function elementDocument({
   sourceFilename,
   status = 'stable',
   parent,
-  draft,
   technology,
   tags,
   code,
@@ -67,7 +65,6 @@ export function elementDocument({
   if (parent !== undefined) {
     groma.parent = parent
   }
-  if (draft !== undefined) groma.draft = draft
   if (technology !== undefined) groma.technology = technology
   if (code !== undefined) groma.code = code
 

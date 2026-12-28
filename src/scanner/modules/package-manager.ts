@@ -1,33 +1,32 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { packageManagerCertificates } from './package-trust.ts'
-import { withCertificateTrust } from '../../certificate-trust.ts'
 
 /**
  * The only code in `src/` that reads scanner releases from a package registry or downloads them. The release script
  * (`scripts/scanner-release.ts`) also checks and publishes releases with `npm` itself.
  *
  * Reading a release and downloading it both run Bun's package manager, so the two steps cannot disagree about the
- * registry, a scope's registry, the token or the proxy. Bun reads registries and tokens from the user's `.npmrc`
- * and the proxy from `HTTP_PROXY` / `HTTPS_PROXY`. Never `fetch` a registry: that request would ignore those settings.
+ * registry, a scope's registry, the token, the certificates or the proxy. Bun reads registries, tokens and a private
+ * certificate authority from the user's `.npmrc` and the proxy from `HTTP_PROXY` / `HTTPS_PROXY`. Never `fetch` a
+ * registry: that request would ignore those settings.
  */
 
 /** Groma's own executable is Bun, and `BUN_BE_BUN` makes it act as the `bun` command. */
 async function runPackageManager(directory: string, args: string[], registry?: string, signal?: AbortSignal) {
-  return withCertificateTrust(await packageManagerCertificates(directory), async (cafile, environment) => {
-    const command = [process.execPath, ...args, `--cafile=${cafile}`]
-    if (registry !== undefined) command.push(`--registry=${registry}`)
-    const child = Bun.spawn(command, {
-      cwd: directory,
-      env: { ...process.env, ...environment, BUN_BE_BUN: '1' },
-      stdout: 'pipe', stderr: 'pipe', signal,
-    })
-    const [exitCode, stdout, stderr] = await Promise.all([
-      child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
-    ])
-    return { exitCode, stdout, stderr }
+  const command = [process.execPath, ...args]
+  if (registry !== undefined) command.push(`--registry=${registry}`)
+  const child = Bun.spawn(command, {
+    cwd: directory,
+    // Bun ignores certificates installed in the operating system unless NODE_USE_SYSTEM_CA is 1. A company often
+    // installs the certificate of its proxy only there. The user's own value follows, so it wins.
+    env: { NODE_USE_SYSTEM_CA: '1', ...process.env, BUN_BE_BUN: '1' },
+    stdout: 'pipe', stderr: 'pipe', signal,
   })
+  const [exitCode, stdout, stderr] = await Promise.all([
+    child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
+  ])
+  return { exitCode, stdout, stderr }
 }
 
 /**

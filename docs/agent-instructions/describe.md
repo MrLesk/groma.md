@@ -1,6 +1,6 @@
 # Describing elements
 
-Read a record with `groma view <id>` before changing it.
+Read a record with `groma view <id> --markdown` before changing it.
 
 ## Writing useful annotations
 
@@ -35,7 +35,6 @@ of writing guesses. Optional fields need content only when they add meaning.
 | `groma edit <id> <ids...>` | several element IDs | `--add-tags`, `--remove-tags`, `--color`, `--icon` |
 | `groma edit <group-id>` | a group ID | `--title`, `--description`, `--overview`, `--add-tags`, `--remove-tags`, `--color`, `--icon` |
 | `groma edit <flow-id>` | a flow ID | `--title`, `--description`, `--overview`, `--steps`, `--add-tags`, `--remove-tags` |
-| `groma edit <draft-id>` | a draft ID | `--title`, `--overview` |
 | `groma edit project` | the word `project`, meaning the project record | `--title`, `--description`, `--overview` |
 
 `--title` renames the record; its ID stays. An empty `--description` or
@@ -56,6 +55,9 @@ the action it performs: Map drawing takes `map`, not `palette`. `groma view` has
 `<groma-root>/project.md`. Read that file, and change it only through
 `groma edit project`.
 
+A drafted part has no record yet, so its draft's page changes instead:
+`groma agent-instructions draft`.
+
 ## Description and overview
 
 `--description` is an optional short summary, stored in the standard
@@ -72,6 +74,6 @@ groma edit entry --description 'Request coordinator' \
 ## Completion check
 
 Every visible element has a responsibility a new reader can understand. Read
-the result with `groma view <id>` and check its name and explanation in the map.
+the result with `groma view <id> --markdown` and check its name and explanation in the map.
 The short description and overview should complement each other, and the
 record should remain useful as ordinary Markdown outside groma.md.

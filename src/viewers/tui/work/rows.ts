@@ -1,6 +1,7 @@
 import type { WorkItem } from '../../../types.ts'
+import { wrap } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
-import { bold, dim, styleRow, wrap, type Line } from '../panes/text.ts'
+import { bold, dim, styleRow, type Line } from '../panes/text.ts'
 
 /** Both task lists show the same identity, acceptance progress and full title. */
 export function taskRows(theme: ViewerTheme, item: WorkItem, width: number, selected: boolean, cursor: boolean): Line[] {

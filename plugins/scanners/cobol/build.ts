@@ -6,8 +6,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { runtimeCertificates } from '../../../src/certificate-trust.ts'
-import { secureJavaTrustStore } from '../jvm-package.ts'
 
 const execute = promisify(execFile)
 const root = fileURLToPath(new URL('./', import.meta.url))
@@ -32,7 +30,7 @@ async function engineArchive(): Promise<string> {
   const archive = path.join(root, `dist/cobol-language-support-${version}.vsix`)
   await mkdir(path.dirname(archive), { recursive: true })
   if (!existsSync(archive)) {
-    const response = await fetch(archiveUrl, { tls: { ca: runtimeCertificates() }, decompress: false, headers: { 'Accept-Encoding': 'identity' } })
+    const response = await fetch(archiveUrl)
     if (!response.ok) throw new Error(`Cannot download ${archiveUrl}: ${response.status}`)
     await writeFile(archive, new Uint8Array(await response.arrayBuffer()))
   }
@@ -53,9 +51,7 @@ async function patchEngine(engine: string, temporary: string, destination: strin
   const lib = path.join(destination, 'lib')
   await mkdir(lib, { recursive: true })
   return Promise.all(loggingLibraries.map(async ([artifact, hash]) => {
-    const response = await fetch(`https://repo.maven.apache.org/maven2/${artifact}`, {
-      tls: { ca: runtimeCertificates() }, decompress: false, headers: { 'Accept-Encoding': 'identity' },
-    })
+    const response = await fetch(`https://repo.maven.apache.org/maven2/${artifact}`)
     if (!response.ok) throw new Error(`Cannot download ${artifact}: ${response.status}`)
     const jar = Buffer.from(await response.arrayBuffer())
     if (createHash('sha256').update(jar).digest('hex') !== hash) throw new Error(`Unexpected checksum for ${artifact}`)
@@ -89,7 +85,6 @@ export async function buildPackage(destination: string): Promise<void> {
     await mkdir(path.dirname(runtime), { recursive: true })
     await execute(tool('jlink'), ['--add-modules', 'java.base,java.logging,java.management,java.naming,java.xml,jdk.unsupported',
       '--strip-debug', '--no-header-files', '--no-man-pages', '--output', runtime])
-    await secureJavaTrustStore(path.join(runtime, 'lib/security/cacerts'))
     const built = await Bun.build({ entrypoints: [path.join(root, 'src/index.ts')], outdir: path.join(destination, 'src'),
       target: 'bun', format: 'esm', naming: 'index.js' })
     if (!built.success) throw new Error(built.logs.join('\n'))

@@ -55,7 +55,7 @@ test.concurrent('Cmd/Ctrl+K goes to Backlog only when its address says Backlog o
   // A Backlog that predates the message frames the map with embed=backlog alone; the map keeps its own search.
   assert.equal(backlogSearchRequest(page(true).window), undefined)
 
-  const world = { elements: [], relationships: [], groups: [], flows: [] } as unknown as WebBootPayload['world']
+  const world = { elements: [], relationships: [], groups: [], flows: [], drafts: [] } as unknown as WebBootPayload['world']
   const opened = readView(new URL('http://localhost/?embed=backlog&theme=backlog-dark&search=backlog'), world, [])
   // Every later view writes a fresh address that keeps only the entries the embedding page put there.
   const later = { ...readView(new URL('http://localhost/'), world, []), ...embeddingEntries(opened) }

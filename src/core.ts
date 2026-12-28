@@ -4,7 +4,6 @@ import { loadArchitecture } from './architecture-reader.ts'
 import { attachStandaloneLinkedProjects, loadSupergraphFromTree, superprojectTreeIfConfigured } from './supergraph.ts'
 import type { AnnotatedArchitectureModel, FilesystemAccessHandler } from './types.ts'
 
-export { acceptGhost, type AcceptResult } from './accept.ts'
 export { annotateArchitecture }
 export { reconcileScanObservations } from './scan-reconciler.ts'
 

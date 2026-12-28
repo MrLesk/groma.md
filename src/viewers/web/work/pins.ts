@@ -1,9 +1,9 @@
-import type { TagSelection } from '../../../tag-selection.ts'
 import type { Point } from '../../../types.ts'
 import type { WorkPin } from '../../../work/pins.ts'
 import { fillWorkBadge, finishingWorkKeys, WORK_BADGE, WORK_BADGE_FINISH_MS } from './badge.ts'
 import { createPinLayout, type PinArea } from './pin-layout.ts'
 import { pan, type Camera } from '../iso/camera/camera.ts'
+import type { MapFocus } from '../iso/painting/map.ts'
 import type { Tip } from '../organisms/tip.ts'
 
 const TRAVEL_MS = 850
@@ -105,7 +105,7 @@ export interface PinLayer {
   /** Colours the pins of the active tasks, greyscale otherwise, and marks those of the selected task, which is always one of the active ones. */
   activate(active: readonly string[], selected: string | undefined): void
   /** Dim pins on unrelated elements without changing their positions or status filters. */
-  focusTags(selection: TagSelection | undefined): void
+  focusOn(focus: MapFocus | undefined): void
 }
 
 /** The work pins over the map; clicking a pin's head toggles its task. */
@@ -254,9 +254,9 @@ export function createPins(
       tasksShown = shown
       showPins()
     },
-    focusTags(selection) {
+    focusOn(focus) {
       for (const pin of pins) {
-        pinned.get(pin.key)?.node.classList.toggle('receded', selection !== undefined && !selection.lit.has(pin.elementId))
+        pinned.get(pin.key)?.node.classList.toggle('receded', focus !== undefined && !focus.lit.has(pin.elementId))
       }
     },
     activate(active, selected) {

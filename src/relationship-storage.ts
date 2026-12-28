@@ -18,11 +18,10 @@ export function placeRelationships(rows: readonly StoredRelationship[], elements
 
 /** The headings of the sections of an element document that hold its relationship rows, by who owns the rows. */
 const AUTHORED = '## Relationships'
-const DRAFTED = '## Draft relationships'
 const DERIVED = '## Derived relationships'
 
 /** The sections of an element document whose rows and element links groma keeps. */
-export const relationshipSections: ReadonlySet<string> = new Set([AUTHORED, DRAFTED, DERIVED])
+export const relationshipSections: ReadonlySet<string> = new Set([AUTHORED, DERIVED])
 
 /** These sections belong to relationship storage; all other prose and sections stay untouched. */
 export function withoutRelationshipSections(source: string): string {
@@ -33,7 +32,7 @@ export function withoutRelationshipSections(source: string): string {
 }
 
 function rowKey({ document: _document, ...row }: StoredRelationship): string {
-  return JSON.stringify([row.source, row.target, row.description, row.technology, row.status, row.authored])
+  return JSON.stringify([row.source, row.target, row.description, row.technology, row.authored])
 }
 
 function byDocument(rows: readonly StoredRelationship[]): Map<string, StoredRelationship[]> {
@@ -79,7 +78,7 @@ export function withStoredRelationships(
   const cellText = (value: string) => value.replaceAll('|', '\\|')
   const sections = new Map<string, string[]>()
   for (const row of rows) {
-    const heading = row.authored ? (row.status === 'draft' ? DRAFTED : AUTHORED) : DERIVED
+    const heading = row.authored ? AUTHORED : DERIVED
     const lines = sections.get(heading) ?? []
     lines.push(`| ${link(row.source)} | ${link(row.target)} | ${cellText(row.description)} | ${cellText(row.technology)} |`)
     sections.set(heading, lines)

@@ -386,10 +386,10 @@ const networkAddress = Object.values(os.networkInterfaces()).flat()
  * Starts the map for a project and reports who it serves: the host of the address it gives, whether that address opens
  * it, and whether the network address does.
  */
-async function served(root: string): Promise<{ host: string; opens: boolean; throughNetwork: boolean; warned: boolean }> {
+async function served(root: string, hostOption?: string): Promise<{ host: string; opens: boolean; throughNetwork: boolean; warned: boolean }> {
   let warning: string | undefined
   const viewer = await startWebViewer(root, {
-    port: 0, workSource: emptyWorkSource(), onListening: listening => { warning = listening.networkWarning },
+    port: 0, host: hostOption, workSource: emptyWorkSource(), onListening: listening => { warning = listening.networkWarning },
   })
   try {
     const answers = (origin: string) => fetch(`${origin}/ready`).then(response => response.ok, () => false)
@@ -415,6 +415,30 @@ test.skipIf(networkAddress === undefined).concurrent('the map is served to this 
     const address = networkAddress!
     await writeGromaConfig(root, { scanners: [], workSources: [], webHost: address })
     expect(await served(root)).toEqual({ host: address, opens: true, throughNetwork: true, warned: true })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test.skipIf(networkAddress === undefined).concurrent('--host decides over webHost for one start and leaves config.json unchanged', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'groma-web-host-'))
+  try {
+    await cp(path.resolve(import.meta.dir, '../test/fixtures/empty-project'), root, { recursive: true })
+    await writeGromaConfig(root, { scanners: [], workSources: [], webHost: '0.0.0.0' })
+    expect(await served(root, '127.0.0.1')).toEqual({ host: '127.0.0.1', opens: true, throughNetwork: false, warned: false })
+    expect((await readGromaConfig(root)).webHost).toBe('0.0.0.0')
+    await writeGromaConfig(root, { scanners: [], workSources: [], webHost: '127.0.0.1' })
+    expect(await served(root, '0.0.0.0')).toEqual({ host: '127.0.0.1', opens: true, throughNetwork: true, warned: true })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test.concurrent('an empty --host is refused, because it would serve every network address', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'groma-web-host-'))
+  try {
+    await cp(path.resolve(import.meta.dir, '../test/fixtures/empty-project'), root, { recursive: true })
+    await expect(served(root, '')).rejects.toThrow('--host')
   } finally {
     await rm(root, { recursive: true, force: true })
   }

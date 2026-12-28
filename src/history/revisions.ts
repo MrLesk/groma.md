@@ -4,11 +4,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { loadArchitecture } from '../architecture-reader.ts'
-import { annotateArchitecture, loadAnnotatedArchitecture } from '../core.ts'
-import { GromaFileSystem } from '../groma-filesystem.ts'
+import { GromaFileSystem, gromaDirectories } from '../groma-filesystem.ts'
 import { directoryIdentity, type ProjectTree } from '../project-discovery.ts'
-import { loadProjectProfile } from '../project-profile.ts'
 import { superprojectTreeIfConfigured } from '../supergraph.ts'
 
 /** Metadata for one exact Git commit. */
@@ -19,10 +16,6 @@ export interface GitRevision {
   subject: string
   body: string
   tag?: string
-}
-
-export interface GromaRevision extends GitRevision {
-  compatible: boolean
 }
 
 const MAX_SUBMODULE_DEPTH = 16
@@ -95,11 +88,12 @@ export async function listGitRevisionFiles(
 
 export type GitFileChanges = Map<string, 'added' | 'modified' | 'removed'>
 
-/** Compare the whole working tree to a commit. Keep the old and new paths of a move for their respective owners. */
-export async function changedGitFiles(root: string, revision: string) {
+/** A move contributes the old and new paths to their respective owners. Only a working tree has untracked files. */
+export async function changedGitFiles(root: string, from: string, to?: string): Promise<GitFileChanges> {
+  const endpoints = to === undefined ? [from] : [from, to]
   const [tracked, untracked] = await Promise.all([
-    runGit(['--no-optional-locks', 'diff', '--relative', '--name-status', '-z', '--no-renames', revision, '--', '.'], root),
-    runGit(['ls-files', '--others', '--exclude-standard', '-z', '--', '.'], root),
+    runGit(['--no-optional-locks', 'diff', '--relative', '--name-status', '-z', '--no-renames', ...endpoints, '--', '.'], root),
+    to === undefined ? runGit(['ls-files', '--others', '--exclude-standard', '-z', '--', '.'], root) : '',
   ])
   const changes: GitFileChanges = new Map()
   const fields = tracked.split('\0')
@@ -136,22 +130,25 @@ export async function listGitRevisions(repositoryRoot: string): Promise<GitRevis
 
 const REVISION_FORMAT = '--format=%H%x00%h%x00%cI%x00%s%x00%b%x00%(decorate:prefix=,suffix=,separator=%x1f,tag=)%x00'
 
-/**
- * Two commits from older to newer, the order every comparison runs in, for an export, which has no history list to
- * read it from: an ancestor before its descendant. Commits on diverging branches keep their order.
- */
+/** Exports show the ancestor first. Commits on diverging branches keep their order. */
 export async function olderFirst(repositoryRoot: string, a: GitRevision, b: GitRevision): Promise<[GitRevision, GitRevision]> {
   const base = (await runGit(['merge-base', a.id, b.id], repositoryRoot)).trim()
   return base === b.id ? [b, a] : [a, b]
 }
 
-/** Resolves an explicit export reference, including a commit outside the current branch. */
+/** Resolve a caller's revision to one exact commit, including commits outside the current branch. */
+export async function resolveGitCommit(root: string, reference: string, isolateGitEnv = false): Promise<string> {
+  const args = ['rev-parse', '--verify', '--end-of-options', `${reference}^{commit}`]
+  return (await runGit(args, root, isolateGitEnv)).trim()
+}
+
+/** Load commit metadata for a viewer or export. */
 export async function readGitRevision(
   repositoryRoot: string,
   reference: string,
   isolateGitEnv = false,
 ): Promise<GitRevision> {
-  const id = (await runGit(['rev-parse', '--verify', '--end-of-options', `${reference}^{commit}`], repositoryRoot, isolateGitEnv)).trim()
+  const id = await resolveGitCommit(repositoryRoot, reference, isolateGitEnv)
   const output = await runGit(['log', '-1', '--decorate-refs=refs/tags/*', REVISION_FORMAT, id, '--'], repositoryRoot, isolateGitEnv)
   return parseRevisions(output)[0]!
 }
@@ -211,7 +208,7 @@ export async function trackedSuperprojectHistoryPaths(
 ): Promise<string[] | undefined> {
   if (!await hasGitCommits(repositoryRoot)) return undefined
   const rootDir = (await directoryIdentity(repositoryRoot))?.canonicalRoot ?? path.resolve(repositoryRoot)
-  const headTree = await listGitTreeEntries(repositoryRoot, 'HEAD', [])
+  const headTree = await listGitTreeEntries(repositoryRoot, 'HEAD')
   const gitlinks = headTree.gitlinks.map(entry => entry.path)
   const paths: string[] = []
   const rootFs = GromaFileSystem.find(repositoryRoot)
@@ -225,53 +222,16 @@ export async function trackedSuperprojectHistoryPaths(
   return [...new Set(paths)]
 }
 
-async function isRevisionCompatible(
-  repositoryRoot: string,
-  revisionId: string,
-  isSuperproject: boolean,
-): Promise<boolean> {
-  if (isSuperproject) {
-    return withGitRevision(repositoryRoot, revisionId, async snapshotRoot => {
-      try {
-        await loadAnnotatedArchitecture(snapshotRoot)
-        return true
-      } catch {
-        return false
-      }
-    })
-  }
-  return withGitGromaRevision(repositoryRoot, revisionId, async snapshotRoot => {
-    try {
-      if (await loadProjectProfile(snapshotRoot) === undefined) return false
-      annotateArchitecture(await loadArchitecture(snapshotRoot))
-      return true
-    } catch {
-      return false
-    }
-  })
-}
-
-/** Current-branch Groma revisions, including commits the current reader cannot open. */
-export async function listGromaRevisions(repositoryRoot: string): Promise<GromaRevision[]> {
+/**
+ * Current-branch commits that changed the architecture, newest first. Only opening one tells whether Groma can still
+ * read it, because that takes a snapshot of the commit.
+ */
+export async function listGromaRevisions(repositoryRoot: string): Promise<GitRevision[]> {
   const superTree = await superprojectTreeIfConfigured(repositoryRoot)
-  let logPaths: string[]
-  if (superTree !== undefined) {
-    const tracked = await trackedSuperprojectHistoryPaths(repositoryRoot, superTree)
-    if (tracked === undefined) return []
-    logPaths = tracked
-  } else {
-    logPaths = [GromaFileSystem.open(repositoryRoot).directory]
-  }
-  const revisions = await readRevisionLog(repositoryRoot, logPaths)
-  const result: GromaRevision[] = []
-  // Bound simultaneous snapshot writing and Markdown parsing during startup.
-  for (let index = 0; index < revisions.length; index += 4) {
-    result.push(...await Promise.all(revisions.slice(index, index + 4).map(async revision => ({
-      ...revision,
-      compatible: await isRevisionCompatible(repositoryRoot, revision.id, superTree !== undefined),
-    }))))
-  }
-  return result
+  const paths = superTree === undefined
+    ? [GromaFileSystem.open(repositoryRoot).directory]
+    : await trackedSuperprojectHistoryPaths(repositoryRoot, superTree)
+  return paths === undefined ? [] : readRevisionLog(repositoryRoot, paths)
 }
 
 /** One file of a revision snapshot: the path Git records, and the identity and byte length of its stored content. */
@@ -289,8 +249,8 @@ interface SnapshotGitlink {
 async function listGitTreeEntries(
   repositoryRoot: string,
   revisionId: string,
-  paths: string[],
   isolateGitEnv = false,
+  paths: readonly string[] = [],
 ): Promise<{ blobs: SnapshotFile[]; gitlinks: SnapshotGitlink[] }> {
   // Git prints `<mode> <type> <object id> <size>\t<path>` per entry. With -z the path is verbatim and a NUL ends it.
   const entries = await runGit(['ls-tree', '-r', '-l', '-z', revisionId, '--', ...paths], repositoryRoot, isolateGitEnv)
@@ -312,7 +272,7 @@ export async function readGitlinkRevision(
   revisionId: string,
   subPath: string,
 ): Promise<{ gitlinkPath: string; commitId: string; submoduleRoot: string } | undefined> {
-  const { gitlinks } = await listGitTreeEntries(repositoryRoot, revisionId, [])
+  const { gitlinks } = await listGitTreeEntries(repositoryRoot, revisionId)
   const match = gitlinks.find(entry => subPath === entry.path || subPath.startsWith(`${entry.path}/`))
   if (match === undefined) return undefined
   const submoduleRoot = await resolveSubmoduleGitTarget(repositoryRoot, match.path, false)
@@ -382,6 +342,27 @@ async function writeSnapshotFiles(
   if (files.length === 0) return
   const directories = new Set(files.map(file => path.dirname(snapshotLocation(snapshotRoot, file.path))))
   for (const directory of directories) await mkdir(directory, { recursive: true })
+  await readBlobs(repositoryRoot, files, isolateGitEnv, (file, content) =>
+    writeFile(snapshotLocation(snapshotRoot, file), content))
+}
+
+/** Read the saved map directly from Git, without checking out source or running a scanner. */
+export async function revisionMarkdown(root: string, revision: string): Promise<Map<string, string>> {
+  const { blobs } = await listGitTreeEntries(root, revision, false, gromaDirectories)
+  const files = blobs.filter(file => file.path.endsWith('.md')
+    && !gromaDirectories.some(directory => file.path.startsWith(`${directory}/assets/`)))
+  const markdown = new Map<string, string>()
+  await readBlobs(root, files, false, (file, content) => { markdown.set(file, content.toString('utf8')) })
+  return markdown
+}
+
+async function readBlobs(
+  repositoryRoot: string,
+  files: SnapshotFile[],
+  isolateGitEnv: boolean,
+  consume: (file: string, content: Buffer) => void | Promise<void>,
+): Promise<void> {
+  if (files.length === 0) return
   // `git cat-file --batch` answers each object id, in order, with this header line, the content, and a line feed.
   const header = (file: SnapshotFile) => `${file.objectId} blob ${file.size}\n`
   // The listing gave every size, so the length of each answer is known before it arrives.
@@ -403,14 +384,14 @@ async function writeSnapshotFiles(
         throw new Error(`Git has no content for ${file.path}`)
       }
       const content = answer.subarray(expected.length, expected.length + file.size)
-      await writeFile(snapshotLocation(snapshotRoot, file.path), content)
+      await consume(file.path, content)
       written += 1
     }
     if (written < files.length) {
       throw new Error((await new Response(child.stderr).text()).trim() || 'git cat-file ended early')
     }
   } finally {
-    // Git has already finished unless writing stopped early.
+    // Git has already finished unless reading stopped early.
     child.kill()
   }
 }
@@ -418,7 +399,6 @@ async function writeSnapshotFiles(
 async function populateGitTree(
   repositoryRoot: string,
   revisionId: string,
-  paths: string[],
   snapshotRoot: string,
   isolateGitEnv: boolean,
   depth = 0,
@@ -427,7 +407,7 @@ async function populateGitTree(
   if (depth > MAX_SUBMODULE_DEPTH) throw new Error('Submodule nesting exceeds maximum depth')
   let treeEntries: Awaited<ReturnType<typeof listGitTreeEntries>>
   try {
-    treeEntries = await listGitTreeEntries(repositoryRoot, revisionId, paths, isolateGitEnv)
+    treeEntries = await listGitTreeEntries(repositoryRoot, revisionId, isolateGitEnv)
   } catch (error) {
     if (submoduleLabel !== undefined) {
       throw new Error(`Submodule ${submoduleLabel} does not have commit ${revisionId.slice(0, 7)} locally`)
@@ -440,7 +420,7 @@ async function populateGitTree(
     const subSnapshot = snapshotLocation(snapshotRoot, link.path)
     await mkdir(subSnapshot, { recursive: true })
     const nextLabel = submoduleLabel === undefined ? link.path : `${submoduleLabel}/${link.path}`
-    await populateGitTree(subRepo, link.commitId, [], subSnapshot, true, depth + 1, nextLabel)
+    await populateGitTree(subRepo, link.commitId, subSnapshot, true, depth + 1, nextLabel)
   }
 }
 
@@ -452,49 +432,24 @@ export async function writeGitRevisionTo(
   isolateGitEnv = false,
 ): Promise<void> {
   await mkdir(targetDirectory, { recursive: true })
-  await populateGitTree(repositoryRoot, revisionId, [], targetDirectory, isolateGitEnv)
+  await populateGitTree(repositoryRoot, revisionId, targetDirectory, isolateGitEnv)
 }
 
 /**
- * Opens a revision as a temporary directory and always removes it afterwards. The directory holds each requested file
- * under the exact path Git records, with its committed bytes, on every system. The repository itself is only read.
+ * Opens a revision as a temporary directory and always removes it afterwards. The directory holds every file under the
+ * exact path Git records, with its committed bytes, on every system. The repository itself is only read.
  */
-async function withGitTree<T>(
+export async function withGitRevision<T>(
   repositoryRoot: string,
   revisionId: string,
-  paths: string[],
   load: (snapshotRoot: string) => Promise<T>,
   isolateGitEnv = false,
 ): Promise<T> {
   const snapshotRoot = await mkdtemp(path.join(tmpdir(), 'groma-revision-'))
   try {
-    await populateGitTree(repositoryRoot, revisionId, paths, snapshotRoot, isolateGitEnv)
+    await populateGitTree(repositoryRoot, revisionId, snapshotRoot, isolateGitEnv)
     return await load(snapshotRoot)
   } finally {
     await rm(snapshotRoot, { recursive: true, force: true })
   }
-}
-
-/** Loads through a complete, temporary repository snapshot and always removes it afterwards. */
-export function withGitRevision<T>(
-  repositoryRoot: string,
-  revisionId: string,
-  load: (snapshotRoot: string) => Promise<T>,
-  isolateGitEnv = false,
-): Promise<T> {
-  return withGitTree(repositoryRoot, revisionId, [], load, isolateGitEnv)
-}
-
-/** Loads only a commit's Groma Markdown tree for current-contract validation. */
-export function withGitGromaRevision<T>(
-  repositoryRoot: string,
-  revisionId: string,
-  load: (snapshotRoot: string) => Promise<T>,
-): Promise<T> {
-  return withGitTree(
-    repositoryRoot,
-    revisionId,
-    [GromaFileSystem.open(repositoryRoot).directory],
-    load,
-  )
 }

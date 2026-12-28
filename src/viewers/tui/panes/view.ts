@@ -1,71 +1,35 @@
-import { hasComponents, isEmptyWorld, noComponentsHint, noComponentsTitle } from '../../../empty-world.ts'
-import type { ViewerTheme } from '../atoms/theme.ts'
-import type { ProjectedFlowStep } from '../flow.ts'
-import type { TerminalViewModel } from '../model.ts'
-import type { LitAction, ViewerState } from '../navigation.ts'
-import { detailsTabs, elementsById, pickedCommandId } from '../navigation-selection.ts'
+import { isEmptyWorld } from '../../../empty-world.ts'
+import type { MapColors } from '../atoms/colors.ts'
+import { bandTheme, viewerTheme, type ViewerTheme } from '../atoms/theme.ts'
+import { choicesById } from '../choices.ts'
 import { detailsContentWidth, terminalLayout } from '../layout.ts'
-import { ancestorOfKind, canEnter } from '../navigation-spatial.ts'
-import type { TerminalProjection } from '../projection.ts'
-import { semanticTreeRows } from '../tree.ts'
-import { selectedWorkItem, shownStatuses, workGroups, workRows } from '../work/model.ts'
-import { footerHint, searchLine } from './chrome.ts'
-import { DETAILS_TABS, detailsLines, flowLines, keysLines, profileLines, taskLines, taskRecordView } from './details.ts'
+import type { TerminalViewModel } from '../model.ts'
+import type { ViewerState } from '../navigation.ts'
+import { browsedFlow } from '../navigation-lit.ts'
+import { detailsTabs, pickedCommandId, shownFlow, treeRowId } from '../navigation-selection.ts'
+import { treeRows } from '../navigation-tree.ts'
+import { selectedWorkItem, shownStatuses, workRows } from '../work/model.ts'
+import { aboutLine, linksLine, pathLine, zoomNames, type BandFacts } from './bands.ts'
 import { diffLines, sourceLines } from './code.ts'
+import { DETAILS_TABS, detailsLines, flowLines, keysLines, profileLines, taskLines, taskRecordView } from './details.ts'
 import { hierarchyLines, legendLines, revisionLines, workListLines } from './hierarchy.ts'
+import { keysLine } from './hints.ts'
 import { HIERARCHY_CONTENT_WIDTH, type DetailsView, type ScreenView } from './screen.ts'
-import { chunk, plain, type Line, type PaneLines } from './text.ts'
-import type { AnnotatedElement } from '../../../types.ts'
+import { lineWidth, quietText, type PaneLines } from './text.ts'
 
-function countLabel(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`
-}
-
-/** A compact entry to Backlog, centered below the architecture canvas. */
-function recapLine(theme: ViewerTheme, world: TerminalViewModel, width: number): Line | undefined {
-  const notice = world.pluginSettings?.notice
-  if (notice?.message) return [chunk(` [S] Scanners · ${notice.message} `, notice.tone === 'hint' ? theme.syntax.type : theme.modified)]
-  if (world.revision === undefined && !isEmptyWorld(world) && !hasComponents(world)) {
-    return [plain(theme, ` ${noComponentsTitle} · ${noComponentsHint} `)]
-  }
-  const groups = workGroups(world.work)
-  if (groups.length === 0) return undefined
-  const counts = groups.map(group => `${group.items.length} ${group.status}`).join(' · ')
-  const summary = ` [w] Backlog · ${counts} `
-  return [plain(theme, summary.length + 2 <= width ? summary : ` [w] Backlog · ${countLabel(world.work!.items.length, 'task')} `)]
-}
-
-function actionTitle(world: TerminalViewModel, lit: LitAction, step: ProjectedFlowStep | undefined): string | undefined {
-  const litCommand = world.relationships.find(item => item.id === lit.id)
-  if (litCommand === undefined && step === undefined) return world.flows.find(flow => flow.id === lit.id)?.title
-  if (step === undefined) return litCommand!.description
-  return `leg ${step.index + 1}/${step.total} · ${step.source.title}`
-    + ` → ${step.target.title} · ${step.description}`
-}
-
-/** Inside a container map: the scope path with its component count. */
-function scopeStats(world: TerminalViewModel, state: ViewerState, selected: AnnotatedElement | undefined): string | undefined {
-  if (state.level !== 'components') return undefined
-  const byId = elementsById(world)
-  const container = ancestorOfKind(selected, 'container', byId)
-  if (container === undefined) return undefined
-  const system = ancestorOfKind(container, 'system', byId)
-  return `${system === undefined ? '' : `${system.title} › `}${container.title} · ${countLabel(container.children.length, 'component')}`
-}
-
-function rootStats(world: TerminalViewModel, flows: number, workOpen: boolean): string | undefined {
-  const systems = world.elements.filter(element => element.kind === 'system' && element.origin === 'observed' && !element.external)
-  const title = systems.length > 1 ? (world.project?.title ?? systems[0]?.title) : systems[0]?.title
-  if (title === undefined) return undefined
-  return `${title} · ${countLabel(flows, 'flow')} · ${countLabel(world.elements.length, 'element')}${workOpen ? ' · Work' : ''}`
-}
-
-/** The keys box or the project profile, shown over whatever the pane held. */
-function modeView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView | undefined {
+/** The keys box or the project profile, which lie over everything else in the pane. */
+function overlayView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView | undefined {
+  if (state.overlay === undefined) return undefined
   const width = detailsContentWidth(state)
-  if (state.keys) {
-    return { title: 'Keys', titleColor: theme.foreground, lines: { lines: keysLines(theme, width) }, scroll: state.detailsScroll }
-  }
+  const [title, lines] = state.overlay.shows === 'keys'
+    ? ['Keys', keysLines(theme, width)]
+    : [world.project!.title, profileLines(theme, world.project!, width)]
+  return { title, titleColor: theme.foreground, lines: { lines }, scroll: state.detailsScroll }
+}
+
+/** An open source, diff or task record. */
+function readingView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView | undefined {
+  const width = detailsContentWidth(state)
   if (state.sourceView !== undefined) {
     return { title: `${state.sourceView.file}:${state.sourceView.line}`, titleColor: theme.foreground, lines: { lines: sourceLines(theme, state.sourceView, width) }, scroll: state.detailsScroll }
   }
@@ -75,106 +39,54 @@ function modeView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerSta
     return { title: file, titleColor: theme.foreground, lines: { lines: diffLines(theme, { file, diff }, width) }, scroll: state.detailsScroll }
   }
   const record = state.taskRecord === undefined ? undefined : world.work?.items.find(item => item.id === state.taskRecord?.id)
-  if (record !== undefined) {
-    return { title: record.id, titleColor: theme.selected, lines: taskRecordView(theme, record, state.taskRecord?.details, width, state.taskRecord?.row, state.taskRecord?.diff?.files), scroll: 0 }
-  }
-  if (state.profile && world.project !== undefined) {
-    return {
-      title: world.project.title,
-      titleColor: theme.foreground,
-      lines: { lines: profileLines(theme, world.project, width) },
-      scroll: state.detailsScroll,
-    }
-  }
-  return undefined
+  if (record === undefined) return undefined
+  return { title: record.id, titleColor: theme.selected, lines: taskRecordView(theme, record, state.taskRecord?.details, width, state.taskRecord?.row, state.taskRecord?.diff?.files), scroll: 0 }
 }
 
-function detailsView(
-  theme: ViewerTheme,
-  world: TerminalViewModel,
-  state: ViewerState,
-  selected: AnnotatedElement | undefined,
-  lit: LitAction,
-): DetailsView | undefined {
-  if (!terminalLayout(state).details) return undefined
-  const width = detailsContentWidth(state)
-  const mode = modeView(theme, world, state)
-  if (mode !== undefined) return mode
-  if (state.work !== undefined) {
-    const item = selectedWorkItem(world.work, state.work)
-    return {
-      title: item?.id ?? 'Task',
-      titleColor: item === undefined ? theme.foreground : theme.selected,
-      lines: { lines: item === undefined ? [] : taskLines(theme, item, width) },
-      scroll: state.detailsScroll,
-    }
+/** The task under the cursor of Work focus. */
+function taskView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView | undefined {
+  if (state.work === undefined) return undefined
+  const item = selectedWorkItem(world.work, state.work)
+  const lines = item === undefined ? [] : taskLines(theme, item, detailsContentWidth(state))
+  return { title: item?.id ?? 'Task', titleColor: item === undefined ? theme.foreground : theme.selected, lines: { lines }, scroll: state.detailsScroll }
+}
+
+/** The flow under the cursor of the hierarchy, or the lit one until something is chosen. */
+function flowView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView | undefined {
+  const isRead = state.flowReading || state.currentId === undefined
+  const flow = browsedFlow(world, state) ?? (isRead ? shownFlow(world, state) : undefined)
+  if (flow === undefined) return undefined
+  const step = flow.id === state.activeActionId ? state.actionStep : undefined
+  return { title: 'Flow', titleColor: theme.selected, lines: flowLines(theme, world, flow, step, detailsContentWidth(state)), scroll: 0 }
+}
+
+/** The chosen element or group. */
+function choiceView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView {
+  const selected = choicesById(world).get(state.currentId ?? '')
+  if (selected === undefined) {
+    return { title: 'Details', titleColor: theme.foreground, lines: { lines: [[quietText(theme, 'Nothing chosen')]] }, scroll: 0 }
   }
-  const focusedFlow = world.flows.find(flow => flow.id === (state.flowReading ? state.activeActionId
-    : state.focus === 'hierarchy' ? state.tree.cursor : undefined))
-  if (focusedFlow !== undefined) {
-    return {
-      title: 'Flow',
-      titleColor: theme.selected,
-      lines: flowLines(theme, world, focusedFlow, focusedFlow.id === lit.id ? state.actionStep : undefined, width),
-      scroll: 0,
-    }
-  }
-  if (selected === undefined) return undefined
+  const structure = state.codeStructure?.elementId === selected.representationId ? state.codeStructure.files : undefined
+  const tabs = detailsTabs(world, selected.representationId)
+  const color = selected.kind === 'group' ? theme.foreground : theme[selected.origin]
   return {
     title: selected.title,
-    titleColor: state.focus === 'details' ? theme.selected : theme[selected.origin],
-    tab: selected.kind === 'actor' ? undefined : DETAILS_TABS.indexOf(state.detailsTab),
-    tabCount: detailsTabs(world, selected.representationId).length,
-    lines: selectedDetails(theme, world, state, selected),
+    titleColor: state.focus === 'details' ? theme.selected : color,
+    tab: tabs.length < 2 ? undefined : DETAILS_TABS.indexOf(state.detailsTab),
+    tabCount: tabs.length,
+    lines: detailsLines(theme, selected, world, detailsContentWidth(state), state.detailsTab, pickedCommandId(world, state), state.actionCursor, structure, state.workList),
     scroll: state.detailsScroll,
   }
 }
 
-function historyHint(world: TerminalViewModel, cursor: number): string {
-  const close = '[h/Esc] Close'
-  if (!world.revisions?.length) return close
-  const open = world.revisions[cursor]?.compatible ? '[Enter] Open  ' : ''
-  return `[↑↓] Revision  ${open}${close}`
-}
-
-/** The focus hint; with the details folded the footer is the only place that names the selection. */
-function footerLine(
-  world: TerminalViewModel,
-  state: ViewerState,
-  selected: AnnotatedElement | undefined,
-  lit: LitAction,
-  step: ProjectedFlowStep | undefined,
-): string {
-  if (state.history !== undefined) return historyHint(world, state.history.cursor)
-  if (state.work !== undefined) {
-    return state.focus === 'details'
-      ? '[↑↓] Read  [Enter] Open  [t] Hierarchy  [Esc] Back  [?] Help'
-      : '[↑↓] Select  [Enter] Open/fold  [Space] Show/hide  [d] Details  [Esc] Map  [?] Help'
-  }
-  if (state.search !== undefined) return searchLine(state.search)
-  const hint = footerHint(state.focus, actionTitle(world, lit, step), selected !== undefined && canEnter(selected))
-  if (state.sourceView !== undefined || state.diffView !== undefined || state.taskRecord !== undefined) return '[↑↓] Read  [Enter] Open  [t] Hierarchy  [Esc] Back  [?] Help'
-  if (state.keys) return '[?] Close  [↑↓] Scroll  [Esc] Close'
-  if (state.profile) return '[p] Back  [↑↓] Scroll  [Esc] Back  [?] Help'
-  const flow = flowHint(world, state)
-  if (flow !== undefined) return flow
-  return focusedDetailsHint(state, selected) ?? hint
-}
-
-function flowHint(world: TerminalViewModel, state: ViewerState): string | undefined {
-  if (state.flowReading && state.focus === 'details') return '[↑↓] Step  [Enter] Inspect To  [←] Inspect From  [x] Clear  [Esc] Map'
-  if (!state.flowReading && world.flows.some(flow => flow.id === state.activeActionId)) return '[Esc] Back to flow  [s] Step  [x] Clear'
-  if (state.focus === 'hierarchy' && world.flows.some(command => command.id === state.tree.cursor)) {
-    return '[↑↓] Browse  [Space/Enter] Toggle flow  [x] Clear  [s] Step  [Esc] Map  [?] Help'
-  }
-  return undefined
-}
-
-function focusedDetailsHint(state: ViewerState, selected: AnnotatedElement | undefined): string | undefined {
-  if (state.focus !== 'details') return undefined
-  if (state.detailsTab === 'tasks') return '[↑↓] Select  [Enter] Open/fold  [Tab] Tabs  [t] Hierarchy  [Esc] Map  [?] Help'
-  if (selected?.kind === 'actor') return '[↑↓] Browse  [Space/Enter] Toggle flow  [t] Hierarchy  [Esc] Map  [?] Help'
-  return undefined
+/** The first of these that there is. */
+function detailsView(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState): DetailsView | undefined {
+  if (!terminalLayout(state).details) return undefined
+  return overlayView(theme, world, state)
+    ?? readingView(theme, world, state)
+    ?? taskView(theme, world, state)
+    ?? flowView(theme, world, state)
+    ?? choiceView(theme, world, state)
 }
 
 /** The flows and tree, or the task list in Work focus; absent while the pane is folded. */
@@ -182,63 +94,50 @@ function hierarchyView(
   theme: ViewerTheme,
   world: TerminalViewModel,
   state: ViewerState,
-  selectionId: string | undefined,
 ): PaneLines | undefined {
   if (!terminalLayout(state).hierarchy) return undefined
   if (state.history !== undefined) {
     return revisionLines(
       theme,
       HIERARCHY_CONTENT_WIDTH,
-      world.revisions ?? [],
-      state.history.cursor,
-      world.revision?.id,
+      state.history,
+      { shownId: world.revision?.id, wantedId: state.revisionId },
       state.focus === 'hierarchy',
     )
   }
   if (state.work !== undefined) {
     return workListLines(theme, HIERARCHY_CONTENT_WIDTH, workRows(world, state.work), state.work.selection, shownStatuses(world, state.work), state.focus === 'hierarchy')
   }
+  const rowId = treeRowId(world, state.currentId)
   return hierarchyLines(
     theme,
     HIERARCHY_CONTENT_WIDTH,
     world.flows.map(flow => ({ id: flow.id, title: flow.title })),
-    semanticTreeRows(world, selectionId === undefined ? [] : [selectionId], state.tree),
-    selectionId,
-    state.tree.cursor ?? selectionId,
+    treeRows(world, state),
+    rowId,
+    state.tree.cursor ?? rowId,
     state.activeActionId,
     state.focus === 'hierarchy',
   )
 }
 
-/** Everything the chrome shows for one viewer state: header, panes, recap and footer. */
-export function screenView(
-  theme: ViewerTheme,
-  world: TerminalViewModel,
-  state: ViewerState,
-  projection: TerminalProjection,
-  lit: LitAction,
-  step: ProjectedFlowStep | undefined,
-): ScreenView {
-  const selectionId = projection.currentId ?? undefined
-  const selected = world.elements.find(element => element.representationId === selectionId)
-  const workOpen = state.work !== undefined
-  const historyOpen = state.history !== undefined
-  const footer = footerLine(world, state, selected, lit, step)
+/** Everything around the map for one viewer state: the rows above and below it, and the panes beside it. */
+export function screenView(facts: BandFacts, colors: MapColors): ScreenView {
+  const { world, state } = facts
+  const theme = viewerTheme(colors)
+  const band = bandTheme(theme, colors)
+  const width = state.screen.width - 2
+  const zooms = isEmptyWorld(world) ? [] : zoomNames(band, state)
+  const isTree = state.work === undefined && state.history === undefined
   return {
-    layout: terminalLayout(state),
-    stats: world.revision === undefined
-      ? scopeStats(world, { ...state, level: projection.level }, selected) ?? rootStats(world, world.flows.length, workOpen)
-      : `${world.revision.shortId} · ${world.revision.subject}`,
+    theme, band,
+    panes: terminalLayout(state),
     focus: state.focus,
-    footer: world.pluginSettings && !state.search ? `${footer}  [S] Scanners` : footer,
-    hierarchy: hierarchyView(theme, world, state, selectionId),
-    legend: workOpen || historyOpen ? undefined : legendLines(theme, HIERARCHY_CONTENT_WIDTH),
-    details: detailsView(theme, world, state, selected, lit),
-    recap: recapLine(theme, world, terminalLayout(state).mapWidth),
+    path: pathLine(band, facts, width - zooms.reduce((sum, name) => sum + lineWidth(name), 0)),
+    zooms,
+    rows: [aboutLine(band, facts, width), linksLine(band, facts, width), keysLine(band, world, state, width)],
+    hierarchy: hierarchyView(theme, world, state),
+    legend: isTree ? legendLines(theme, HIERARCHY_CONTENT_WIDTH) : undefined,
+    details: detailsView(theme, world, state),
   }
-}
-
-function selectedDetails(theme: ViewerTheme, world: TerminalViewModel, state: ViewerState, selected: AnnotatedElement): PaneLines {
-  const structure = state.codeStructure?.elementId === selected.representationId ? state.codeStructure.files : undefined
-  return detailsLines(theme, selected, world, detailsContentWidth(state), state.detailsTab, pickedCommandId(world, state), state.actionCursor, structure, state.workList)
 }

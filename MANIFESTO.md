@@ -51,7 +51,7 @@ not the product.
 Architecture IDs live in Markdown. A planned element already has the ID it
 will keep. Core assigns an ID only when a scan finds something that is not
 already in the world. Scanners return evidence, not IDs, and they never
-decide that a ghost is built.
+decide that a planned part is built.
 
 ## Core owns runtime interpretation
 
@@ -89,8 +89,8 @@ metadata in application source.
 
 groma.md must distinguish the architecture known to exist from a desired
 outcome. Git is the history of how those states change. A plan is not proof
-that source exists. `groma accept` applies a ghost only when a scan has
-matched it. Scanners cannot infer that a ghost is built. People and agents
+that source exists. A planned part becomes real when someone accepts the code
+that a scan found for it. Scanners cannot infer that a plan is built. People and agents
 do not edit architecture element or revision files by hand. The root
 `groma/project.md` is their project profile, not a C4 element.
 
@@ -102,8 +102,8 @@ roadmap, or a list of implementation steps. It does not specify an
 implementation stack unless a requirement forces it.
 
 A plan is a fragment. Parents resolve against the architecture that already
-exists. A required change to an existing element is a plan that restates
-that ID. An explanation of an existing element stays on the observed
+exists. A required change to an existing element is a line of the plan that names
+that ID and says what changes. An explanation of an existing element stays on the observed
 document. Task management belongs to a task manager.
 
 ## Prefer the minimum sufficient model

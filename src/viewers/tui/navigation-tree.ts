@@ -1,9 +1,14 @@
 import type { TerminalViewModel } from './model.ts'
 import type { ViewerAction, ViewerState } from './navigation.ts'
-import { syncTree } from './navigation-selection.ts'
+import { goToChoice, treeRowId } from './navigation-selection.ts'
 import { toggleFlow } from './flow-navigation.ts'
-import { levelFor } from './navigation-spatial.ts'
 import { semanticTreeRows, type TreeRow, type TreeState } from './tree.ts'
+
+/** The rows of the hierarchy, open down to the one for what is chosen. */
+export function treeRows(world: TerminalViewModel, { currentId, tree }: Pick<ViewerState, 'currentId' | 'tree'>): TreeRow[] {
+  const chosen = treeRowId(world, currentId)
+  return semanticTreeRows(world, chosen === undefined ? [] : [chosen], tree)
+}
 
 function expandRow(tree: TreeState, id: string): TreeState {
   const expanded = new Set(tree.expanded).add(id)
@@ -26,23 +31,24 @@ function foldRow(world: TerminalViewModel, current: ViewerState, row: TreeRow): 
 function openRow(world: TerminalViewModel, current: ViewerState, row: TreeRow): ViewerState {
   const element = world.elements.find(item => item.representationId === row.id)
   if (element === undefined) return current
-  return syncTree(world, current, {
+  return goToChoice(world, current, element, {
     tree: row.hasChildren && !row.expanded ? expandRow(current.tree, row.id) : current.tree,
-    level: levelFor(element), currentId: element.representationId,
   })
 }
 
 /** Browsing a flow changes only the cursor; an explicit toggle opens its flow reader. */
 export function reduceTree(world: TerminalViewModel, current: ViewerState, action: ViewerAction): ViewerState {
   const flows = world.flows
-  const rows = semanticTreeRows(world, current.currentId === undefined ? [] : [current.currentId], current.tree)
+  const rows = treeRows(world, current)
   const ids = [...flows.map(flow => flow.id), ...rows.map(row => row.id)]
   if (ids.length === 0) return current
-  const index = Math.max(0, ids.indexOf(current.tree.cursor ?? ''))
+  // Without a cursor the first arrow lands on the first row.
+  const index = ids.indexOf(current.tree.cursor ?? '')
   if (action === 'up' || action === 'down') {
     const next = ids[Math.max(0, Math.min(ids.length - 1, index + (action === 'down' ? 1 : -1)))]!
     return { ...current, tree: { ...current.tree, cursor: next } }
   }
+  if (index < 0) return current
   if (index < flows.length) return action === 'enter' || action === 'toggle-selection'
     ? toggleFlow(current, ids[index]!) : current
   const cursor = rows[index - flows.length]!

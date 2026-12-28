@@ -1,16 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { loadArchitecture, readRecords } from '../architecture-reader.ts'
+import { loadArchitecture, savedRecords } from '../architecture-reader.ts'
 import { annotateArchitecture, loadAnnotatedArchitecture } from '../core.ts'
-import { GromaFileSystem } from '../groma-filesystem.ts'
-import { parsedDocument } from '../markdown-emitter.ts'
-import { c4Kind } from '../okf-profile.ts'
+import { buildArchitectureModel } from '../architecture-model.ts'
 import { findRecordProject, type ProjectTree } from '../project-discovery.ts'
 import { loadEffectiveProjectProfile } from '../project-profile.ts'
 import { superprojectTreeIfConfigured } from '../supergraph.ts'
-import type { ArchitectureDocument, ArchitectureRecords } from '../types.ts'
-import type { GitFileChanges, GitRevision } from './revisions.ts'
-import { changedGitFiles, readGitRevision, readGitText, withGitRevision } from './revisions.ts'
+import type { GitRevision } from './revisions.ts'
+import { changedGitFiles, resolveGitCommit, revisionMarkdown, withGitRevision } from './revisions.ts'
 import { compareArchitecture, compareComponents, ownedFiles, type SourceTexts } from './comparison.ts'
 
 /** A working tree stays in place; a commit is read in an isolated temporary snapshot. */
@@ -48,53 +45,47 @@ export async function readSourceTexts(root: string, files: string[]): Promise<So
   })))
 }
 
-/** Reuse unchanged Markdown and read the previous versions of changed records without checking out a snapshot. */
-async function recordsAtCommit(
-  fs: GromaFileSystem, revision: string, current: ArchitectureRecords, changes: GitFileChanges,
-) {
-  const saved = new Map<string, ArchitectureDocument | undefined>()
-  const documents = [...current.documents, ...current.groups, ...current.flows, ...current.drafts]
-  for (const document of documents) saved.set(fs.relative(document.sourceFilename), document)
-  for (const [file, status] of changes) {
-    if (!file.startsWith(`${fs.directory}/`) || !file.endsWith('.md')) continue
-    const name = fs.relative(file)
-    if (name.startsWith('assets/')) continue
-    if (status === 'added') saved.delete(name)
-    else saved.set(name, undefined)
+async function commitId(root: string, ref: string): Promise<string> {
+  try {
+    return await resolveGitCommit(root, ref)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.split('\n')[0] : String(error)
+    throw new Error(`Cannot resolve ${ref}: ${reason}`)
   }
-  return readRecords([...saved.keys()], async name => {
-    const existing = saved.get(name)
-    if (existing) return existing
-    const file = fs.sourceFilename(name)
-    const source = await readGitText(fs.repositoryRoot, revision, `./${file}`)
-    if (source === undefined) throw new Error(`Cannot read ${file} at ${revision}`)
-    return parsedDocument(file, source)
-  })
 }
 
-/** A plain review needs only Git's file statuses and the two sets of component records. */
-export async function workingTreeChanges(root: string, reference: string) {
-  const revision = await readGitRevision(root, reference).catch(error => {
-    throw new Error(`Cannot resolve ${reference}: ${error.message.split('\n')[0]}`)
-  })
-  const fs = GromaFileSystem.open(root)
-  return fs.withRead(async () => {
-    const [changes, current] = await Promise.all([changedGitFiles(root, revision.id), loadArchitecture(root)])
-    const previous = await recordsAtCommit(fs, revision.id, current, changes)
-    const before = annotateArchitecture(previous)
-    const after = annotateArchitecture(current)
-    const components = compareComponents(before, after, file => ({ file, status: changes.get(file) ?? 'unchanged' }))
-    // Count a component's Markdown once, as a change to the component itself.
-    const covered = new Set([...ownedFiles(before), ...ownedFiles(after)])
-    for (const record of [...previous.documents, ...current.documents]) {
-      if (c4Kind(record.frontmatter.type) === 'component') covered.add(record.sourceFilename)
-    }
-    const unowned = [...changes]
-      .filter(([file]) => !covered.has(file))
-      .map(([file, status]) => ({ file, status }))
-      .sort((left, right) => left.file.localeCompare(right.file, 'en'))
-    return { components, unowned }
-  })
+async function componentSnapshot(root: string, commit?: string) {
+  const records = commit === undefined
+    ? await loadArchitecture(root)
+    : await savedRecords(await revisionMarkdown(root, commit))
+  const model = buildArchitectureModel(records.documents)
+  const world = annotateArchitecture(records, { model })
+  const components = model.elements.filter(element => element.kind === 'component')
+  return { world, components }
+}
+
+/** Compare HEAD or a chosen commit with the working tree, or two commits in the caller's order. */
+export async function readComponentChanges(root: string, from = 'HEAD', to?: string) {
+  const start = await commitId(root, from)
+  const end = to === undefined ? undefined : await commitId(root, to)
+  const [changes, before, after] = await Promise.all([
+    changedGitFiles(root, start, end), componentSnapshot(root, start), componentSnapshot(root, end),
+  ])
+  const components = compareComponents(before.world, after.world, file => ({
+    file, status: changes.get(file) ?? 'unchanged',
+  }))
+  const covered = new Set([...ownedFiles(before.world), ...ownedFiles(after.world)])
+  // A requirement or relationship can change without altering the component's summary.
+  for (const { id, sourceFilename } of [...before.components, ...after.components]) {
+    covered.add(sourceFilename)
+    const component = components[id]!
+    if (component.status === 'unchanged' && changes.has(sourceFilename)) component.status = 'modified'
+  }
+  const unowned = [...changes]
+    .filter(([file]) => !covered.has(file))
+    .map(([file, status]) => ({ file, status }))
+    .sort((left, right) => left.file.localeCompare(right.file, 'en'))
+  return { components, unowned }
 }
 
 /** Read both complete roots while their snapshots exist, including files no longer owned on one side. */

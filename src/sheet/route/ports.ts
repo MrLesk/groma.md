@@ -1,4 +1,6 @@
+import { EXTERNAL_ISLAND } from '../../shared-islands.ts'
 import { ROOF_SHADOW } from '../grid.ts'
+import { compareNames, compareNumbered } from '../name-order.ts'
 import { inside, rectOf, visibleObstacle, type Endpoint, type Point, type PortPair, type PortSide, type RoutePort, type RouteRequest } from './geometry.ts'
 import { PORT_SPAN, ROUTE_CLEARANCE, ROUTE_SPACING, ROUTE_UNIT } from './space.ts'
 
@@ -133,7 +135,7 @@ function portShare(index: number, count: number): number {
 
 /** External systems take one arriving route per wall where they have walls to spare. */
 function oneArrivalPerWall(endpoint: Endpoint, role: 'source' | 'target'): boolean {
-  return role === 'target' && endpoint.owner === 'island:external'
+  return role === 'target' && endpoint.owner === EXTERNAL_ISLAND
 }
 
 function portCapacity(candidate: EndpointCandidate): number {
@@ -157,9 +159,9 @@ function routeCandidates(
       candidates.push({ request, endpoint, other, role, sides, sideIndex, side: sides[sideIndex]! })
     }
   }
-  return candidates.sort((a, b) => a.endpoint.key.localeCompare(b.endpoint.key)
-    || a.role.localeCompare(b.role)
-    || a.request.id.localeCompare(b.request.id, undefined, { numeric: true }))
+  return candidates.sort((a, b) => compareNames(a.endpoint.key, b.endpoint.key)
+    || compareNames(a.role, b.role)
+    || compareNumbered(a.request.id, b.request.id))
 }
 
 function moveToQuieterSide(
@@ -189,7 +191,7 @@ function balanceEndpointSides(group: EndpointCandidate[], buildings: PortObstacl
   const loads = new Map([...bySide].map(([side, sideGroup]) => [side, sideGroup.length]))
   for (const [side, sideGroup] of bySide) {
     sideGroup.sort((a, b) => laneCoordinate(a) - laneCoordinate(b)
-      || a.request.id.localeCompare(b.request.id, undefined, { numeric: true }))
+      || compareNumbered(a.request.id, b.request.id))
     for (const candidate of sideGroup.slice(capacity)) moveToQuieterSide(candidate, side, loads, capacity, buildings)
   }
 }
@@ -208,7 +210,7 @@ function blockedCandidate(
   buildings: PortObstacles,
 ): EndpointCandidate | undefined {
   for (const group of groups.values()) {
-    group.sort((a, b) => laneCoordinate(a) - laneCoordinate(b) || a.request.id.localeCompare(b.request.id))
+    group.sort((a, b) => laneCoordinate(a) - laneCoordinate(b) || compareNames(a.request.id, b.request.id))
     const blocked = group.find((candidate, index) => !portClear(
       candidate.endpoint,
       candidate.other,
@@ -254,7 +256,7 @@ function distributeClearPorts(
 function pairsFrom(groups: ReadonlyMap<string, EndpointCandidate[]>): Map<string, Partial<PortPair>> {
   const pairs = new Map<string, Partial<PortPair>>()
   for (const group of groups.values()) {
-    group.sort((a, b) => laneCoordinate(a) - laneCoordinate(b) || a.request.id.localeCompare(b.request.id))
+    group.sort((a, b) => laneCoordinate(a) - laneCoordinate(b) || compareNames(a.request.id, b.request.id))
     for (const [index, candidate] of group.entries()) {
       const pair = pairs.get(candidate.request.id) ?? {}
       pair[candidate.role] = portAt(

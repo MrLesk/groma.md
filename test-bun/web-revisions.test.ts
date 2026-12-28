@@ -38,7 +38,6 @@ test.concurrent('web history includes source-only commits and reads the selected
     git('config', 'core.autocrlf', 'true')
     const terminalHistory = await listGromaRevisions(root)
     expect(terminalHistory.map(revision => revision.id)).toEqual([before])
-    expect(terminalHistory[0]?.compatible).toBe(true)
     session = await createWebMapSession(root, { scan: false, workSource: {
       async read() { return EMPTY_WORK_SNAPSHOT },
       async readItem() { throw new Error('No task') },
@@ -136,7 +135,6 @@ test.concurrent('superproject history expands submodule gitlinks and stays disab
 
     const tuiRevisions = await listGromaRevisions(superRoot)
     expect(tuiRevisions.map(item => item.id)).toEqual([secondSuper, firstSuper])
-    expect(tuiRevisions.every(item => item.compatible)).toBe(true)
 
     subSession = await createWebMapSession(superRoot, { scan: false, workSource: stubWork })
     const request = (url: string) => subSession!.fetch(new Request(`http://localhost${url}`))

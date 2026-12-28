@@ -89,9 +89,11 @@ const compile: Bun.CompileBuildOptions = {
 await mkdir(path.dirname(outfile), { recursive: true })
 try {
   await Bun.build({
-    entrypoints: ['src/cli.ts', 'src/architecture-findings-worker.ts'],
+    entrypoints: ['src/cli.ts', 'src/architecture-findings-worker.ts', 'src/scanner/scan-thread-worker.ts'],
+    // Puts every worker beside the bundled CLI. `new URL('./<worker>.ts', import.meta.url)` looks for it there,
+    // whichever folder of `src` starts it.
+    naming: { entry: '[name].[ext]' },
     target: 'bun',
-    root: './src',
     format: 'esm',
     // Our Linux runtimes use glibc. Resolve OpenTUI's native library at build time.
     define: { 'process.env.OPENTUI_LIBC': '"glibc"' },

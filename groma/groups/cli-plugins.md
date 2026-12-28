@@ -10,7 +10,7 @@ groma:
 description: Manages config.json, plugin packages, settings screens, and UI themes
 ---
 
-Reads and updates config.json, downloads and restores scanner packages with certificate trust checks, coordinates the shared plugin settings model, and loads or clones UI themes.
+Reads and updates config.json, downloads and restores scanner packages, coordinates the shared plugin settings model, and loads or clones UI themes.
 
 ## Members
 

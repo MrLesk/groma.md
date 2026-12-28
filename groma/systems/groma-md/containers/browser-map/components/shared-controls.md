@@ -35,6 +35,8 @@ groma:
       file: src/viewers/web/atoms/write-form.ts
     - scanner: typescript
       file: src/viewers/web/atoms/fact-row.ts
+    - scanner: typescript
+      file: src/viewers/web/atoms/kind-marks.ts
   color: orange
   icon: blocks
 description: Shared buttons, dialogs, menus and text styles for browser panels
