@@ -19,6 +19,7 @@ internal sealed partial class ProjectGraph
     private readonly Dictionary<string, ProjectNode?> loaded = new(StringComparer.Ordinal);
     private readonly HashSet<string> inventory;
     private readonly string[] sources;
+    private readonly string[] templates;
     private readonly ScanRequest request;
 
     private ProjectGraph(ScanRequest request)
@@ -26,6 +27,7 @@ internal sealed partial class ProjectGraph
         this.request = request;
         Root = Path.GetFullPath(request.Root);
         inventory = request.Files.Select(file => Path.GetFullPath(Path.Combine(Root, file))).ToHashSet(StringComparer.Ordinal);
+        templates = [.. inventory.Where(RazorTemplate.IsTemplate).Order(StringComparer.Ordinal)];
         sources = [.. inventory.Where(file => file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal)];
     }
 
@@ -118,18 +120,29 @@ internal sealed partial class ProjectGraph
     /// </summary>
     private List<string> CompileSources(ProjectFile file)
     {
+        bool defaults = !file.IsFalse("EnableDefaultItems");
+        var compiled = Items(file, "Compile", sources, defaults && !file.IsFalse("EnableDefaultCompileItems"));
+        if (templates.Length == 0 || !file.Sdks.Any(RazorTemplate.Supports)) return compiled;
+
+        // The Razor SDK takes views and components from Content, not from Compile.
+        var content = Items(file, "Content", templates, defaults && !file.IsFalse("EnableDefaultContentItems"));
+        compiled.AddRange(content.Where(path => !file.IsFalse(RazorTemplate.DefaultItemSetting(path))));
+        return compiled;
+    }
+
+    private List<string> Items(ProjectFile file, string type, string[] candidates, bool includeDefaults)
+    {
         List<string> compiled = [];
         HashSet<string> included = new(StringComparer.Ordinal);
         void Add(IEnumerable<string> files) => compiled.AddRange(files.Where(included.Add));
-        if (!file.IsFalse("EnableDefaultCompileItems") && !file.IsFalse("EnableDefaultItems"))
-            Add(sources.Where(source => SourcePath.IsInside(file.Directory, source)));
-        foreach (ProjectItem item in file.Items.Where(item => item.Type == "Compile"))
+        if (includeDefaults) Add(candidates.Where(source => SourcePath.IsInside(file.Directory, source)));
+        foreach (ProjectItem item in file.Items.Where(item => item.Type == type))
         {
             if (item.Include is not null)
             {
                 Func<string, bool>[] excluded = [.. Split(item.Exclude ?? "").Select(pattern => Glob(file, pattern))];
                 foreach (string pattern in Split(item.Include))
-                    Add(Matching(file, pattern).Where(source => !excluded.Any(exclude => exclude(source))));
+                    Add(Matching(file, pattern, candidates, type == "Compile").Where(source => !excluded.Any(exclude => exclude(source))));
             }
             if (item.Remove is null) continue;
             foreach (Func<string, bool> removed in Split(item.Remove).Select(pattern => Glob(file, pattern)))
@@ -141,12 +154,13 @@ internal sealed partial class ProjectGraph
         return compiled;
     }
 
-    private IEnumerable<string> Matching(ProjectFile file, string pattern)
+    private IEnumerable<string> Matching(ProjectFile file, string pattern, string[] candidates, bool allowExternalSource)
     {
-        if (pattern.Contains('*') || pattern.Contains('?')) return sources.Where(Glob(file, pattern));
+        if (pattern.Contains('*') || pattern.Contains('?')) return candidates.Where(Glob(file, pattern));
         string literal = Path.GetFullPath(Path.Combine(file.Directory, ProjectFile.Slashes(pattern)));
-        bool context = !SourcePath.IsInside(Root, literal) && literal.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && File.Exists(literal);
-        return context || Array.BinarySearch(sources, literal, StringComparer.Ordinal) >= 0 ? [literal] : [];
+        bool context = allowExternalSource && !SourcePath.IsInside(Root, literal)
+            && literal.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && File.Exists(literal);
+        return context || Array.BinarySearch(candidates, literal, StringComparer.Ordinal) >= 0 ? [literal] : [];
     }
 
     /// <summary>An MSBuild item pattern, relative to the project directory, as a test on absolute source paths.</summary>

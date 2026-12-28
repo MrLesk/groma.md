@@ -23,3 +23,10 @@ Feature: Scan this repository once
     When Groma folds that candidate
     Then Groma writes a new observed file
     And the file id is the kebab-case of the recognizable name
+
+  Scenario: Inspect C# in Razor and Blazor templates
+    Given a web project with a Razor view and a Blazor component
+    When someone scans the project and opens the Code outline
+    Then the project includes both templates
+    And the outline shows the methods the developer wrote at their template lines
+    And calls to local code refer to the template without adding a launch point

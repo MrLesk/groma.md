@@ -31,7 +31,13 @@ internal static class SourceProject
                 compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: project.File.IsTrue("AllowUnsafeBlocks")),
                 metadataReferences: references));
             foreach (string source in project.Sources)
-                solution = solution.AddDocument(DocumentId.CreateNewId(id), Path.GetFileName(source), SourceText.From(await File.ReadAllTextAsync(source, cancellationToken)), filePath: source);
+            {
+                string text = await File.ReadAllTextAsync(source, cancellationToken);
+                SourceText code = RazorTemplate.IsTemplate(source)
+                    ? RazorTemplate.Compile(source, text, project.File.Directory, project.File.Property("RootNamespace") ?? project.Name, cancellationToken)
+                    : SourceText.From(text);
+                solution = solution.AddDocument(DocumentId.CreateNewId(id), Path.GetFileName(source), code, filePath: source);
+            }
             if (GlobalUsings(project.File) is string usings)
                 solution = solution.AddDocument(DocumentId.CreateNewId(id), "GlobalUsings", SourceText.From(usings));
         }
