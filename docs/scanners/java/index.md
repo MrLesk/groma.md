@@ -61,6 +61,13 @@ from any other unresolved name, so the count includes every unresolved name,
 such as a typo. Other compiler errors are reported as warnings with their javac
 code.
 
+With missing types, a generic cast can trigger a null pointer error inside
+javac after it has reported compiler errors. The worker keeps the bindings
+already established, continues with later classes and reports
+`JAVA_ATTRIBUTION_CRASHED`. Identical warnings appear once. Recovery is
+bounded by the number of top-level declarations. Syntax errors, other compiler
+failures and crashes without a reported error still stop the scan.
+
 The worker places the selected project root on javac's source path. This lets
 named modules with `module-info.java` keep local source bindings without
 loading a project build or dependency JARs.

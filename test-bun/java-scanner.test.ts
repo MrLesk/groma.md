@@ -89,6 +89,26 @@ test.concurrent('Java compiler resolves overloads and preserves wrappers while v
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test.concurrent('Java keeps later bindings after repeated compiler failures on unresolved generic casts', async () => {
+  const { root, worker } = await fixture()
+  try {
+    const sources = {
+      'B.java': 'abstract class B<T extends I> { void f() { Object o = (T) this; } }\n',
+      'C.java': 'abstract class C<T extends I> { void g() { Object o = (T) this; } }\n',
+      'I.java': 'interface I<T extends I> extends Missing {}\n',
+      'Later.java': 'class Later { private static void step() {} static void run() { step(); } }\n',
+    }
+    for (const [file, source] of Object.entries(sources)) await writeFile(path.join(root, 'src/main/java', file), source)
+    const files = Object.keys(sources).map(file => `src/main/java/${file}`).join('\n')
+    const observation = parseScanObservation(await run(javaCommand(), ['-jar', worker, root, '25', 'UTF-8'], root, files))
+    const step = calls(observation).find(call => call.member === 'step')
+    expect(step).toMatchObject({ providers: ['Later#step()'], unresolved: false })
+    // Equal diagnostics from the two interrupted classes are combined in the observation.
+    const warning = observation.diagnostics.find(item => item.code === 'JAVA_ATTRIBUTION_CRASHED')
+    expect(warning).toMatchObject({ severity: 'warning', message: expect.stringContaining('NullPointerException') })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test.concurrent('Java retains proven local calls while missing external types and unresolved names leave calls unresolved', async () => {
   const { root, worker } = await fixture()
   try {
