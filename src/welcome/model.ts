@@ -6,6 +6,7 @@ import packageJson from '../../package.json' with { type: 'json' }
 import { humanInstructionGuides } from '../instructions.ts'
 import { pluginPresence } from '../plugins/management.ts'
 import { readPluginSettings, type PluginSettings } from '../plugins/settings.ts'
+import { loadProjectProfile } from '../project-profile.ts'
 
 export const documentationUrl = 'https://groma.md'
 export const welcomeVersion = packageJson.version
@@ -62,35 +63,35 @@ export const advancedCommands = [
   },
   {
     command: 'groma add <thing> <name> …',
-    description: 'actor, external, component, draft, flow, relation, group',
+    description: 'actor, external, component, flow, relation, group',
     content: [
-      'Declares a person, an external system, a virtual component or a draft record with its overview, a flow, a relationship, or a group of sibling components.',
+      'Declares an actor, an external system or a virtual component with its overview, a flow, a relationship, or a group of sibling components.',
       'Use add component with --parent and --overview to explain what no source shows. Scan existing software and draft planned software.',
     ].join('\n'),
   },
   {
-    command: 'groma draft <kind> <name> …',
-    description: 'kind, overview, optional draft',
+    command: 'groma draft <file>',
+    description: 'plan on the map, from one page',
     content: [
-      'Drafts a system, container, or component as a ghost at the path it will keep.',
-      'Use --draft <id> to file it under a draft record.',
-      'Containers and components require --parent.',
+      'Stores a draft from one Markdown page: its new parts, changes, connections and flows. The maps draw it with dashed lines.',
+      'groma view <draft-id> prints the page back. groma agent-instructions draft shows how to write one.',
+      'Use groma draft --approve <draft-id> to approve the page as it is stored.',
     ].join('\n'),
   },
   {
     command: 'groma edit <id> …',
     description: 'id + change options',
-    content: 'Changes an element, a draft record, or the project record by id: rename, describe, set technology or tags, link to a draft, or curate scanned structure.',
+    content: 'Changes an element or the project record by id: rename, describe, set technology or tags, or curate scanned structure.',
   },
   {
     command: 'groma remove <id>',
     description: 'remove an eligible architecture record',
-    content: 'Removes a person, external, ghost, virtual component, unused draft, relation, or group. For scanned components, delete their source files and scan first. Dependencies can still block removal.',
+    content: 'Removes an actor, external, virtual component, relation, group, or a whole draft. For scanned components, delete their source files and scan first. Dependencies can still block removal.',
   },
   {
-    command: 'groma accept <id>',
-    description: 'matched draft id',
-    content: 'Accepts a drafted element only after a scan has matched that id.',
+    command: 'groma accept <id> <file…>',
+    description: 'say which code is a drafted part',
+    content: 'Turns a drafted part into a real one with the source files, or the found parts, that are this part.',
   },
   {
     command: 'groma agent-instructions [guide]',
@@ -116,6 +117,7 @@ export interface WelcomeModel {
   pluginSettings?: PluginSettings
   /** The names of the plugins config.json lists that this computer lacks. */
   missingPlugins?: string[]
+  /** The title in project.md, or the folder name when the project has none. */
   project: string
   folder: string
   status: string
@@ -155,10 +157,21 @@ function displayFolder(repositoryRoot: string): string {
     : root
 }
 
+/** Show whole trailing path segments when possible, keeping at least the end of the project name. */
+export function fittedFolder(folder: string, width: number): string {
+  const characters = [...folder]
+  if (characters.length <= width) return folder
+  if (width <= 1) return '…'
+  const tail = characters.slice(1 - width).join('')
+  const separator = tail.indexOf(path.sep)
+  return `…${separator < 0 ? tail : tail.slice(separator)}`
+}
+
 export async function loadWelcomeModel(repositoryRoot: string): Promise<WelcomeModel> {
   const root = path.resolve(repositoryRoot)
+  const profile = await loadProjectProfile(root)
   return {
-    project: path.basename(root),
+    project: profile?.title ?? path.basename(root),
     folder: displayFolder(root),
     status: 'Architecture ready',
     pluginSettings: await readPluginSettings(root),
@@ -191,6 +204,12 @@ export function welcomeSheet(model: WelcomeModel): WelcomeSheet {
     descriptionWidth: innerWidth - commandWidth - 5,
     innerWidth,
   }
+}
+
+/** Keep the command column intact. The rest of the table fits between two margins and its borders. */
+export function fitWelcomeSheet(sheet: WelcomeSheet, columns: number): WelcomeSheet {
+  const innerWidth = Math.min(sheet.innerWidth, Math.max(sheet.commandWidth + 5, columns - 6))
+  return { innerWidth, commandWidth: sheet.commandWidth, descriptionWidth: innerWidth - sheet.commandWidth - 5 }
 }
 
 export async function renderPlainWelcome(repositoryRoot: string): Promise<string> {

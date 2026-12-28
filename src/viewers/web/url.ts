@@ -3,14 +3,14 @@ import { tagFocusInUse, type TagFocus } from '../../tag-selection.ts'
 import { comparisonDefaultTab } from './comparison/details.ts'
 import type { Comparison } from '../../history/comparison.ts'
 import type { GitRevision } from '../../history/revisions.ts'
-import type { AnnotatedElement, AnnotatedRelationship, ArchitectureGraph, C4Kind, WorkItem } from '../../types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedElement, AnnotatedRelationship, ArchitectureGraph, C4Kind, WorkItem } from '../../types.ts'
 import type { FlowRef } from '../flows.ts'
 import { bundledThemes } from '../../themes/bundled.ts'
 import { AUTO_THEME, isThemeMode, type ThemeDefinition } from '../../themes/definition.ts'
 import { mapControlEntries, readMapControls, type MapControls } from './chrome/map-view.ts'
 import type { DetailsTab } from './organisms/details.ts'
 import { flowSelection } from './flow/state.ts'
-import { noSelection, selectArchitecture, selectedArchitecture, selectTask } from './selection.ts'
+import { draftWithId, noSelection, selectArchitecture, selectedArchitecture, selectTask } from './selection.ts'
 import type { Selection } from './selection.ts'
 
 /** What the page's query string carries, so a view opens again from its link. */
@@ -28,6 +28,42 @@ export interface ViewState extends MapControls {
   theme: string
   hudVisible: boolean
   inset?: number
+  embed?: string
+  /** The `search` entry of the embedding address, kept as the map rewrites it; see backlogOwnsSearch. */
+  searchHost?: string
+}
+
+/**
+ * Backlog's architecture page opens the map with `embed=backlog&search=backlog` when Backlog opens its own search for
+ * the map's `{ gromaOpenSearch: true }` message. Only then do Cmd+K and Ctrl+K belong to Backlog's search. A Backlog that
+ * sends `embed=backlog` alone predates that message, so its map keeps its own Cmd/Ctrl+K search, hint and Help.
+ * The page builder and the browser both read this, so the Help text and the keys always agree.
+ */
+export function backlogOwnsSearch(url: Pick<URL, 'search'>): boolean {
+  const params = new URLSearchParams(url.search)
+  return params.get('embed') === 'backlog' && params.get('search') === 'backlog'
+}
+
+/**
+ * The entries the embedding page put in the map's address, which every address the map writes keeps. theme is not
+ * listed: the map writes it as its own view state.
+ */
+export function embeddingEntries(view: ViewState): Pick<ViewState, 'inset' | 'embed' | 'searchHost'> {
+  return {
+    ...(view.inset === undefined ? {} : { inset: view.inset }),
+    ...(view.embed === undefined ? {} : { embed: view.embed }),
+    ...(view.searchHost === undefined ? {} : { searchHost: view.searchHost }),
+  }
+}
+
+/**
+ * `revisions` in a link asks the page to open its revision picker's commit list. It is a request and not view state:
+ * the page acts on it once and the addresses it writes afterwards leave it out.
+ */
+export const REVISIONS_REQUEST = 'revisions'
+
+export function asksForRevisions(url: Pick<URL, 'search'>): boolean {
+  return new URLSearchParams(url.search).has(REVISIONS_REQUEST)
 }
 
 /** A selected element is named by its kind: `actor=<id>`, `system=<id>`, `container=<id>` or `component=<id>`. */
@@ -157,7 +193,7 @@ function appendTab(pairs: [string, string][], state: ViewState, change: Componen
 
 /**
  * Reads the ordered architecture selection (repeated `<kind>=<id>` and
- * `relationship=<source id>/<target id>` entries, or a single `group=<id>`) or `task=<id>`,
+ * `relationship=<source id>/<target id>` entries, or a single `group=<id>`), `task=<id>` or `draft=<id>`,
  * checked flows (repeated `flow=<id>`) and the last flow's one-based `step=<number>`,
  * tag focus (repeated `tag=<tag>` and `not=<tag>`, `match=all`), `tab=how|tasks`, `view=iso|2d|layers`, `hide=<comma-separated filters>`,
  * `theme=auto|<theme id>` and `hud=off`. A query theme overrides
@@ -166,7 +202,7 @@ function appendTab(pairs: [string, string][], state: ViewState, change: Componen
  */
 export function readView(
   url: Pick<URL, 'search' | 'pathname'>,
-  world: ArchitectureGraph,
+  world: AnnotatedArchitectureModel,
   work: readonly WorkItem[],
   revisions: readonly GitRevision[] = [],
   defaultTheme: string = AUTO_THEME,
@@ -176,6 +212,8 @@ export function readView(
 ): ViewState {
   const params = new URLSearchParams(url.search)
   const inset = Number(params.get('inset'))
+  const embed = params.get('embed') ?? undefined
+  const searchHost = params.get('search') ?? undefined
   const revision = revisions.find(candidate => candidate.id === params.get('revision'))?.id
   const flows = activeFlows(params, world)
   const selection = readSelection(params, world, work, flows)
@@ -187,6 +225,8 @@ export function readView(
     ...readMapControls(params, defaultControls),
     ...(revision === undefined ? {} : { revision }),
     ...(Number.isInteger(inset) && inset > 0 ? { inset } : {}),
+    ...(embed === undefined || embed === '' ? {} : { embed }),
+    ...(searchHost === undefined || searchHost === '' ? {} : { searchHost }),
     ...source,
     selection,
     flows,
@@ -197,15 +237,16 @@ export function readView(
   }
 }
 
-/** The architecture named by the link owns the pane first, then a task, then the last checked flow. */
+/** The architecture named by the link owns the pane first, then a task, then a draft, then the last checked flow. */
 function readSelection(
-  params: URLSearchParams, world: ArchitectureGraph, work: readonly WorkItem[], flows: readonly FlowRef[],
+  params: URLSearchParams, world: AnnotatedArchitectureModel, work: readonly WorkItem[], flows: readonly FlowRef[],
 ): Selection {
   const architecture = architectureSelection(params, world)
   if (architecture.kind !== 'none') return architecture
   const task = work.find(candidate => candidate.id === params.get('task'))
   if (task !== undefined) return selectTask(task.id)
-  return flowSelection(flows)
+  const draft = draftWithId(params.get('draft') ?? undefined, world)
+  return draft === undefined ? flowSelection(flows) : { kind: 'draft', id: draft.id }
 }
 
 function relationshipEnds(
@@ -236,6 +277,7 @@ function appendSelection(
     }
     return
   }
+  if (state.selection.kind === 'draft') pairs.push(['draft', state.selection.id])
   if (state.selection.kind !== 'task') return
   const taskId = state.selection.id
   const task = work.find(item => item.id === taskId)
@@ -276,5 +318,7 @@ export function writeView(
   if (state.theme !== (pathTheme(pathname, themes) ?? AUTO_THEME)) pairs.push(['theme', state.theme])
   if (!state.hudVisible) pairs.push(['hud', 'off'])
   if (state.inset !== undefined) pairs.push(['inset', String(state.inset)])
+  if (state.embed !== undefined) pairs.push(['embed', encodeURIComponent(state.embed)])
+  if (state.searchHost !== undefined) pairs.push(['search', encodeURIComponent(state.searchHost)])
   return pairs.length === 0 ? '' : `?${pairs.map(([key, value]) => `${key}=${value}`).join('&')}`
 }

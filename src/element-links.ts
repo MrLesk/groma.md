@@ -8,10 +8,10 @@ export interface LinkedElement {
 }
 
 /**
- * A title as the text of a Markdown link, on one line: white space is collapsed, and the characters that
- * would start or end markup, or a table cell, are escaped.
+ * A title as the text of a Markdown link or in bold, on one line: white space is collapsed, and the
+ * characters that would start or end markup, or a table cell, are escaped.
  */
-function linkText(title: string): string {
+export function escapedTitle(title: string): string {
   return title.trim().replace(/\s+/g, ' ').replace(/[\\[\]`*_<|]/g, character => `\\${character}`)
 }
 
@@ -21,7 +21,7 @@ function linkText(title: string): string {
  * the target of such a link.
  */
 export function elementLink(fromFilename: string, element: LinkedElement): string {
-  return `[${linkText(element.title)}](${markdownHref(fromFilename, element.sourceFilename)} "${element.id}")`
+  return `[${escapedTitle(element.title)}](${markdownHref(fromFilename, element.sourceFilename)} "${element.id}")`
 }
 
 /** An inline Markdown link whose text holds no brackets of its own: [text](target) or [text](target "title"). */
@@ -45,7 +45,7 @@ function endsAndRest(line: string): [ends: string, rest: string] {
  * member or as an end of a row, so it shows that element's title and id as they are now. The sections are
  * the ones groma keeps in that kind of record: relationshipSections, stepsSection or membersSection.
  * Links to anything else, the other cells of a row, every other section and all prose stay as written.
- * A new title or id reaches the stored records through relinkElement in edit.ts, which calls this.
+ * A new title or id reaches the stored records through relinkElement in relink.ts, which calls this.
  */
 export function withElementLinks(
   source: string,
@@ -53,14 +53,35 @@ export function withElementLinks(
   sections: ReadonlySet<string>,
   elements: readonly LinkedElement[],
 ): string {
+  return linkEndpoints(source, sourceFilename, sections, elements)
+}
+
+/** Only newly authored steps can address endpoints by ID. Stored links always use document paths. */
+export function withElementLinksAcceptingIds(
+  source: string,
+  sourceFilename: string,
+  sections: ReadonlySet<string>,
+  elements: readonly LinkedElement[],
+): string {
+  return linkEndpoints(source, sourceFilename, sections, elements, new Map(elements.map(element => [element.id, element])))
+}
+
+function linkEndpoints(
+  source: string,
+  sourceFilename: string,
+  sections: ReadonlySet<string>,
+  elements: readonly LinkedElement[],
+  byId?: ReadonlyMap<string, LinkedElement>,
+): string {
   const byDocument = new Map(elements.map(element => [element.sourceFilename, element]))
+  // Keep the carriage returns in the text we write, but not when recognizing headings and fences.
   const lines = source.split('\n')
-  const sectionOf = sectionOfEachLine(lines)
+  const sectionOf = sectionOfEachLine(lines.map(line => line.trimEnd()))
   return lines.map((line, index) => {
     if (!sections.has(sectionOf[index] ?? '')) return line
     const [ends, rest] = endsAndRest(line)
     return ends.replace(inlineLink, (link, target: string) => {
-      const element = byDocument.get(relationshipTargetFilename(sourceFilename, target) ?? '')
+      const element = byId?.get(target) ?? byDocument.get(relationshipTargetFilename(sourceFilename, target) ?? '')
       return element === undefined ? link : elementLink(sourceFilename, element)
     }) + rest
   }).join('\n')

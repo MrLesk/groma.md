@@ -12,14 +12,11 @@ export const flowRowCss = `
     color: inherit; font: inherit; text-align: left;
   }
   .flow-row:hover { background: var(--hover); }
-  /* A flow that a tag focus does not match recedes, as a row does in the hierarchy. So does the row of an actor it does not light. */
-  .flow-row, .flow-tree .row { transition: opacity 200ms ease; }
-  .flow-row.receded, .flow-tree .row.receded { opacity: 0.4; }
-  @media (prefers-reduced-motion: reduce) { .flow-row, .flow-tree .row { transition: none; } }
   .flow-check {
     display: grid; width: 12px; height: 12px; flex: 0 0 12px;
     place-items: center; border: 1px solid var(--muted); font-size: 9px; line-height: 1;
   }
+  .flow-row.planned .flow-check { border-style: dashed; }
   .flow-row.active .flow-check { border-color: var(--highlight); background: color-mix(in srgb, var(--highlight) 85%, transparent); color: var(--on-colour); }
   .flow-row.active .flow-check::after { content: ''; width: 3px; height: 6px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: translateY(-1px) rotate(45deg); }
   .flow-row .name { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }

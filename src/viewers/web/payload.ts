@@ -55,9 +55,34 @@ export interface PublishedView {
   reads: PublishedReads
 }
 
+export interface WorkspaceScopeItem {
+  key: string
+  title: string
+  domainTitle?: string
+  href: string
+  active: boolean
+  found: boolean
+}
+
 export type WebDelivery =
-  /** A read-only live map follows the files but offers no writes: groma web opens one when plugins are missing. */
-  | { kind: 'live'; readOnly?: boolean }
+  /**
+   * A read-only live map follows the files but offers no writes: groma web opens one when plugins are missing.
+   * A project served from a workspace carries the address of the multi-project view, which its page links back to.
+   */
+  | {
+    kind: 'live'
+    readOnly?: boolean
+    /**
+     * True when the server runs this project's scanners and answers `plugin-settings`. A combined superproject map scans
+     * nothing itself and a read-only map runs no scanner, so neither shows Plugins or a scanning warning.
+     */
+    hasPluginSettings?: boolean
+    /** True for the map of several projects. A drawing becomes a page of one project, so it cannot be drawn on. */
+    isCombined?: boolean
+    workspaceUrl?: string
+    workspaceLabel?: string
+    workspaceProjects?: readonly WorkspaceScopeItem[]
+  }
   | { kind: 'published'; views: PublishedView[] }
 
 /** Initial page data, the one delivery boundary the browser must use, and the UI themes the project enables, in picker order. */

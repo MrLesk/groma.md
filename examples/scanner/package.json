@@ -10,7 +10,7 @@
     "project"
   ],
   "dependencies": {
-    "@groma/scanner": "0.1.0"
+    "@groma/scanner": "0.2.5"
   },
   "groma": {
     "scanner": {

@@ -1,22 +1,18 @@
-import { isStringLiteral, type SourceFile, type Node } from 'typescript/ast'
-import type { Checker } from 'typescript/async'
+import type { SourceFile } from 'typescript/ast'
+
+import type { TypeScriptChecker } from './native-checker.ts'
+import { usedImportSpecifiers } from './source-usage.ts'
 
 /**
- * The selected files `source` imports through the `specifiers` it uses. `selectedFiles` names each selected file of
- * the program by the compiler's path for it. Anything else an import reaches, a library or an unselected file, is
- * left out without loading it.
+ * Resolve used imports to selected source files by the compiler's path, without loading
+ * unselected files or library declarations.
  */
 export async function resolvedImports(
-  source: SourceFile, specifiers: string[], checker: Checker, selectedFiles: ReadonlyMap<SourceFile['path'], string>,
+  source: SourceFile, checker: TypeScriptChecker, selectedFiles: ReadonlyMap<SourceFile['path'], string>,
 ): Promise<string[]> {
-  const used = new Set(specifiers)
-  const nodes: Node[] = []
-  function visit(node: Node): void {
-    if (isStringLiteral(node) && used.has(node.text)) nodes.push(node)
-    node.forEachChild(visit)
-  }
-  visit(source)
-  const symbols = await checker.getSymbolAtLocation(nodes)
+  // Resolve the import nodes themselves. A property key with the same text can point to another file.
+  const specifiers = await usedImportSpecifiers(source, checker)
+  const symbols = await checker.symbolsAt(specifiers)
   const imports = new Set<string>()
   // The handle already names its file. Resolving it would load the whole source from the compiler.
   for (const declaration of symbols.flatMap(symbol => symbol?.declarations ?? [])) {

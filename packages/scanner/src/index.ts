@@ -155,6 +155,13 @@ export interface SourceReference {
   symbols: string[]
 }
 
+export interface ScanContext {
+  /** Aborted when the host cancels an in-flight scan, such as on viewer close or plugin reconfiguration. */
+  signal?: AbortSignal
+  /** Reports the project, manifest, or phase currently being analyzed so long scans show live progress. */
+  reportProgress?(detail: string): void
+}
+
 /**
  * A scanner reads only the files Groma hands it: the repository files its `include` list matches, less the ones its
  * exclusions name and, by default, the ones Git ignores. Paths are repository-relative with `/` separators. The
@@ -174,7 +181,7 @@ export interface ScannerPlugin {
    */
   listSourceFiles?(repositoryRoot: string, settings: ScannerSettings, candidates: readonly string[]): Promise<string[]>
   /** Analyze `files`; the host also filters the returned evidence by the scanner's exclusions. */
-  scan(repositoryRoot: string, settings: ScannerSettings, files: readonly string[]): Promise<ScanObservation | undefined>
+  scan(repositoryRoot: string, settings: ScannerSettings, files: readonly string[], context?: ScanContext): Promise<ScanObservation | undefined>
 }
 
 type ObservationInput = Omit<ScanObservation, 'schemaVersion'>

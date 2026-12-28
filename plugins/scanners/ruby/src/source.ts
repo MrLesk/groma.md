@@ -67,7 +67,9 @@ function addMethod(node: Node, scope: Scope, visibility: CodeVisibility, result:
   const symbol = codeSymbol(node, name, methodVisibility(node, scope, visibility), entries)
   const id = `${result.file}:${node.startIndex}`
   result.symbols.push({ id, name, kind: 'method' })
-  result.operations.push({ id, file: result.file, name, position: node.startIndex, ...comparedMethod(node) })
+  // ERB output also depends on the markup omitted from the parsed Ruby.
+  const comparison = result.file.endsWith('.erb') ? {} : comparedMethod(node)
+  result.operations.push({ id, file: result.file, name, position: node.startIndex, ...comparison })
   if (symbol.visibility === 'public' && !scope.singleton && node.type === 'method') result.publicInstanceMethods.push(id)
   const methodBody = node.childForFieldName('body')
   if (methodBody) calls(methodBody, id, result.invocations)

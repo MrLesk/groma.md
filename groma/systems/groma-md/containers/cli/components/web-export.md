@@ -4,16 +4,20 @@ title: Static export
 status: stable
 tags:
   - web
+  - map
+  - personalization
 groma:
   id: web-export
   parent: cli
   code:
     - scanner: typescript
       file: src/viewers/web/export.ts
-description: Writes a static browser map that runs without a Groma server
+  color: orange
+  icon: release
+description: Writes standalone working-tree, revision, comparison, or tag-filtered maps
 ---
 
-Packages the working tree, one commit, or two explicit commits as a static browser map. History owns snapshot and comparison meaning; the shared map and source domains prepare their normal views. Export bundles those views and their source text without task data. The published browser selects only bundled revisions and never reads Git, Backlog, or a Groma server.
+Packages the working tree, an explicit commit, a two-commit comparison, or a tag-filtered subset as a read-only static site with per-theme social preview PNGs and no task data or server dependency.
 
 ## Relationships
 

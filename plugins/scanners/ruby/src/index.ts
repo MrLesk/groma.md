@@ -26,9 +26,12 @@ async function readSource(root: string, file: string, entries: readonly string[]
   const text = await readFile(path.join(root, file), 'utf8')
   return parseRuby(file, template ? embeddedRuby(file, text) : text, node => {
     const source = analyzeRuby(node, file, entries)
-    if (template) source.operations = source.operations.map(({ tokens: _tokens, startLine: _start, endLine: _end, ...operation }) => operation)
-    return { ...source, launch: launchEvidence(template ? undefined : node), requests: rubyRequests(node, source.operations),
-      routes: /(^|\/)config\/routes\.rb$/.test(file) ? railsRoutes(node) : [] }
+    return {
+      ...source,
+      launch: launchEvidence(template ? undefined : node),
+      requests: rubyRequests(node, source.operations),
+      routes: /(^|\/)config\/routes\.rb$/.test(file) ? railsRoutes(node) : [],
+    }
   })
 }
 

@@ -15,10 +15,12 @@ interface TaskDiffControlOptions {
   readDiff(id: string): Promise<TaskDiffPayload>
   repaint(): void
   select(id: string, additive: boolean): void
+  /** Opens a flow's walkthrough from the task's References. */
+  openFlow(id: string): void
 }
 
 function diffKey(item: WorkItem): string {
-  return [item.id, item.title, item.status, ...item.modifiedFiles].join('\0')
+  return [item.projectKey, item.id, item.title, item.status, ...item.modifiedFiles].join('\0')
 }
 
 function detailsKey(item: WorkItem): string {
@@ -63,6 +65,10 @@ export function createTaskDiffControl(options: TaskDiffControlOptions): TaskDiff
   }
 
   async function loadDiff(nextItem: WorkItem, activeRequest: number): Promise<void> {
+    if (nextItem.modifiedFiles.length === 0) {
+      payload = undefined
+      return
+    }
     try {
       const loaded = await options.readDiff(nextItem.id)
       if (activeRequest !== diffRequest || item?.id !== loaded.taskId) return
@@ -144,6 +150,7 @@ export function createTaskDiffControl(options: TaskDiffControlOptions): TaskDiff
           payload,
           error,
           options.select,
+          options.openFlow,
           open,
         )
       }

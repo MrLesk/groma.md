@@ -142,3 +142,89 @@ test.concurrent('commit export and its one older-to-newer comparison use only bu
     expect(await readFile(path.join(root, 'src/orders.ts'), 'utf8')).toContain('localOnly')
   } finally { await rm(root, { recursive: true, force: true }) }
 })
+
+test.concurrent('superproject export reads slice-prefixed sources and compares multi-repo <project>=<commit> tuples', async () => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), 'groma-export-super-'))
+  const gitIn = async (cwd: string, ...args: string[]) => {
+    const process = Bun.spawn(
+      ['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args],
+      { cwd, stdout: 'pipe', stderr: 'pipe' },
+    )
+    const output = await new Response(process.stdout).text()
+    expect(await process.exited).toBe(0)
+    return output.trim()
+  }
+  const commitAll = async (cwd: string, message: string) => {
+    await gitIn(cwd, 'add', '.')
+    await gitIn(cwd, 'commit', '--quiet', '-m', message)
+    return gitIn(cwd, 'rev-parse', 'HEAD')
+  }
+  try {
+    const first = path.join(workspace, 'first')
+    const second = path.join(workspace, 'second')
+    const hub = path.join(workspace, 'hub')
+    await cp(fixture, first, { recursive: true })
+    await cp(fixture, second, { recursive: true })
+    await mkdir(path.join(hub, 'groma'), { recursive: true })
+    await writeFile(
+      path.join(hub, 'groma/config.json'),
+      `${JSON.stringify({ projects: ['../first', '../second'] }, null, 2)}\n`,
+    )
+
+    const firstBeforeSource = await readFile(path.join(first, 'src/orders.ts'), 'utf8')
+    const [firstBefore, secondBefore, hubBefore] = await Promise.all([
+      (async () => { await gitIn(first, 'init', '--quiet'); await gitIn(first, 'config', 'core.autocrlf', 'false'); return commitAll(first, 'First v1') })(),
+      (async () => { await gitIn(second, 'init', '--quiet'); await gitIn(second, 'config', 'core.autocrlf', 'false'); return commitAll(second, 'Second v1') })(),
+      (async () => { await gitIn(hub, 'init', '--quiet'); await gitIn(hub, 'config', 'core.autocrlf', 'false'); return commitAll(hub, 'Hub v1') })(),
+    ])
+
+    // Working-tree export on a superproject resolves slice-prefixed source files.
+    const liveExport = await publish(hub)
+    expectNoWork(liveExport)
+    const liveData = createWebDataSource(liveExport)
+    expect((await liveData.readSource('first::orders', 'first/src/orders.ts')).source).toBe(firstBeforeSource)
+
+    // Independent sibling repositories reject bare single-commit --revision flags with clear guidance.
+    await expect(exportWebViewer(hub, path.join(workspace, 'bad-site'), { revision: 'HEAD' }))
+      .rejects.toThrow('<project>=<commit>')
+
+    // Advance first, second, and cross-repo relationships in hub.
+    const firstAfterSource = 'export const firstOrdersV2 = true\n'
+    await writeFile(path.join(first, 'src/orders.ts'), firstAfterSource)
+    const firstAfter = await commitAll(first, 'First v2')
+
+    await writeFile(path.join(second, 'src/orders.ts'), 'export const secondOrdersV2 = true\n')
+    const secondAfter = await commitAll(second, 'Second v2')
+
+    await writes.add(hub, {
+      thing: 'relation',
+      name: 'first/src/orders.ts',
+      relation: 'second/src/orders.ts',
+      description: 'Forwards order batch',
+      technology: 'HTTPS',
+    })
+    const hubAfter = await commitAll(hub, 'Hub cross-repo relation')
+
+    // Export unified multi-repo comparison using comma-separated and repeatable <project>=<commit> specs.
+    const boot = await publish(hub, {
+      from: `root=${hubBefore},first=${firstBefore},second=${secondBefore}`,
+      revision: [`root=${hubAfter}`, `first=${firstAfter}`, `second=${secondAfter}`],
+    })
+    expectNoWork(boot)
+    expect(boot.revision?.id).toMatch(/^[a-f0-9]{40}$/)
+    expect(boot.comparison?.from?.id).toMatch(/^[a-f0-9]{40}$/)
+    expect(boot.revision?.body).toContain('first:')
+    expect(boot.revision?.body).toContain('second:')
+    expect(boot.comparison?.components['first::orders']?.status).toBe('modified')
+    expect(boot.comparison?.components['second::orders']?.status).toBe('modified')
+    expect(Object.values(boot.comparison?.relationships ?? {})).toContain('added')
+
+    const comparedData = createWebDataSource(boot)
+    expect((await comparedData.readSource('first::orders', 'first/src/orders.ts', boot.comparison!.from!.id)).source)
+      .toBe(firstBeforeSource)
+    expect((await comparedData.readSource('first::orders', 'first/src/orders.ts', boot.revision!.id)).source)
+      .toBe(firstAfterSource)
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})

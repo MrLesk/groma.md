@@ -2,6 +2,7 @@ import { EMPTY_WORK_SNAPSHOT } from '@groma/work-source'
 import type { WorkSource } from '@groma/work-source'
 
 import { watchArchitecture } from '../../architecture-watch.ts'
+import { assetGetResponse, assetUploadResponse } from '../../assets.ts'
 import { writes } from '../../authoring.ts'
 import { EditConflict } from '../../authoring-conflict.ts'
 import { GromaBusyError } from '../../groma-filesystem.ts'
@@ -13,48 +14,25 @@ import { workSourceSession } from '../../work/sources.ts'
 import { ownedFiles } from '../../history/comparison.ts'
 import { readComparison } from '../../history/snapshots.ts'
 import { measuredSheetScene } from '../../sheet/scene.ts'
-import { listGitRevisions, withGitRevision } from '../../history/revisions.ts'
+import {
+  listGitRevisions,
+  trackedSuperprojectHistoryPaths,
+  withGitRevision,
+} from '../../history/revisions.ts'
 import { renderPage } from './page.ts'
 import { loadThemes } from '../../themes/configured.ts'
 import type { WebMapPayload, WebPayload, WebRevision, WebWorkPayload } from './payload.ts'
 import { bundleRenderer, loadMapRoot } from './runtime.ts'
 import { generateCover } from './sharing/images.ts'
-import { readSource } from '../source/read.ts'
-import { readCodeStructure } from '../source/structure.ts'
+import { superprojectTreeIfConfigured } from '../../supergraph.ts'
 import { readTaskDiff } from '../source/diff.ts'
+import {
+  qualifyWriteResult,
+  resolveSupergraphWriteTarget,
+  sourceSelectionResponse,
+} from './supergraph-routes.ts'
 import type { StartupProgress } from './startup/progress.ts'
-
-async function structureResponse(
-  repositoryRoot: string,
-  selected: Pick<WebPayload, 'world' | 'revision'>,
-  element: string,
-): Promise<Response> {
-  try {
-    const structure = await readCodeStructure(repositoryRoot, selected.world, selected.revision?.id ?? null, element)
-    return structure === undefined
-      ? new Response('Component not found', { status: 404 })
-      : Response.json(structure)
-  } catch (error) {
-    return new Response(error instanceof Error ? error.message : String(error), { status: 500 })
-  }
-}
-
-async function sourceResponse(
-  repositoryRoot: string,
-  selected: Pick<WebPayload, 'world' | 'revision'>,
-  element: string,
-  file: string | null,
-): Promise<Response> {
-  if (file === null) return new Response('Source selection required', { status: 400 })
-  try {
-    const source = await readSource(repositoryRoot, selected.world, selected.revision?.id ?? null, element, file)
-    return source === undefined
-      ? new Response('Source file not found', { status: 404 })
-      : Response.json(source)
-  } catch {
-    return new Response('Source file not found', { status: 404 })
-  }
-}
+import { pathInProject, type WorkspaceMount } from './workspace/mount.ts'
 
 async function loadMap(
   repositoryRoot: string,
@@ -63,7 +41,7 @@ async function loadMap(
   onProgress?: (progress: StartupProgress) => void | Promise<void>,
 ): Promise<Omit<WebMapPayload, 'generation'>> {
   const snapshot = revision === null
-    ? await loadMapRoot(repositoryRoot, phase => onProgress?.({ phase }))
+    ? await loadMapRoot(repositoryRoot, { reviewLinks: true, onProgress: phase => onProgress?.({ phase }) })
     : await withGitRevision(repositoryRoot, revision.id, loadMapRoot)
   return { ...snapshot, revision, revisions }
 }
@@ -74,10 +52,18 @@ async function loadMap(
  */
 export async function createWebMapSession(
   repositoryRoot: string,
-  options: { workSource?: WorkSource; scan?: boolean; readOnly?: boolean; onProgress?: (progress: StartupProgress) => void | Promise<void> } = {},
+  options: {
+    workSource?: WorkSource
+    scan?: boolean
+    readOnly?: boolean
+    onProgress?: (progress: StartupProgress) => void | Promise<void>
+    mount?: WorkspaceMount
+    themeFiles?: readonly string[]
+  } = {},
 ): Promise<{ fetch: (request: Request) => Promise<Response>; close: () => Promise<void> }> {
   options.onProgress?.({ phase: 'preparing-viewer' })
   const renderer = await bundleRenderer()
+  let superTree = await superprojectTreeIfConfigured(repositoryRoot)
   const workSource = await workSourceSession(repositoryRoot, options.workSource)
   let revisions: WebRevision[] = []
   let revisionRead: Promise<WebRevision[]> | undefined
@@ -111,11 +97,15 @@ export async function createWebMapSession(
 
   /** History is read once when requested; opening the current map does not need snapshots. */
   function readRevisions(): Promise<WebRevision[]> {
-    revisionRead ??= listGitRevisions(repositoryRoot).then(next => {
+    revisionRead ??= (async () => {
+      if (superTree !== undefined && (await trackedSuperprojectHistoryPaths(repositoryRoot, superTree)) === undefined) {
+        return []
+      }
+      const next = await listGitRevisions(repositoryRoot)
       revisions = next
       map = { ...map, revisions }
       return revisions
-    })
+    })()
     return revisionRead
   }
 
@@ -199,23 +189,11 @@ export async function createWebMapSession(
     }
   }
 
-  async function sourceSelection(url: URL): Promise<Response> {
+  /** Answers `/code.json` with a component's code structure and `/source.json` with one of its files. */
+  async function sourceSelection(url: URL, reads: 'code' | 'source'): Promise<Response> {
     const selected = await selectionFor(url)
     if (selected instanceof Response) return selected
-    const element = url.searchParams.get('element')
-    if (element === null) return new Response('Component selection required', { status: 400 })
-    const file = url.searchParams.get('file')
-    const change = selected.comparison?.components[element]
-    if (change !== undefined) {
-      const useBefore = url.pathname === '/code.json' ? change.after === undefined
-        : change.files.find(item => item.file === file)?.status === 'removed'
-      if (useBefore) selected.revision = selected.comparison!.from
-      selected.world = { ...selected.world, elements: selected.world.elements.map(item => item.id !== element ? item
-        : { ...item, code: [...(change.after?.code ?? []), ...(change.before?.code ?? [])] }) }
-    }
-    return url.pathname === '/code.json'
-      ? structureResponse(repositoryRoot, selected, element)
-      : sourceResponse(repositoryRoot, selected, element, file)
+    return sourceSelectionResponse(repositoryRoot, superTree, selected, url, reads)
   }
 
   function worldEvent(): Uint8Array {
@@ -239,6 +217,7 @@ export async function createWebMapSession(
   let worldChain = Promise.resolve()
   async function reloadWorld(): Promise<void> {
     if (closed) return
+    superTree = await superprojectTreeIfConfigured(repositoryRoot)
     const next = await loadMap(repositoryRoot, revisions, null, options.onProgress)
     if (closed) return
     map = {
@@ -270,7 +249,8 @@ export async function createWebMapSession(
   }
 
   let initialScan = true
-  const scannerSession = options.readOnly ? undefined : await createScannerSession(repositoryRoot, {
+  // A combined superproject map scans nothing itself: each mounted project scans on its own map.
+  const scannerSession = (options.readOnly || superTree !== undefined) ? undefined : await createScannerSession(repositoryRoot, {
     onPluginsChanged: () => workSource.reconfigure(),
     scan: options.scan,
     watchesFile: file => sourceFiles.has(file),
@@ -293,9 +273,10 @@ export async function createWebMapSession(
     throw error
   }
   options.onProgress?.({ phase: 'opening-map' })
-  const architectureWatch = await watchArchitecture(repositoryRoot, {
+  const watchedRoots = [repositoryRoot, ...(superTree?.recordProjects.map(project => project.root) ?? [])]
+  const architectureWatches = await Promise.all(watchedRoots.map(targetRoot => watchArchitecture(targetRoot, {
     onChange: async () => { await workSource.reconfigure(); await scannerSession?.reconfigure(); await publishWorld() },
-  })
+  })))
   const workWatch = workSource.watch(() => {
     void publishWork()
   })
@@ -316,16 +297,12 @@ export async function createWebMapSession(
     return selected instanceof Response ? selected : Response.json(selected)
   }
 
-  function selectedSourceResponse(_request: Request, url: URL): Promise<Response> {
-    return sourceSelection(url)
-  }
-
   async function taskDiffResponse(_request: Request, url: URL): Promise<Response> {
     const taskId = url.searchParams.get('task')
     const item = workState.work.items.find(candidate => candidate.id === taskId)
     if (item === undefined) return new Response('Task not found', { status: 404 })
     try {
-      return Response.json(await readTaskDiff(repositoryRoot, item, workState.work))
+      return Response.json(await readTaskDiff(repositoryRoot, item, workState.work, superTree))
     } catch (error) {
       return new Response(error instanceof Error ? error.message : String(error), { status: 404 })
     }
@@ -350,7 +327,8 @@ export async function createWebMapSession(
     try {
       const input = await request.json() as Input
       const run = worldChain.then(async () => {
-        const result = await write(repositoryRoot, input)
+        const { targetRoot, localInput, sliceKey } = resolveSupergraphWriteTarget(repositoryRoot, superTree, input)
+        const result = qualifyWriteResult(sliceKey, superTree, await write(targetRoot, localInput))
         await reloadWorld()
         return Response.json(typeof result === 'string' ? { id: result } : result)
       })
@@ -370,6 +348,7 @@ export async function createWebMapSession(
         controller = next
         clients.add(next)
         next.enqueue(worldEvent())
+        if (workState.workGeneration > 0) next.enqueue(workEvent())
       },
       cancel() {
         clients.delete(controller)
@@ -388,8 +367,18 @@ export async function createWebMapSession(
     const selected = await payloadFor(url)
     if (selected instanceof Response) return selected
     // Read on every page load, so a change to the themes in config.json shows after a reload.
-    const themes = await loadThemes(repositoryRoot)
-    return new Response(renderPage({ ...selected, delivery: { kind: 'live', readOnly: options.readOnly }, themes }, url), {
+    const themes = await loadThemes(repositoryRoot, options.themeFiles)
+    const workspaceProjects = await options.mount?.readScopeItems?.()
+    const delivery = {
+      kind: 'live' as const,
+      readOnly: options.readOnly,
+      hasPluginSettings: scannerSession !== undefined,
+      isCombined: superTree !== undefined,
+      workspaceUrl: options.mount?.workspaceUrl,
+      workspaceLabel: options.mount?.workspaceLabel,
+      ...(workspaceProjects === undefined || workspaceProjects.length === 0 ? {} : { workspaceProjects }),
+    }
+    return new Response(renderPage({ ...selected, delivery, themes }, url), {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
@@ -401,8 +390,8 @@ export async function createWebMapSession(
     ['/render.js', rendererResponse],
     ['/revisions.json', async () => Response.json(await readRevisions())],
     ['/world.json', worldResponse],
-    ['/code.json', selectedSourceResponse],
-    ['/source.json', selectedSourceResponse],
+    ['/code.json', (_request, url) => sourceSelection(url, 'code')],
+    ['/source.json', (_request, url) => sourceSelection(url, 'source')],
     ['/task.json', taskResponse],
     ['/task-diff.json', taskDiffResponse],
     ['/events', eventsResponse],
@@ -410,7 +399,7 @@ export async function createWebMapSession(
 
   /** The social preview of one enabled theme, at the path sharing metadata names. */
   async function coverResponse(themeId: string): Promise<Response> {
-    const theme = (await loadThemes(repositoryRoot)).find(item => item.id === themeId)
+    const theme = (await loadThemes(repositoryRoot, options.themeFiles)).find(item => item.id === themeId)
     if (theme === undefined) return new Response('Unknown theme', { status: 404 })
     const key = JSON.stringify(theme)
     const cover = covers.get(key) ?? generateCover(map, theme)
@@ -420,11 +409,12 @@ export async function createWebMapSession(
 
   /** The shared writes at the path of their verb; each posts the input the CLI builds from its flags. */
   const writeRoutes = new Map<string, (request: Request) => Promise<Response>>([
-    ['/draft', request => writeResponse(request, writes.draft)],
     ['/add', request => writeResponse(request, writes.add)],
     ['/edit', request => writeResponse(request, writes.edit)],
     ['/remove', request => writeResponse(request, writes.remove)],
-    ['/accept', request => writeResponse(request, writes.accept)],
+    ['/approve', request => writeResponse(request, writes.approve)],
+    ['/draw', request => writeResponse(request, writes.storeDrawing)],
+    ['/api/assets', request => assetUploadResponse(repositoryRoot, request)],
   ])
   if (scannerSession !== undefined) {
     routes.set('/plugin-settings', async (_request, url) => {
@@ -440,12 +430,17 @@ export async function createWebMapSession(
 
   async function responseFor(request: Request): Promise<Response> {
     const url = new URL(request.url)
+    const path = pathInProject(url, options.mount)
     if (request.method === 'POST' && options.readOnly) return new Response('This map is read-only because plugins are missing.', { status: 403 })
-    const write = request.method === 'POST' ? writeRoutes.get(url.pathname) : undefined
+    const write = request.method === 'POST' ? writeRoutes.get(path) : undefined
     if (write !== undefined) return write(request)
-    const route = routes.get(url.pathname)
+    if (request.method === 'GET' && path.startsWith('/assets/')) {
+      const subroots = superTree?.recordProjects.map(project => project.root) ?? []
+      return assetGetResponse(repositoryRoot, path.slice('/assets/'.length), subroots)
+    }
+    const route = routes.get(path)
     if (route !== undefined) return route(request, url)
-    const cover = url.pathname.match(/^\/cover-(.+)\.png$/)
+    const cover = path.match(/^\/cover-(.+)\.png$/)
     return cover === null ? pageResponse(url) : coverResponse(cover[1]!)
   }
 
@@ -466,7 +461,7 @@ export async function createWebMapSession(
       await Promise.all([
         workWatch.close(),
         scannerSession?.close(),
-        architectureWatch.close(),
+        ...architectureWatches.map(watch => watch.close()),
         worldChain,
         workChain,
         revisionRead,

@@ -11,6 +11,7 @@ colleagues who pull the project get the same selected plugins and project settin
   "workSources": [
     { "id": "backlog", "version": "1.53.0" }
   ],
+  "projects": ["./shop-fe", "./shop-be"],
   "exclude": ["/test/"],
   "useGitignore": true,
   "automaticUpdates": true,
@@ -18,17 +19,20 @@ colleagues who pull the project get the same selected plugins and project settin
 }
 ```
 
+## Multi-repository superprojects (`projects`)
+
+`projects` lists relative paths to child Groma repositories composed into a superproject (`groma project add <path...>`). A lightweight superproject hub needs only `<groma-root>/config.json` with a `projects` array (`scanners`, `index.md`, and `project.md` are optional); cross-repository component relationships and multi-repository flows are stored in the superproject's `<groma-root>/relationships.md` and `<groma-root>/flows/`. Superprojects nest recursively (`X -> A -> {B, C}`), deduplicating shared checkouts and guarding against cycles.
+
 ## Upgrading from scanners.json
 
-On first use, when `config.json` is absent, Groma converts an existing
-`scanners.json`. Scanner sources, settings, include/exclude lists and global
-options are preserved. If the Backlog.md CLI is already installed and no scanner
-uses the `backlog` ID, its version is recorded too; nothing is installed or
-initialized. An existing scanner keeps that ID. Groma removes the old file after
-saving `config.json`.
+When `config.json` is absent, Groma reads `scanners.json` and converts the
+settings in memory. The conversion keeps scanner sources, settings,
+include and exclude lists, and global options. If the Backlog.md CLI is
+installed and its ID is available, the converted settings include its version.
 
-An existing `config.json` always wins. Removing Backlog.md later stays effective;
-the conversion does not run again.
+A settings write saves the converted settings to `config.json` and removes the
+old file. An existing `config.json` takes precedence, so removing Backlog.md
+later stays effective.
 
 ## Plugins
 
@@ -139,13 +143,21 @@ into a new project's `config.json`; a file without `webHost` means the same.
 Any other host can serve the map over the network. The server has no sign-in:
 a computer that can reach it can read the project's source and use the editing
 and plugin controls. `groma web` prints a warning on standard error at every
-start unless `webHost` is exactly `127.0.0.1`, `localhost` or `::1`.
+start unless the host is exactly `127.0.0.1`, `localhost` or `::1`.
 
 `config.json` is shared, so the host applies to everyone who pulls the project.
 A specific address works only on the computer that has it.
 
+`groma web --host <address>` uses another host for one launch and leaves
+`config.json` unchanged. For example, `groma web --host 127.0.0.1` serves this
+computer only, whatever `webHost` says. If the server cannot listen on that host,
+`groma web` stops with an error.
+
+A project that lists [other projects](viewers/web/index.md#multi-repository-superprojects-and-linked-external-systems)
+serves all of them on its own host.
+
 `groma web` prints an address it listens on: `http://127.0.0.1:<port>` by
-default, and the configured host otherwise. `0.0.0.0` and `::` listen on every
+default, and the host you set otherwise. `0.0.0.0` and `::` listen on every
 network interface and are printed as their loopback address,
 `http://127.0.0.1:<port>` and `http://[::1]:<port>`.
 

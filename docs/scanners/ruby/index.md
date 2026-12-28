@@ -2,7 +2,7 @@
 
 The experimental `@groma/scanner-ruby` plugin uses
 [tree-sitter-ruby 0.23.1](https://github.com/tree-sitter/tree-sitter-ruby/tree/v0.23.1)
-with web-tree-sitter 0.27.1. The package carries its WebAssembly parser and
+with web-tree-sitter 0.27.3. The package carries its WebAssembly parser and
 `inflection` 3.0.2. Scanning needs no Ruby installation, Bundler, installed gems,
 application build or network access. It never evaluates application or package code.
 
@@ -52,13 +52,25 @@ this scanner introduces no new stored metadata or architecture level.
 
 ### ERB templates
 
-The scanner selects `.erb` templates, including compound extensions such as `.html.erb`, `.js.erb` and `.yml.erb`. It reads Ruby inside execution tags (`<% ... %>`), output tags (`<%= ... %>`) and whitespace-trimming tags (`<%- ... -%>`). Ruby blocks can span tags. Literal template text, ERB comments (`<%# ... %>`) and escaped tags (`<%% ... %>`) contribute no Ruby declarations.
+ERB embeds Ruby in text. The scanner reads `.erb` files, including
+`.html.erb`, `.js.erb` and `.yml.erb`. It reads execution tags (`<% ... %>`),
+output tags (`<%= ... %>`) and whitespace trimming (`<%- ... -%>`). Ruby
+blocks can span tags. Comments (`<%# ... %>`) and escapes (`<%% ... %>`)
+contribute no declarations.
 
-`src/erb.ts` replaces template text and delimiters with spaces and statement separators before `src/index.ts` sends the embedded code to the existing Ruby parser. It preserves UTF-16 offsets and line breaks, so named Ruby declarations, method calls and Code outlines address the original template. A template containing only markup or expressions still contributes a file reference; expressions do not become named methods.
+`src/erb.ts` replaces markup and delimiters with spaces and statement
+separators. The Ruby parser can then report declarations, calls and
+outlines at their original UTF-16 offsets and lines. Markup affects output,
+so methods in templates are excluded from duplicate comparisons.
 
-Templates retain their nearest declared project and join the existing source membership of a proven Rails application under `app/`. A template does not declare a launch entry. The scanner leaves render calls, partial lookup, helper dispatch and route helpers unresolved. It does not infer relationships from HTML links or JavaScript, parse the surrounding language, or evaluate templates. Percent-line shorthand requires an ERB trim-mode setting and is not supported.
+A template remains a source file even if it contains only markup. It belongs
+to its nearest project and can join a Rails application's `app/` sources.
+It supplies no launch point. The scanner does not execute templates or
+resolve partials, helpers or links in the surrounding text.
 
-Template methods do not supply duplicate-body comparison tokens because literal output affects their behavior and the Ruby projection omits that output. Invalid embedded Ruby and unclosed ERB tags stop the scan with a template-specific error. Tag syntax follows the [Ruby ERB documentation](https://docs.ruby-lang.org/en/master/ERB.html).
+Invalid embedded Ruby and unclosed tags stop the scan. The percent-line
+shorthand requires a special trim mode and is unsupported.
+See the [Ruby ERB documentation](https://docs.ruby-lang.org/en/master/ERB.html).
 
 ## Execution entries
 

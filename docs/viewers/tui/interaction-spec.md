@@ -1,87 +1,52 @@
 # TUI interaction review examples
 
-The durable behavior is described in the [Terminal viewer guide](index.md).
-Human understanding of architecture, relationships, and flows takes priority.
-
-When an architect opens `groma view`, they can follow architecture and work
-without losing their place. Web 2D and TUI share nested map placement, relationships and work data.
-The terminal draws that placement as a plan sized for its text, zooms by opening one container
-at a time, and follows selection with its camera.
-
-## Pane focus and reading
-
-`t` opens and focuses the hierarchy; `d` opens and focuses details. Pressing the
-key for the already focused pane folds it and returns to the map. Arrows stay
-inside the focused pane. `Tab` changes the available details tabs. `Escape`
-returns to the map with the same architecture selection and scope; inside a
-source file or diff it first returns to the preceding details or task record.
-
-Element details and the hierarchy list authored **Flows** and open the same
-single-flow reader. Standing collaborations remain **Relationships**.
-
-In task status groups, Enter expands or collapses and Space changes map
-visibility only in the hierarchy. The component Tasks tab can browse, fold and
-open records without changing map visibility. One centered, bordered Backlog
-recap sits beneath the map, outside its canvas.
-
-An open task keeps its wide pane across focus changes when the hierarchy and a
-readable map also fit. Task records, source and diffs share a reading layout with up to 80 text
-columns. On narrow terminals the reading pane uses the available width instead
-of keeping an unreadable map beside it. Closing it restores the normal layout.
-Reading every record row and returning from a file preserve the reading position.
-
-Neighbouring containers keep their side of the shared sheet. Entering a container
-opens it in place while its neighbours stay collapsed around it with their names
-and counts; it never redraws them as strips. Component names are centered in
-boxes. A quiet dotted grid sits on the ground around the islands.
-
-Use the real project at 120x36 and 200x60, then shrink an open view to 80x30:
-
-1. Open root, enter a container, navigate all four directions, and return.
-2. Move through central and edge cards and across collapsed groups. The camera
-   follows within the displayed map bounds. Within one depth, cards, groups,
-   routes and labels keep their world positions; opening a group or container
-   animates into its new layout.
-3. Verify rectangle proximity: B is just right of A and overlaps its bottom by
-   one terminal row; C is farther right. Right from A selects B.
-4. Move between map, hierarchy and details using explicit keys. Architecture
-   selection remains green; pane focus and bracketed footer actions remain clear.
-5. From inside a container, browse flow rows without changing scope. Space or
-   Enter opens a flow's purpose and ordered steps. Step it, inspect both endpoint
-   directions, and return with Escape. The same step remains selected; unrelated
-   connections stay hidden. Clear it and confirm that map geometry stayed fixed.
-6. Open Work and a component Tasks tab. Both group tasks by status and show titles and
-   pie progress beside exact checklist counts, open the same record, and highlight the task's architecture. Open a
-   modified-file diff and an architecture reference. Closing Work restores the
-   saved architecture view.
-   Confirm To Do comes first and starts folded while its mapped marker is visible;
-   In Progress is expanded and Done folded. Enter folds or opens a header without
-   changing map visibility; Space changes visibility only in the hierarchy. A folded task cannot
-   keep the cursor. Records show definition before execution, and their reading
-   cursor reaches notes and comments after the last link. A diff returns to the
-   exact record row.
-7. Fold panes and resize. Keep a readable map and access to selection details.
-   Read a record and a source file at 80 text columns on a wide terminal and at
-   the available width on a narrow one, then return to the normal map layout.
-8. Distinguish systems, containers, groups and components using shape, frame
-   weight and spacing. Islands and boxes are plain inside; the ground keeps the quiet grid. Solid versus dashed lines
-   indicate origin, including group frames.
-
-9. Compare task file facts and their opened diffs: file status and line totals
-   come from the same snapshot, wrapped file rows open the exact path, and old/new
-   line gutters separate additions and removals. Check syntax and change colors
-   in light and dark terminal palettes.
-10. Open Advanced commands and Instructions from the launcher. Tab switches
-   between list and reading focus. Arrows scroll content only in reading focus;
-   j/k and page keys still scroll. Tab back restores command or guide navigation.
-   The launcher keeps normal action selection without a reading mode.
-
-Keep one checked flow and one active task; do not add preview confirmation,
-multiple task selection or floating panels.
+The [Terminal viewer guide](index.md) describes the behavior. These examples
+judge whether it helps: an architect who opens `groma view` recognizes the web
+map, can read every component's name, and follows architecture and work without
+getting lost.
 
 Compare actual screenshots and interactions with these examples. Use `tui-test`
 for repeatable checks and a native terminal for font, theme and motion confirmation
 when available. Passing tests alone is not visual acceptance.
 
-Explicit flow membership appears under What in the Flows list.
-How contains technology and code, with declaration navigation in visible order.
+Use a real project at 200x60 and 120x36, then shrink an open view to 80x30:
+
+1. Open the map beside the web map in 2D. Everything is in view, and every system,
+   container and group is found on the side where the web map has it. Add a file and
+   scan: hardly anything moves.
+2. Read every component's name at Components. Go through all four zooms and
+   back. Each one is legible, and it is clear which box grew into what.
+3. Choose components in the middle and at the edges with the arrows. An arrow goes
+   where a glance at the screen says it goes. What the element uses and what uses it stands out
+   on the map and in the rows below it. Choose a group with a click and with a search:
+   it is described and lit as clearly.
+4. Choose a component at Close-up, zoom out to System and closer again. The
+   boxes around it are chosen on the way, and the same component at the end.
+5. Follow one route at rest and one that is lit from end to end. It crosses no
+   text, and no fork or crossing leaves a doubt about where it goes. Every arrowhead
+   you can reach belongs to a relationship in the details.
+6. Drag the map, turn the wheel, zoom at the pointer, and double click. The map
+   stays under the hand, and what the pointer was on stays there.
+7. Open the hierarchy and the details, and move between them and the map. It is
+   clear which one has the keys. A map that was all in view still is, unless the
+   panes leave it too little room, and the boxes come back when the panes close.
+   Go through the details of an element with long names: nothing is cut off, and
+   the row under the cursor shows with all its lines.
+8. Open a flow from the hierarchy, step it, inspect both ends of a step, and
+   return with Escape. The same step is still open. Clear it.
+9. Open Work focus and a component's Tasks tab. Both open the same record. Open a
+   modified file's diff and an architecture reference, and return to the same
+   row. Closing Work focus brings back the chosen element and the panes.
+10. Read a record and a source file at 80 text columns on a wide terminal and at
+    the available width on a narrow one, then return to the map.
+11. Tell systems, containers, groups, components and drafts apart by shape and
+    line, without their colors. Repeat in a light and in a dark terminal.
+12. Look at a mark on the map and find it in the keys box. At 80 columns the last row
+    still tells how to choose, open, zoom, search and quit.
+13. Open Advanced commands and Instructions from the launcher. Tab switches
+    between list and reading focus. Arrows scroll content only in reading focus;
+    j/k and page keys still scroll. Tab back restores command or guide navigation.
+    The launcher keeps normal action selection without a reading mode.
+
+Keep one lit flow and one selected task; do not add preview confirmation,
+multiple task selection or floating panels.

@@ -1,0 +1,5 @@
+Package {
+    name: "cart"
+    src: "src"
+    entry: "shop.main"
+}

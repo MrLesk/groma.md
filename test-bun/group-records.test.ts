@@ -6,8 +6,9 @@ import { createScanObservation } from '@groma/scanner'
 import { writes } from '../src/authoring.ts'
 import { loadAnnotatedArchitecture, reconcileScanObservations } from '../src/core.ts'
 import type { StructuralResult } from '../src/curate.ts'
+import { renderPlainRecord } from '../src/plain-world.ts'
 import type { AnnotatedArchitectureModel } from '../src/types.ts'
-import { repositoryRoot } from './helpers.ts'
+import { repositoryRoot, storeElement } from './helpers.ts'
 
 /** One system, its api container, and the components orders and stock, which both carry authored meaning. */
 async function shop(): Promise<string> {
@@ -25,8 +26,8 @@ function membership(world: AnnotatedArchitectureModel): Record<string, string[]>
 }
 
 /** A component with no meaning and no code, which may be removed and moved. */
-function planned(root: string, name: string, parent: string): Promise<string> {
-  return writes.draft(root, { kind: 'component', name, parent, overview: '' })
+function emptyComponent(root: string, name: string, parent: string): Promise<string> {
+  return storeElement(root, { kind: 'component', name, parent })
 }
 
 async function writeGroup(root: string, id: string, members: string[]): Promise<void> {
@@ -88,8 +89,8 @@ test.concurrent('a group is one record that lists its members, and its commands 
 test.concurrent('loading refuses a group whose members are not components of one container, each in one group', async () => {
   const root = await shop()
   try {
-    await writes.draft(root, { kind: 'container', name: 'Web', parent: 'shop', overview: '' })
-    await planned(root, 'Page', 'web')
+    await storeElement(root, { kind: 'container', name: 'Web', parent: 'shop' })
+    await emptyComponent(root, 'Page', 'web')
     const cases: Array<[string[], RegExp]> = [
       [[`${api}/components/missing.md`], /does not resolve/],
       [[`${api}/container.md`], /only components form a group/],
@@ -108,8 +109,8 @@ test.concurrent('loading refuses a group whose members are not components of one
 test.concurrent('removing, renaming and moving keep every group loadable', async () => {
   const root = await shop()
   try {
-    const leaving = await planned(root, 'Leaving check', 'api')
-    const moving = await planned(root, 'Moving check', 'api')
+    const leaving = await emptyComponent(root, 'Leaving check', 'api')
+    const moving = await emptyComponent(root, 'Moving check', 'api')
     const group = await writes.add(root, { thing: 'group', name: 'Checks', members: ['stock', leaving, moving] }) as StructuralResult
     const members = async () => membership(await loadAnnotatedArchitecture(root))[group.id]
 
@@ -120,14 +121,14 @@ test.concurrent('removing, renaming and moving keep every group loadable', async
     await writes.edit(root, { id: 'api', newId: 'backend' })
     expect(await members()).toEqual(['inventory', moving])
 
-    await writes.draft(root, { kind: 'system', name: 'Depot', overview: '' })
+    await storeElement(root, { kind: 'system', name: 'Depot' })
     await writes.edit(root, { id: 'backend', parent: 'depot' })
     expect(await members()).toEqual(['inventory', moving])
 
     // A group lists components of one container, so only a component that moves to another one leaves it.
     await writes.edit(root, { id: moving, parent: 'backend' })
     expect(await members()).toEqual(['inventory', moving])
-    await writes.draft(root, { kind: 'container', name: 'Web', parent: 'depot', overview: '' })
+    await storeElement(root, { kind: 'container', name: 'Web', parent: 'depot' })
     await writes.edit(root, { id: moving, parent: 'web' })
     expect(await members()).toEqual(['inventory'])
   } finally { await rm(root, { recursive: true, force: true }) }
@@ -161,7 +162,7 @@ async function writeOldGroupField(document: string, name: string): Promise<void>
 
 const apiDocument = (root: string, file: string) => path.join(root, 'groma/systems/shop/containers/api', file)
 
-test.concurrent('a project groma 0.7 wrote turns the group names on its components into group records', async () => {
+test.concurrent('0.7 groups are readable before the next architecture write stores their records', async () => {
   const root = await shop()
   try {
     // The container and a component without a container carry the name too, which no group can hold now.
@@ -175,6 +176,16 @@ test.concurrent('a project groma 0.7 wrote turns the group names on its componen
     ]
     for (const document of documents) await writeOldGroupField(document, 'Checks')
 
+    const before = await Promise.all(documents.map(document => readFile(document, 'utf8')))
+    const groupFile = path.join(root, 'groma/groups/api-checks.md')
+    expect(membership(await loadAnnotatedArchitecture(root))).toEqual({ 'api-checks': ['orders', 'stock'] })
+    const record = await renderPlainRecord(root, 'api-checks', false, { skip: 0, count: false, command: [] })
+    expect(record).toMatchObject({ ok: true, text: expect.stringContaining('components/orders.md') })
+    expect(await Bun.file(groupFile).exists()).toBe(false)
+    expect(await Promise.all(documents.map(document => readFile(document, 'utf8')))).toEqual(before)
+
+    await writes.edit(root, { id: 'stock', title: 'Inventory' })
+    expect(await Bun.file(groupFile).exists()).toBe(true)
     expect(membership(await loadAnnotatedArchitecture(root))).toEqual({ 'api-checks': ['orders', 'stock'] })
     for (const document of documents) expect(await readFile(document, 'utf8')).not.toMatch(/^ +group:/m)
   } finally { await rm(root, { recursive: true, force: true }) }
@@ -184,7 +195,7 @@ test.concurrent('a group converted from groma 0.7 takes the next free id when it
   const root = await shop()
   try {
     // An element holds the usual id of both names, and the two names differ only in letter case.
-    expect(await planned(root, 'Api checks', 'api')).toBe('api-checks')
+    expect(await emptyComponent(root, 'Api checks', 'api')).toBe('api-checks')
     await writeOldGroupField(apiDocument(root, 'components/orders.md'), 'Checks')
     await writeOldGroupField(apiDocument(root, 'components/stock.md'), 'checks')
 

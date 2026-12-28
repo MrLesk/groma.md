@@ -28,6 +28,7 @@ interface SearchSessionOptions {
   clearSource(): void
   anchorOf(id: string): Point | undefined
   viewport(): MapFrame
+  openHostSearch?: () => void
 }
 
 function reveal(camera: Camera, point: Point | undefined, frame: MapFrame): Camera | undefined {
@@ -60,6 +61,7 @@ export function createSearchSession(options: SearchSessionOptions) {
     elements: options.elements,
     groups: options.groups,
     tasks: options.tasks,
+    openHostSearch: options.openHostSearch,
     onOpen() {
       returnState = options.snapshot()
     },

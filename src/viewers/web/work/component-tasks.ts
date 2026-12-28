@@ -1,3 +1,4 @@
+import { localTaskId } from '../../../supergraph-id.ts'
 import type { ElementWorkGroup, WorkStage } from '../../../work/pins.ts'
 
 const stageLabel: Record<WorkStage, string> = {
@@ -27,7 +28,7 @@ export function paintElementWork(
       button.addEventListener('click', () => onTask(task.id))
       const id = document.createElement('span')
       id.className = 'work-detail-id'
-      id.textContent = task.id
+      id.textContent = localTaskId(task.id, task.projectKey)
       const title = document.createElement('span')
       title.textContent = task.title
       button.append(id, title)

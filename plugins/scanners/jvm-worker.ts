@@ -15,7 +15,7 @@ export function runJvmWorker(java: string, args: readonly string[], root: string
   return new Promise((resolve, reject) => {
     // One document covers every selected file, so its size grows with the repository and has no fixed limit.
     const child = execFile(java, [...args], {
-      cwd: root, encoding: 'utf8', timeout: 120000, killSignal: 'SIGKILL', maxBuffer: Infinity,
+      cwd: root, encoding: 'utf8', maxBuffer: Infinity,
     }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || error.message))
       else resolve(stdout)

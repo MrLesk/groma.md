@@ -36,6 +36,11 @@ and dependency paths when their manifest opts in with `workspace = true`; an omi
 Only normal library dependencies supply edges in the source crate graph.
 `settings.manifest` on the
 existing Rust scanner entry selects one manifest relative to the repository.
+Worker invocations run without a default wall-clock deadline so large Cargo
+workspaces can complete; `settings.timeoutSeconds` optionally sets a positive
+integer deadline in seconds for each worker run (`scan` and `outline`), and
+worker failures report the selected Cargo manifest, stderr diagnostic, and
+timeout, exit code, or termination signal.
 Test, example, benchmark and build-script targets are outside this extraction.
 External crates and standard-library types remain unresolved. This source
 loader does not evaluate custom target configurations or build-generated flags.

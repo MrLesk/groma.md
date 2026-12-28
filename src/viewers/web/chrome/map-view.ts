@@ -99,7 +99,6 @@ export const mapViewCss = `
     #map-view button { width: 28px; justify-content: center; padding: 0; }
     #map-view button span { display: none; }
   }
-  /* At the page's minimum width of 900px the toolbar has 212px for the view switch and the Tags bar. */
   @container (max-width: 260px) {
     #map-view { gap: 0; padding-inline: 2px; }
     #map-view button { width: 24px; }

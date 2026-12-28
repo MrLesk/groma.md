@@ -14,6 +14,8 @@ groma:
     - scanner: typescript
       file: src/scanner/watch-patterns.ts
       symbol: compileWatchPatterns
+  color: violet
+  icon: radar
 description: Re-runs affected scanners when project source files change
 ---
 

@@ -1,10 +1,10 @@
-import { buildArchitectureModel, freeId, resolveParent } from './architecture-model.ts'
-import { architectureElementPath, draftRecordPath } from './architecture-path.ts'
+import { buildArchitectureModel, resolveParent } from './architecture-model.ts'
+import { architectureElementPath } from './architecture-path.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import {
   renderArchitectureDocument,
-  renderDraftDocument,
+  validateElementSource,
   writeDocument,
 } from './markdown-emitter.ts'
 import { addGroup, groupContext } from './group.ts'
@@ -12,6 +12,7 @@ import type { StructuralResult } from './curate.ts'
 import { requireText } from './naming.ts'
 import { addRelation } from './relation.ts'
 import { addFlow } from './flow-authoring.ts'
+import { freeId } from './record-ids.ts'
 import type { ArchitectureElement } from './types.ts'
 
 /** The declaration made by the add command or a pane on the live map. */
@@ -28,33 +29,21 @@ export interface AddInput {
   overview?: string
   description?: string
   technology?: string
+  project?: string
   steps?: string
 }
 
-type DeclaredThing = 'actor' | 'external' | 'component' | 'draft'
+type DeclaredThing = 'actor' | 'external' | 'component'
 
-/**
- * A person can only propose a system or a container, with the draft command and its required parent: the
- * stable ones come from a scan. A component is not listed, because a person may also add a stable one, the
- * virtual component.
- */
-const draftOnlyKinds: Record<string, string> = {
-  system: '',
-  container: ' --parent <system-id>',
-}
-
-function requireThing(thing: string, name: string): DeclaredThing {
-  const parentHint = draftOnlyKinds[thing]
-  if (parentHint !== undefined) {
-    throw new Error(
-      `To draft a ${thing}, run: groma draft ${thing} "${name}"${parentHint} --overview <prose>`,
-    )
+function requireThing(thing: string): DeclaredThing {
+  if (thing === 'actor' || thing === 'external' || thing === 'component') return thing
+  if (thing === 'system' || thing === 'container') {
+    throw new Error(`a scan finds each ${thing} that exists; to plan one, write it on a draft page and send it with groma draft (groma agent-instructions draft)`)
   }
-  if (thing === 'actor' || thing === 'external' || thing === 'component' || thing === 'draft') return thing
-  throw new Error('thing must be actor, external, component, draft, flow, relation or group')
+  throw new Error('thing must be actor, external, component, flow, relation or group')
 }
 
-/** A draft record has its own path. A declared C4 element uses its kind and parent for both path and content. */
+/** The path and the content of a declared element, which follow from its kind and its parent. */
 function declaredDocument(
   root: string, elements: readonly ArchitectureElement[], id: string, thing: DeclaredThing, input: AddInput,
 ): { destination: string; source: string } {
@@ -62,14 +51,11 @@ function declaredDocument(
   if (input.technology !== undefined && thing !== 'external' && thing !== 'component') {
     throw new Error('--technology is only valid for an external system or a component')
   }
+  if (input.project !== undefined && thing !== 'external') {
+    throw new Error('--project is only valid for an external system')
+  }
   if (input.parent !== undefined && thing !== 'component') {
     throw new Error('--parent is only valid for a component')
-  }
-  if (thing === 'draft') {
-    return {
-      destination: draftRecordPath(root, id),
-      source: renderDraftDocument({ id, title: input.name, outcome: overview }),
-    }
   }
   const kind = thing === 'external' ? 'system' : thing
   const parent = kind === 'component' ? resolveParent(elements, kind, input.parent) : undefined
@@ -88,8 +74,8 @@ function declaredDocument(
       name: input.name,
       description: input.description,
       technology: input.technology,
+      project: input.project,
       overview,
-      status: 'stable',
     }),
   }
 }
@@ -117,7 +103,7 @@ export async function addThing(repositoryRoot: string, input: AddInput): Promise
     })
   }
   const name = requireText(input.name, 'name')
-  const thing = requireThing(input.thing, name)
+  const thing = requireThing(input.thing)
   const filesystem = GromaFileSystem.open(repositoryRoot)
   const records = await loadArchitecture(repositoryRoot)
   const model = buildArchitectureModel(records.documents)
@@ -126,6 +112,7 @@ export async function addThing(repositoryRoot: string, input: AddInput): Promise
   if (filesystem.exists(filesystem.relative(destination))) {
     throw new Error(`architecture document already exists at ${destination}`)
   }
+  await validateElementSource(records.documents, destination, source)
   await writeDocument(repositoryRoot, destination, source)
   return id
 }

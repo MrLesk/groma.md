@@ -2,16 +2,8 @@ import { selectByTags, tagFocusInUse, type TagFocus, type TagSelection } from '.
 import { tagCounts } from '../../../tags.ts'
 import type { ArchitectureGraph } from '../../../types.ts'
 import { chromeButton } from '../atoms/button.ts'
-import type { IsoMap } from '../iso/painting/map.ts'
-import type { PinLayer } from '../work/pins.ts'
+import { menuButton } from '../atoms/floating-bar.ts'
 import { bindTagList } from './tag-list.ts'
-
-interface TagFocusSurfaces {
-  map: Pick<IsoMap, 'focusTags'>
-  pins: Pick<PinLayer, 'recede'>
-  hierarchy: { recede(selection: TagSelection | undefined): void }
-  flowList: { recede(selection: TagSelection | undefined): void }
-}
 
 /** One tag button, shared by the focus bar and the reading pane. */
 export function tagChip(label: string, action: () => void): HTMLButtonElement {
@@ -24,12 +16,8 @@ export function tagChip(label: string, action: () => void): HTMLButtonElement {
 }
 
 function tagsButton(): HTMLButtonElement {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'tags-button'
-  button.textContent = 'Tags'
+  const button = menuButton('Tags', '<path d="M3 3h9l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1"/>')
   button.title = 'Tags (T)'
-  button.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1"/></svg>')
   return button
 }
 
@@ -73,12 +61,18 @@ function matchSwitch(choose: (match: TagFocus['match']) => void) {
   }
 }
 
-/** Owns the committed focus. The Tags list can preview another focus on the map and its lists until a click commits it. */
-export function bindTagFocus(world: ArchitectureGraph, initial: TagFocus, surfaces: TagFocusSurfaces, onCommit: () => void) {
+/**
+ * Owns the committed focus. The Tags list can preview another focus until a click commits it. `paintFocus` puts the
+ * focus that shows right now on the map; without focused tags it gets none.
+ */
+export function bindTagFocus(
+  world: ArchitectureGraph, initial: TagFocus, paintFocus: (selection: TagSelection | undefined) => void, onCommit: () => void,
+) {
   let focus = initial
+  let committed: TagSelection | undefined
   const host = document.getElementById('tag-control')!
   const bar = document.createElement('div')
-  bar.className = 'floating-map-bar tag-bar'
+  bar.className = 'floating-map-bar menu-bar'
   const button = tagsButton()
   const chips = document.createElement('div')
   chips.className = 'focus-chips'
@@ -86,34 +80,31 @@ export function bindTagFocus(world: ArchitectureGraph, initial: TagFocus, surfac
   const excludedChips = document.createElement('span')
   const match = matchSwitch(mode => commit({ ...focus, match: mode }))
   chips.append(focusedChips, match.group, excludedChips)
-  bar.append(button, chips)
+  const empty = document.createElement('span')
+  empty.setAttribute('role', 'status')
+  empty.textContent = 'No matches'
+  bar.append(button, chips, empty)
   host.append(bar)
-  const list = bindTagList(host, button, {
-    toggle, exclude, previewChanged: paintSurfaces,
-  })
+  const list = bindTagList(host, button, { toggle, exclude, previewChanged: paint })
 
   function selectionFor(tagFocus: TagFocus): TagSelection | undefined {
     if (tagFocus.focused.length === 0 && tagFocus.excluded.length === 0) return undefined
     return selectByTags(world, tagFocus)
   }
 
-  function committedSelection(): TagSelection | undefined {
-    return selectionFor(focus)
+  function applyFocus(next: TagFocus): void {
+    focus = tagFocusInUse(world, next)
+    committed = selectionFor(focus)
   }
 
   function shownSelection(): TagSelection | undefined {
     const tag = list.previewedTag
-    if (tag === undefined) return committedSelection()
+    if (tag === undefined) return committed
     return selectionFor(toggleFocusedTag(focus, tag))
   }
 
-  /** Paints what the focus lights and recedes on the map, task pins, hierarchy rows and flow rows. */
-  function paintSurfaces(): void {
-    const selection = shownSelection()
-    surfaces.map.focusTags(selection)
-    surfaces.pins.recede(selection)
-    surfaces.hierarchy.recede(selection)
-    surfaces.flowList.recede(selection)
+  function paint(): void {
+    paintFocus(shownSelection())
   }
 
   function paintControl(): void {
@@ -121,15 +112,17 @@ export function bindTagFocus(world: ArchitectureGraph, initial: TagFocus, surfac
     if (focusedChips.contains(document.activeElement) || excludedChips.contains(document.activeElement)) button.focus()
     focusedChips.replaceChildren(...focus.focused.map(tag => removableChip(tag, false, () => toggle(tag))))
     excludedChips.replaceChildren(...focus.excluded.map(tag => removableChip(tag, true, () => exclude(tag))))
+    empty.hidden = committed?.lit.size !== 0
     match.paint(focus)
     chips.hidden = focus.focused.length === 0 && focus.excluded.length === 0
     list.paintFocus(focus)
   }
 
   function commit(next: TagFocus): void {
-    focus = tagFocusInUse(world, next)
+    applyFocus(next)
     list.endPreview()
     paintControl()
+    paint()
     onCommit()
   }
 
@@ -138,7 +131,7 @@ export function bindTagFocus(world: ArchitectureGraph, initial: TagFocus, surfac
 
   function setWorld(next: ArchitectureGraph): void {
     world = next
-    focus = tagFocusInUse(world, focus)
+    applyFocus(focus)
     const counts = tagCounts(world)
     host.hidden = counts.length === 0
     list.setTags(counts)
@@ -148,12 +141,12 @@ export function bindTagFocus(world: ArchitectureGraph, initial: TagFocus, surfac
 
   return {
     get focus(): TagFocus { return focus },
-    toggle, committedSelection, paintSurfaces, setWorld,
+    toggle, paint, setWorld,
     open: list.open,
     close: list.close,
     /** A link supplies the whole focus and ends any preview of the previous view. */
     restore(next: TagFocus): void {
-      focus = tagFocusInUse(world, next)
+      applyFocus(next)
       list.close()
       paintControl()
     },
@@ -163,14 +156,7 @@ export function bindTagFocus(world: ArchitectureGraph, initial: TagFocus, surfac
 /** The Tags bar beside the view switch and the chip look it shares with the details pane. */
 export const tagFocusCss = `
   #tag-control { position: relative; min-width: 0; flex: 1; }
-  .tag-bar { width: fit-content; max-width: 100%; height: 46px; padding: 5px; gap: 6px; pointer-events: auto; }
-  .tags-button {
-    flex: none; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px;
-    border: 0; border-radius: 20px;
-  }
-  .tags-button svg { width: 15px; height: 15px; }
-  .tags-button::after { content: ''; width: 5px; height: 5px; margin: -2px 2px 0; border: solid var(--muted); border-width: 0 1px 1px 0; transform: rotate(45deg); }
-  .tags-button:hover, .tags-button[aria-expanded="true"] { background: var(--hover); }
+  #tag-control [role="status"] { margin-inline: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
   /* In a narrow window the chips scroll sideways inside the bar. */
   .focus-chips { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; }
   .focus-chips > span { display: contents; }
@@ -189,9 +175,7 @@ export const tagFocusCss = `
   @container (max-width: 520px) {
     #tag-control { position: static; }
   }
-  /* At the page's minimum width of 900px the toolbar has 212px. Keep room for the chips to scroll. */
-  @container (max-width: 260px) {
-    .tag-bar { gap: 3px; padding-inline: 3px; }
-    .tags-button { gap: 3px; padding-inline: 4px; }
+  @container (max-width: 360px) {
+    #tag-control .menu-button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
 `

@@ -1,5 +1,5 @@
 /** Fields a web form can check against the opening values of one record. */
-export type EditValues = Partial<Record<'title' | 'description' | 'overview' | 'technology' | 'color' | 'icon' | 'parent', string>>
+export type EditValues = Partial<Record<'title' | 'description' | 'overview' | 'technology' | 'project' | 'color' | 'icon' | 'parent', string>>
 
 /** Pair each changed value with the value the field had when editing began. */
 export function changedEdit(original: EditValues, values: EditValues): EditValues & { original: EditValues } {

@@ -2,6 +2,9 @@
 type: C4 Component
 title: Revision history
 status: stable
+tags:
+  - core
+  - history
 groma:
   id: history-revisions
   parent: cli
@@ -12,10 +15,16 @@ groma:
       file: src/history/comparison.ts
     - scanner: typescript
       file: src/history/snapshots.ts
-description: Loads Git snapshots of architecture without changing working files
+    - scanner: typescript
+      file: src/history/supergraph-history.ts
+    - scanner: typescript
+      file: src/history/file-renames.ts
+  color: blue
+  icon: history
+description: Reads architecture revisions and file renames from Git
 ---
 
-Reads architecture revisions from Git. Loads the selected revision for a viewer without changing the working files.
+Loads a selected revision without changing the working files. Supplies confirmed file moves to scans and live task views so each can find the current source path without rewriting task history.
 
 ## Relationships
 

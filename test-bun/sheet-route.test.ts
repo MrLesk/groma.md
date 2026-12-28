@@ -12,10 +12,9 @@ import {
 import { ROUTE_CLEARANCE, ROUTE_UNIT } from '../src/sheet/route/space.ts'
 import { artifactRouteIds, orthogonal, sharedPathMeasure, crossingRouteIdsFor } from '../src/sheet/route/checks.ts'
 import { routeAll } from '../src/sheet/route/route.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { SheetScene } from '../src/sheet/types.ts'
-import type { ArchitectureGraph } from '../src/types.ts'
-import { openclawFixtureRoot, viewerFixtureRoot } from './helpers.ts'
+import type { AnnotatedArchitectureModel } from '../src/types.ts'
+import { openclawFixtureRoot, sheetScene, viewerFixtureRoot } from './helpers.ts'
 
 
 function endpointsOf(scene: SheetScene): Map<string, Endpoint> {
@@ -108,7 +107,7 @@ function routesCross(a: FlatRoute, b: FlatRoute): boolean {
   return false
 }
 
-async function fixture(root: string): Promise<{ scene: SheetScene; world: ArchitectureGraph }> {
+async function fixture(root: string): Promise<{ scene: SheetScene; world: AnnotatedArchitectureModel }> {
   const world = await loadAnnotatedArchitecture(root)
   return { scene: sheetScene(world), world }
 }
@@ -225,6 +224,21 @@ test.concurrent('facing ports in a narrow gap keep distinct exits for both relat
     assert.equal(orthogonal(route.points), true)
     assert.equal(onVisibleBoundary(route.points[0]!, endpoints.get(route.source)!), true)
     assert.equal(onVisibleBoundary(route.points.at(-1)!, endpoints.get(route.target)!), true)
+  }
+})
+
+test.concurrent('a port whose track meets no line it can turn onto is joined to the lines around it', () => {
+  const building = (key: string, gx: number, gy: number): [string, Endpoint] => [key, { key, kind: 'building', rect: { gx, gy, w: 3, d: 2 } }]
+  const slab: [string, Endpoint] = ['slab', { key: 'slab', kind: 'slab', rect: { gx: 0, gy: 0, w: 10, d: 4 } }]
+  const worlds = {
+    // The middle of the free ground beside the slab is exactly where its port ends.
+    'the only line runs through the port itself': [slab, building('beside', 13, 1), building('target', 20, 1)],
+    // The track passes the top of the target, whose port can only be entered from above.
+    'a port of the target lies across the track': [slab, building('before', -3, 1), building('target', 20, 2.5)],
+  }
+  for (const [world, endpoints] of Object.entries(worlds)) {
+    const request = { id: 'route', source: 'slab', target: 'target', description: '', origin: 'observed' as const }
+    assert.doesNotThrow(() => routeAll(new Map(endpoints), [request]), world)
   }
 })
 

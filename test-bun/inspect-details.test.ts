@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { inspectDetails } from '../src/viewers/web/organisms/details.ts'
 
 import type {
+  AnnotatedArchitectureModel,
   ArchitectureWorld,
   Bounds,
   C4Kind,
@@ -35,8 +36,9 @@ function element(
   }
 }
 
-function world(): ArchitectureWorld {
+function world(): AnnotatedArchitectureModel & ArchitectureWorld {
   return {
+    drafts: [],
     bounds: { x: 0, y: 0, width: 100, height: 40 },
     groups: [],
     flows: [],
@@ -109,17 +111,24 @@ test.concurrent('details list a combined pair once with its exact relationships 
 })
 
 test.concurrent('the details pane offers Remove only where the verb would succeed', () => {
-  const fixture: ArchitectureWorld = {
+  const fixture: AnnotatedArchitectureModel & ArchitectureWorld = {
     bounds: { x: 0, y: 0, width: 40, height: 20 },
     groups: [],
     flows: [],
     elements: [
       element('ann', 'actor', null, []),
+      element('bea', 'actor', null, []),
       element('vault', 'system', null, [], { external: true }),
       element('shop', 'system', null, ['api']),
-      element('api', 'container', 'shop', ['bins']),
-      element('bins', 'component', 'api', [], { origin: 'draft' }),
+      element('api', 'container', 'shop', ['bins', 'racks']),
+      element('bins', 'component', 'api', []),
+      element('racks', 'component', 'api', []),
     ],
+    drafts: [{
+      id: 'pantry', title: 'Pantry', outcome: '', approved: false, flows: [], places: {}, otherFields: {}, sourceFilename: 'groma/drafts/pantry.md',
+      parts: [{ state: 'leaving', id: 'bins' }],
+      connections: [{ source: 'bea', target: 'racks', description: '', technology: '' }],
+    }],
     relationships: [{
       id: 'ann-vault',
       source: 'ann',
@@ -134,7 +143,10 @@ test.concurrent('the details pane offers Remove only where the verb would succee
   const removable = (id: string) =>
     inspectDetails(fixture.elements.find(element => element.id === id)!, fixture).removable
   expect(removable('ann')).toBe(true)
+  // The draft wants the bins to go. It needs both ends of the connection it plans.
   expect(removable('bins')).toBe(true)
+  expect(removable('bea')).toBe(false)
+  expect(removable('racks')).toBe(false)
   expect(removable('vault')).toBe(false)
   expect(removable('shop')).toBe(false)
 })

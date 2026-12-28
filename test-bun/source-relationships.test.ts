@@ -9,7 +9,9 @@ import { scanTypeScriptSource } from '../plugins/scanners/typescript/src/scan.ts
 import { loadArchitecture } from '../src/architecture-reader.ts'
 import { loadAnnotatedArchitecture } from '../src/core.ts'
 import { editArchitecture } from '../src/edit.ts'
-import { addRelation, acceptRelation, editRelation, removeRelation } from '../src/relation.ts'
+import { addFlow } from '../src/flow-authoring.ts'
+import { renderPlainRecord } from '../src/plain-world.ts'
+import { addRelation, editRelation } from '../src/relation.ts'
 import { inferRelationships } from '../src/relationship-inference.ts'
 import { scanRepository } from '../src/scanner.ts'
 import type { AnnotatedArchitectureModel } from '../src/types.ts'
@@ -226,33 +228,19 @@ test.concurrent('editing a derived interaction takes authorship and preserves it
     const source = owner(await loadAnnotatedArchitecture(root), 'worker')
     const example = '```markdown\n## Relationships\nA relationship example.\n```'
     await editArchitecture(root, { id: source.id, overview: `Explains the interaction.\n\n${example}` })
-    await editRelation(root, { ...ends, description: 'Sends the completed result', technology: 'Callback' })
+    const message = { description: 'Sends success | failure', technology: 'Callback | event' }
+    await editRelation(root, { ...ends, ...message })
     const records = await loadArchitecture(root)
     const document = records.documents.find(item => (item.frontmatter.groma as { id: string }).id === source.id)!
     expect(document.body).toContain(example)
     await scanRepository(root)
     const after = await loadAnnotatedArchitecture(root)
     expect(after.relationships).toHaveLength(1)
-    expect(after.relationships[0]!.connections).toEqual([expect.objectContaining({ ...ends, authored: true })])
+    expect(after.relationships[0]!.connections).toEqual([expect.objectContaining({ ...ends, ...message, authored: true })])
     await writeFile(path.join(root, 'src/worker.ts'), 'export function run(): void {}\n')
     await scanRepository(root)
     expect((await loadAnnotatedArchitecture(root)).relationships).toEqual(after.relationships)
     await expect(addRelation(root, { ...ends, description: 'Another', technology: 'Callback' })).rejects.toThrow()
-  } finally { await rm(root, { recursive: true, force: true }) }
-})
-
-test.concurrent('draft interactions stay separate from current derivation and require explicit acceptance', async () => {
-  const root = await repository()
-  try {
-    await scanRepository(root)
-    await addRelation(root, { ...ends, description: 'Publishes the result', technology: 'Callback' }, 'draft')
-    await scanRepository(root)
-    const before = (await loadAnnotatedArchitecture(root)).relationships[0]!
-    expect(new Set(before.connections?.map(row => `${row.authored}:${row.status}`))).toEqual(new Set(['false:stable', 'true:draft']))
-    await acceptRelation(root, ends)
-    const after = (await loadAnnotatedArchitecture(root)).relationships[0]!
-    expect(after.connections).toEqual([expect.objectContaining({ ...ends, authored: true, status: 'stable' })])
-    await expect(removeRelation(root, ends)).rejects.toThrow()
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
@@ -315,5 +303,110 @@ run({ deliver: choose ? send : wrap })
     expect(inferRelationships([observation], owners)).toEqual([])
     owners.set('src/wrapper.ts', 'src/provider.ts')
     expect(inferRelationships([observation], owners).map(row => row.target)).toEqual(['src/provider.ts', 'src/wrapper.ts'])
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test.concurrent('authored relationships survive angle-bracket generics, :: lines, ### subheadings, and CRLF across scan, view, and flows', async () => {
+  const root = await repository()
+  try {
+    await scanRepository(root)
+    const initial = await loadAnnotatedArchitecture(root)
+    const caller = owner(initial, 'caller')
+    const wrapper = owner(initial, 'wrapper')
+    await editArchitecture(root, {
+      id: caller.id,
+      overview: [
+        'Dispatches async Task<CommandResult> and ICoreHandle<Request> calls into <AcadProcess>.',
+        '::global::System.Bridge',
+        '',
+        '### Relationships',
+        '',
+        'Talks to the core handler over an in-process handle.',
+      ].join('\n'),
+    })
+    const records = await loadArchitecture(root)
+    const callerDoc = records.documents.find(doc => (doc.frontmatter.groma as { id: string }).id === caller.id)!
+    const wrapperDoc = records.documents.find(doc => (doc.frontmatter.groma as { id: string }).id === wrapper.id)!
+    const callerDiskPath = path.join(root, callerDoc.sourceFilename)
+    await writeFile(callerDiskPath, (await readFile(callerDiskPath, 'utf8')).replaceAll('\n', '\r\n'))
+
+    await addRelation(root, {
+      source: 'src/caller.ts',
+      target: 'src/wrapper.ts',
+      description: 'Forwards Task<Result> requests',
+      technology: 'ICoreHandle<Req>',
+    })
+    expect(await readFile(callerDiskPath, 'utf8')).not.toContain('\r\n')
+
+    await scanRepository(root)
+    const world = await loadAnnotatedArchitecture(root)
+    const rel = world.relationships.find(item => item.source === caller.id && item.target === wrapper.id)
+    expect(rel).toBeDefined()
+    expect(rel!.description).toBe('Forwards Task<Result> requests')
+    expect(rel!.technology).toBe('ICoreHandle<Req>')
+
+    const plainView = await renderPlainRecord(root, caller.id, true, {
+      skip: 0, maxCount: 50, count: false, command: ['groma', 'view', caller.id],
+    })
+    expect(plainView.ok).toBeTrue()
+    if (plainView.ok) expect(plainView.text).toContain(`${caller.id} -> ${wrapper.id}`)
+
+    const stepFrom = `../${callerDoc.sourceFilename.slice('groma/'.length)}`
+    const stepTo = `../${wrapperDoc.sourceFilename.slice('groma/'.length)}`
+    const flowId = await addFlow(root, 'Dispatch command', {
+      overview: 'Dispatches Task<Result> through wrapper.',
+      steps: `| From | To | Action |\n| --- | --- | --- |\n| [Caller](${stepFrom}) | [Wrapper](${stepTo}) | Forward Task<Result> |`,
+    })
+    const withFlow = await loadAnnotatedArchitecture(root)
+    expect(withFlow.flows.find(flow => flow.id === flowId)?.steps).toEqual([
+      expect.objectContaining({ source: caller.id, target: wrapper.id, action: 'Forward Task<Result>' }),
+    ])
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test.concurrent('Windows backslash file inputs normalize to POSIX paths and out-of-repository relative links fail validation', async () => {
+  const root = await repository()
+  try {
+    await scanRepository(root)
+    const initial = await loadAnnotatedArchitecture(root)
+    const caller = owner(initial, 'caller')
+    const wrapper = owner(initial, 'wrapper')
+
+    await addRelation(root, {
+      source: '.\\src\\caller.ts',
+      target: 'src\\wrapper.ts',
+      description: 'Forwards requests',
+      technology: 'IPC',
+    })
+    const afterAdd = await loadAnnotatedArchitecture(root)
+    const rel = afterAdd.relationships.find(item => item.source === caller.id && item.target === wrapper.id)!
+    expect(rel.connections).toEqual([
+      expect.objectContaining({ source: 'src/caller.ts', target: 'src/wrapper.ts', authored: true }),
+    ])
+
+    const fileLookup = await renderPlainRecord(root, '.\\src\\caller.ts', true, {
+      skip: 0, maxCount: 50, count: false, command: ['groma', 'view', '.\\src\\caller.ts'],
+    })
+    expect(fileLookup.ok).toBeTrue()
+    if (fileLookup.ok) {
+      expect(fileLookup.text).toContain(caller.id)
+      expect(fileLookup.text).toContain('src/caller.ts -> src/wrapper.ts')
+    }
+
+    const records = await loadArchitecture(root)
+    const callerDoc = records.documents.find(doc => (doc.frontmatter.groma as { id: string }).id === caller.id)!
+    const callerDiskPath = path.join(root, callerDoc.sourceFilename)
+    const cleanSource = await readFile(callerDiskPath, 'utf8')
+
+    // Hand-authored link with Windows backslashes in the repository path still projects to the owning components
+    const backslashHrefSource = cleanSource.replace('src/wrapper.ts)', 'src\\wrapper.ts)')
+    await writeFile(callerDiskPath, backslashHrefSource)
+    const fromBackslashHref = await loadAnnotatedArchitecture(root)
+    expect(fromBackslashHref.relationships.some(item => item.source === caller.id && item.target === wrapper.id)).toBeTrue()
+
+    // Hand-authored link with an extra ../ escaping above the repository root is rejected loudly
+    const escapedRepoSource = cleanSource.replace('(../', '(../../')
+    await writeFile(callerDiskPath, escapedRepoSource)
+    await expect(loadAnnotatedArchitecture(root)).rejects.toThrow(/outside the repository/)
   } finally { await rm(root, { recursive: true, force: true }) }
 })

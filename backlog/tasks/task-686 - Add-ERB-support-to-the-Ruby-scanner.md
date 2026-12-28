@@ -1,17 +1,21 @@
 ---
 id: TASK-686
 title: Add ERB support to the Ruby scanner
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-10-29T19:39:00Z'
-updated_date: '2026-10-30T08:35:00Z'
+updated_date: '2026-12-28T20:13:57Z'
+field_updated_at:
+  content: '2026-12-28T20:13:57.564Z'
+  status: '2026-12-28T20:13:57.564Z'
 labels: []
 dependencies: []
 references:
   - plugins/scanners/ruby/src/index.ts
   - plugins/scanners/ruby/src/parser.ts
   - features/ruby-rails.feature
+  - https://github.com/MrLesk/groma.md/pull/197
 modified_files:
   - features/ruby-rails.feature
   - test/fixtures/ruby-coverage/app/views/items/index.html.erb
@@ -26,8 +30,15 @@ modified_files:
   - groma/systems/groma-md/components/erb.md
   - groma/systems/groma-md/containers/cli/components/erb.md
   - groma/systems/groma-md/containers/cli/components/ruby-src-index.md
+  - groma/systems/groma-md/containers/cli/components/ruby-scanner.md
+  - plugins/scanners/ruby/src/source.ts
 type: feature
 ordinal: 700000
+workflow_history:
+  - at: '2026-12-28T20:13:57Z'
+    from: In Progress
+    status: Done
+    checked: {dod: [2]}
 ---
 
 ## Description
@@ -46,7 +57,7 @@ Rails views and other ERB templates are absent from Ruby scans. Developers need 
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [x] #1 Acceptance criteria have objective verification evidence.
-- [ ] #2 Relevant checks pass and changes remain task-scoped.
+- [x] #2 Relevant checks pass and changes remain task-scoped.
 - [x] #3 Public contracts or documentation are updated when behavior changes.
 - [x] #4 Implementation Plan reflects the final approach; correction history and verification are recorded in Implementation Notes.
 <!-- DOD:END -->
@@ -60,6 +71,8 @@ Rails views and other ERB templates are absent from Ruby scans. Developers need 
 4. Run focused packaged tests and bun run check; review specification, ownership and test behavior.
 
 5. Install the local package into NomadNest and scan its existing ERB views. A reproduced cross-tag case/when failure authorizes the minimal projection correction and regression before reinstalling and rescanning.
+
+Retain the template flow and regression cases from #197. Verify project membership, original line and byte ranges, omitted comments and escaped tags, and absence of synthetic launch and duplicate evidence against the current packaged scanner.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -78,10 +91,12 @@ Final verification after the NomadNest correction: second groma scan succeeded w
 Submission validation: the completed memory-guarded full check reported lint/types and 26 Node tests passing; Bun 908 passed, 64 skipped and 31 failed. Failures include 22 missing JVM tools, 6 missing swiftc and 3 native npm CA-configuration failures with an unverified underlying cause. ERB assertions passed. Full repository qualification remains open.
 
 Submission branch is independent of runtime configuration and rebased onto upstream b088b2ee. Branch-specific bun run check: lint/types pass; Node 26 pass; Bun 914 pass, 64 skip, 31 fail / 4040 assertions. Failures retain the 22 JVM-tool, 6 swiftc and 3 unresolved npm CA categories. All Ruby/ERB assertions pass. Memory guard did not trigger (minimum available 4371 MiB). Focused isolated package checks: 8 pass / 87 assertions. Added ERB projection source to the existing Ruby source scanner responsibility through Groma CLI. DoD 2 remains open for repository qualification.
+
+Updated the contributor branch to the current scanner and package versions. The existing CLI component already owns the new embedding reader after the map rename. Rather than generating comparison tokens and removing them afterward, the method reader skips them for templates. The packaged scan preserves UTF-16 offsets after an emoji, line numbers across tags, Rails membership and the template contents. All nine focused Ruby cases, bun run check and the readability review passed.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Adds packaged ERB scanning with source positions preserved and launch evidence excluded. Verified against 91 NomadNest templates and a stable repeat scan. Focused checks pass; full local suite remains non-green. Submitted for upstream review with this limitation disclosed.
+The Ruby scanner reads ERB declarations and calls in their original files. Templates keep their Rails project ownership, supply no launch entries and omit duplicate tokens because markup also affects output.
 <!-- SECTION:FINAL_SUMMARY:END -->

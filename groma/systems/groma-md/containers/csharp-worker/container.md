@@ -8,6 +8,8 @@ groma:
   id: csharp-worker
   parent: groma-md
   technology: C#, Roslyn
+  color: violet
+  icon: worker
 description: Analyses C# source in a separate .NET process
 ---
 

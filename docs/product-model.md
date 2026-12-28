@@ -1,7 +1,7 @@
 # Product model
 
 groma.md is this repository's architecture, stored as ordinary Markdown and shown
-as one C4 world. Solid boxes exist. Ghosts are drafts. A generated picture of
+as one C4 world. Solid boxes exist. Dashed boxes are drafts. A generated picture of
 the same repo is already out of date.
 
 The architecture model owns identity. Source code is evidence. groma.md is the
@@ -31,35 +31,51 @@ It reconciles one short managed groma.md block in each distinct root `AGENTS.md`
 or `CLAUDE.md` that already exists. If neither exists, it creates only
 `AGENTS.md`. Files that resolve to the same target through a symlink are written
 once, the symlink and surrounding instructions remain unchanged, and repeated
-runs keep one block. No other command performs this reconciliation on its
-own; the Web setup form and terminal wizard use this same initialization
-operation before opening a map.
+runs keep one block. The Web setup form and terminal wizard use this same
+initialization operation before opening a map.
+
+When a command starts in a Groma project, it checks that project's installed
+blocks, including the project selected with `--in`. It refreshes older or
+unversioned Groma blocks in place and leaves current or newer blocks alone.
+The instruction version changes independently of CLI releases. Removing a
+block opts that file out until the next setup.
 
 1. Open a viewer: see the world. `groma web` scans the repository and starts
-   the browser map. On a TTY, `groma view` scans and starts the terminal map.
+   the browser map; started from an interactive terminal, it also opens the map
+   in the default browser unless `--no-open` is given. When both input and
+   output are terminals, `groma view` opens the terminal map and starts a scan.
    Each live process then starts the same watch as `groma scan --watch`, so a
    later source change folds and the map updates. An architecture Markdown
-   change reloads the world without scanning. `groma view --plain`, or `groma
-   view` when stdout is not a TTY, prints the C4 context level as plain text
-   without scanning and does not start the TUI: actors, systems, external
-   systems, the relationships between them, and indexes of flows and drafts.
-   `groma view <element-id> --plain` goes one level down: the element, its
-   direct children, and the relationships crossing its boundary, split into
-   incoming and outgoing.
-   Every command whose plain output lists items prints one page of 50 items and
-   ends with the printed range, the total, and the command for the following
-   items; `--max-count <n>` and `--skip <n>` choose the window as in `git log`,
-   and `--count` prints only the number of items as in `grep -c`. A complete
-   list has no footer, and one `groma view` page spans its sections in order.
-   `groma view <element-id|flow-id>` returns the exact complete authored
-   Markdown, including metadata, every Code reference, and named sections.
-   A flow record includes its ordered Steps table. An exact
+   change reloads the world without scanning.
+
+   When either input or output is redirected, `groma view` defaults to plain
+   text. Use `--plain` for the same result in an interactive terminal. These
+   reads use the saved map without scanning. With no target, the overview
+   shows the parts, actors, external systems, relationships, flows and drafts.
+   `groma view <id>` shows the parts and connections of an element or group.
+   An element lists the relationships that cross its boundary by direction.
+   `groma view <flow-id>` prints the flow's title, description and overview,
+   then its numbered steps with the source ID, target ID and action.
+
+   Plain lists normally show 50 items per page. Map and element views fit
+   whole levels within the page size when possible. A partial page ends with
+   the printed range, total and command for the next page if one exists.
+   `--max-count <n>` and `--skip <n>` choose the window as in `git log`.
+   `--count` prints only the number of items as in `grep -c`. A complete
+   list has no footer. A `groma view` page spans its sections in order.
+
+   `groma view <id> --markdown` returns the complete saved Markdown, including
+   metadata, every Code reference and named sections. This is also the default
+   for a record ID in an interactive terminal.
+   A group record includes its Members list, and a flow record includes its ordered Steps table. An exact
    repository-relative source file resolves the element whose `groma.code`
    names it and returns that owner's ID, kind, title, and parent, the file
    connections of map relationships, split into incoming and outgoing, and the
    command that prints the owner's complete record. Rows between files of one
-   component are not listed. A draft ID returns its outcome, completion state,
-   and member summary. Unknown targets fail with a clear message, and loading
+   component are not listed. A draft ID always returns its whole page. For
+   a part, group or flow that exists only in a draft, the plain view shows
+   the plan on the map and `--markdown` returns the draft page.
+   Unknown targets fail with a clear message, and loading
    fails when several elements share a file. These reads do not scan or change
    architecture.
    If the architecture directory, index, or project record is missing, `groma web`
@@ -73,7 +89,7 @@ operation before opening a map.
    A successful scan with no components invites TypeScript work in both viewers.
    Until an element has a description or an overview, the architecture is
    still its first scan: the browser map shows a dismissible First scan notice,
-   a single `groma scan` ends with the same next step, and
+   the terminal map names the same next step below it, a single `groma scan` ends with it, and
    `groma agent-instructions` opens with a note that tells agents to ask the
    user whether to curate it.
    Existing drafted architecture remains available. Adding supported source
@@ -101,18 +117,15 @@ operation before opening a map.
    from source evidence.
 4. Change the architecture through groma.md's commands; no viewer edits element
    or draft documents.
-   - A **planned part** is drafted. `groma draft <kind> <name> --parent <id>
-     --overview <markdown>` writes a ghost at the path it will keep once
-     accepted; the kind is system, container, or component. `--draft
-     <draft-id>` files the ghost under a draft record.
-   - A **part a draft touches** keeps its solid box and carries the tag:
-     `groma edit <element-id> --draft <draft-id>`.
+   - **What does not exist yet** is drafted as one page: `groma draft <file>`
+     stores it. The page can plan people, external systems, systems, containers,
+     components, groups, connections and flows, and say what changes about parts
+     that exist. [Drafts](#drafts) tells how a plan becomes real.
    - An **explanation** of an existing part (notes that describe it without
      changing it) stays on its document. `groma edit <element-id> --overview
-     <markdown>` updates that leading body prose. `groma edit <draft-id>
-     --overview <markdown>` sets the draft outcome. The optional concise OKF
+     <markdown>` updates that leading body prose. The optional concise OKF
      field is changed separately with `--description`. `--title` renames a
-     part or a draft record while its id and file stay. `--technology` sets or
+     part while its id and file stay. `--technology` sets or
      clears an element's technology. One or several elements can take the same
      `--add-tags` and `--remove-tags` changes to their [OKF tags](component-markdown.md#tags)
      (a group and a flow take them too),
@@ -140,8 +153,8 @@ operation before opening a map.
      waiting rows. Combining components carries their outgoing rows together.
    - A [group](component-markdown.md#groups) is its own record that lists
      components of one container: `groma add group <name> <ids...>` creates it
-     and prints its ID, `groma edit <group-id>` changes its title, description
-     and overview, `groma edit <component-id> --group <group-id>` or
+     and prints its ID, `groma edit <group-id>` changes its title, description,
+     overview, tags, color and icon, `groma edit <component-id> --group <group-id>` or
      `--ungroup` changes one membership, and `groma remove <group-id>` deletes
      the record and leaves its members in place. In the web map the
      pane of several selected components offers Group and Combine (the person
@@ -151,38 +164,37 @@ operation before opening a map.
      files identify code endpoints. A virtual component uses its ID. Actor
      and external-system declarations may use concept IDs. The source element
      document holds one authored row per
-     ordered endpoint pair across the architecture. `groma edit relation` rewords it; `groma draft
-     relation` creates a planned row, and `groma accept relation` accepts it.
-     A draft row, or a current row with a virtual component as an endpoint,
+     ordered endpoint pair across the architecture. `groma edit relation` rewords it.
+     A row with a virtual component as an endpoint
      can be removed when no flow uses it. The web map shows the claims behind a connection. Its Edit
      view rewords the displayed endpoint pair.
    - **People and outside systems** are declared, never scanned: `groma add
      actor <name> --overview <markdown>` and `groma add external <name>
      [--technology <text>] --overview <markdown>` write them stable at once.
-     `groma add draft <name> --overview <markdown>` writes a draft record.
    - A **virtual component** explains a manual step or another responsibility
      that no source shows. `groma add component <name> --parent <container-id>
      --overview <prose>` creates it in an internal container. It accepts an
      optional `--description` and `--technology`.
-   - **Removing** takes the id alone: `groma remove <id>` deletes a person, an
-     external, a virtual component, a ghost, or a draft record no ghost belongs to. It refuses and
-     names what blocks it while other elements relate to the part, while a
-     ghost still contains parts, or while ghosts still carry the draft's tag.
+   - **Removing** takes the id alone: `groma remove <id>` deletes an actor, an
+     external, a virtual component, or a whole draft. It refuses and
+     names what blocks it while other elements relate to the part, while it
+     contains parts, or while a draft names it. A draft that wants the part to go
+     away does not block it: its page then says that the part is gone.
      A scanned component can be removed after its Code list is empty: delete its
      source files and run the owning scanner first. Flows, incoming relationships,
      and children still block removal. Scanned systems and containers stay protected.
-     Removing a draft record clears its tag from the stable parts it touched.
+     Removing a draft drops the plan; what was built from it stays.
    - The project record is the reserved id `project`: `groma edit project
      --title <text> --description <text> --overview <markdown>` merges the
      given fields into `groma/project.md`. The web map's project pencil posts
      the same input.
-5. `groma accept <id>`: accept that ghost, only if a scan has matched it.
-   groma.md may scan first if needed. No match: the command fails and the
-   ghost stays a draft. A scan never accepts a ghost on its own. The file
-   stays where it is; only its status changes.
+5. `groma accept <id> <found...>`: once the code of a drafted part is written,
+   say which source files or found parts it is. The drafted part becomes a part
+   that exists, with its ID, name, text and look. A scan never decides that on
+   its own.
 
-An architect who only wants to see the repo uses 1 and 3. A builder adding
-parts from elsewhere asks groma.md to draft them, then uses 1 and 5.
+An architect who only wants to see the repo uses 1 and 3. A builder drafts what
+to add as one page, looks at it with 1, and uses 5 when it is built.
 An expert or agent uses the same commands, including from an empty world.
 
 ## Identity
@@ -195,10 +207,10 @@ Every element has one file, and every ID is unique in the tree. The file moves
 with its element when a move, combine or rename changes the element's parent or
 ID. `groma view <id>` resolves exactly one element.
 
-- A drafted element receives its ID when groma.md drafts it. That is the ID it
-  keeps when accepted, in the same file.
-- A part a draft touches keeps its ID and its file; the tag is the only
-  change.
+- A drafted part receives its ID when its page is stored. That is the ID it keeps
+  once it is built, so a task can reference it before any code exists.
+- A part that a draft changes keeps its ID and its file. Only the draft's page
+  says what changes.
 - When a scan finds an unknown file, core derives its ID from its
   recognizable file name. It compares new files together, qualifies collisions
   with the existing container and source parent context, and uses a short
@@ -206,16 +218,30 @@ ID. `groma view <id>` resolves exactly one element.
   the hash. Existing owners keep their IDs on later scans. The
   [Markdown contract](component-markdown.md#files-and-containment) defines the
   allocation rule; source folders do not create new architecture boundaries.
-- A scanner never invents an ID for a ghost and never decides that a ghost is
-  built.
+- A scan never gives a found component the ID of a drafted part, and never
+  decides that a drafted part is built.
+
+## Several projects
+
+One project is one repository and one OKF bundle. A workspace file lists several
+projects so that one `groma web` serves them side by side (see
+[Several projects](viewers/web/index.md#several-projects)). A workspace is
+delivery only: it stores no architecture, adds no C4 element, and joins nothing
+across projects.
+
+An ID is unique inside its project. In a workspace, an address names an element
+by its project's key and its ID, as in `/projects/<key>/?system=<id>`, also when
+no other project uses that ID. Git history stays with each project, because a
+commit belongs to one repository.
 
 ## The tree
 
 The architecture is one tree under `groma/` (or `.groma/`): `actors/` holds the
 people who use the software, `externals/` the systems outside its boundary,
-`systems/` the software itself with its containers and components, and
-`drafts/` one record per draft. It may be empty. groma.md writes it from scans,
-accepted drafts, drafting, and the curation people apply through groma.md.
+`systems/` the software itself with its containers and components, `groups/`
+named component groups, `flows/` scenario step records, and `drafts/` one
+page per draft. It may be empty. groma.md writes it from scans, drafts, and the
+curation people apply through groma.md.
 Scans create stable internal systems, containers and components from code.
 People can also add virtual components: stable components without Code references.
 
@@ -237,8 +263,9 @@ a different command, not scan.
 
 `groma scan --watch` is the same scan, left running. It watches source and
 project files selected by the enabled scanners in `config.json`. It does not
-open a viewer. `groma view` and `groma web` run one scan before opening, then
-start that watch in-process.
+open a viewer. `groma web` runs one scan before it opens the map. `groma view`
+opens the map first and runs that scan behind it, while the map keeps answering.
+Both keep that watch running in-process.
 
 Each language scanner returns a validated observation of source files, symbols,
 source roots, supported execution and interaction facts, and diagnostics. Core
@@ -254,9 +281,9 @@ Core applies the batch like this:
 2. Existing boundaries and source ownership guide placement. Source roots,
    directories and imports alone do not create containers.
 3. An unknown file becomes a singleton component, unless explicit source-unit
-   evidence groups companion files. A matching ghost receives Code and stays a draft.
-   A scan never matches a virtual component. A new file of the same name gets
-   its own owner and the virtual component keeps its ID.
+   evidence groups companion files.
+   A scan never matches a virtual component or a drafted part. A new file of the same name gets
+   its own owner with another ID.
 4. Positive execution-entry evidence lets core create an application container
    and place its unambiguous components. Later scans can complete unidentified
    placement while preserving IDs, source ownership, authored meaning and links.
@@ -267,40 +294,61 @@ Core applies the batch like this:
    A scan supplies no business descriptions. Singleton placement is source
    inventory, not proof of a C4 responsibility.
 
-A scan never turns a ghost into stable architecture.
+A scan never changes a draft. One case reads them: in a project without a system,
+the first scan puts what it finds on the system that an approved draft plans,
+when there is exactly one.
 
 ## Drafts
 
-A draft is an outcome people are drafting toward, not a second complete
-system. Its record is `groma/drafts/<draft-id>.md`: the file name is its
-immutable kebab-case ID, the frontmatter names it, and the body prose is the
-outcome. The elements that belong to it carry `groma.draft: <draft-id>`. A
-ghost is an element document with `status: draft`, stored at the path it will
-keep. A stable element may carry the tag too: the draft touches it. A draft is
-complete when no element carrying its tag is still a draft; its record stays.
+A draft is what people plan to build, written as one Markdown page:
+`groma/drafts/<draft-id>.md`. The text on the page says what will be true. Below
+it stand the new parts, the parts that change or go away, their connections and
+their flows. The [Markdown contract](component-markdown.md#drafts) shows the
+form. A draft is one plan among others, not a second architecture: every draft
+is drawn over the same map.
+
+A **drafted part** is a part that only a draft plans. It is dashed on the maps,
+it has an ID, and tasks can reference it. The records of parts that exist stay
+untouched until something is built.
+
+1. **Write it.** `groma draft <file>` stores a page from a person or an agent,
+   and a person can [draw one on the browser map](viewers/web/index.md#drawing).
+   The same page again changes nothing. A page with the ID or the title of a
+   stored draft replaces it. A page with a line that cannot be read stores
+   nothing, and the command names every such line with the form that works.
+2. **Approve it.** A person approves the whole page, in its pane on the browser
+   map or with `groma draft --approve <draft-id>`. A later change to the plan
+   needs a new approval. Moving a part on the map changes no plan.
+3. **Build it.** The code is written in source, for example through Backlog
+   tasks that reference the drafted parts.
+4. **Accept what was built.** `groma accept <part-id> <found...>` says which
+   source files or found parts are the drafted part. It scans first when it does
+   not know a file. The part becomes a record with the ID, name, text and look
+   of the plan, what the scan had found is folded into it, and its line on the
+   page says `(built)`. The surfaces it stands on are built with it. A person or
+   an external system needs no code.
+
+Planned connections and flows stay dashed until the real ones exist:
+relationship rows come from scans and `groma add relation`, and flows from
+`groma add flow`.
 
 A draft describes outcomes and requirements. It does not specify frameworks,
 file layouts, or other implementation detail unless a requirement forces it.
 
-Parents resolve in the one tree. A drafted component may name a stable
-container as `parent`.
-
-`groma accept <id>` succeeds only when a scan has matched that ID: either
-a scan you already ran, or a scan groma.md runs as part of accept. No match:
-accept fails and the ghost stays a ghost.
-
-On success, groma.md changes the document's `status` to `stable` in the same
-file and keeps its tag. Implementation still happens in source. Accept does
-not invent evidence or human verification.
+The architecture can change under a stored draft. When a page no longer fits,
+the map still loads: the draft stays in the list, says which line is wrong, and
+plans nothing until its page is corrected. `groma remove <draft-id>` drops a plan
+by deleting its page.
 
 ## One world
 
 Core is the only runtime that reads architecture Markdown. It loads every C4
-element document under the architecture directory and every draft record under
+element document under the architecture directory and every draft page under
 `drafts/`, merges them into one world, and composes one shared sheet before any
-viewer sees it. The sheet gives both maps their surfaces, buildings, groups,
-and route paths. Each viewer only projects those fixed cells for its own
-screen. It never reads the architecture files or creates another world layout.
+viewer sees it. The sheet gives both maps their surfaces, buildings and groups,
+and the web map its route paths; the terminal map finds its own. Each viewer only
+projects those fixed cells for its own screen. It never reads the architecture
+files or creates another world layout.
 Sibling placement follows the actual relationship endpoints inside each subtree,
 so containers serving nearby components can stand together beside that region.
 Packing, path costs and alignment use those endpoint positions while preserving
@@ -309,9 +357,24 @@ apply only when a relationship passes through an intermediate container; a
 direct fan-out retains its local placement. These are shared presentation rules,
 independent of scanner identity, language and project names. They add no stored
 metadata or architecture boundaries.
-The package
-requires `groma/index.md` with the OKF v0.2 declaration and a generated
-listing of immediate Markdown files and directories, and
+
+Drafts never make groma.md arrange today's parts again. Core arranges what
+stands today as if no draft existed and lays each draft over it
+([`src/sheet/drafts/`](../src/sheet/drafts)):
+
+- A drafted part takes free room on its surface near the parts it connects to.
+- Where there is no room, everything beyond one line moves aside in one piece,
+  and surfaces grow to fit.
+- A part that a person placed stands exactly there, and what is in its way moves
+  aside. It leaves its place only when that moves much less, such as when a
+  container of today grew by a few cells and reached it.
+- A surface that is empty so far, such as the map of a new project, gets the
+  ordinary arrangement.
+- While a draft is built, the rest of its parts keep their places. A part whose
+  code is larger than its drafted box moves its neighbors by a few cells.
+
+The package requires `groma/index.md` with the OKF bundle metadata and a
+generated listing of immediate Markdown files and directories, and
 `groma/project.md` with the explicit groma.md architecture marker.
 
 Core also counts the lines of each element's `groma.code` files; an unreadable
@@ -341,7 +404,7 @@ Core selects automatically derived interactions from temporary operation and
 wiring evidence. The first rule covers concretely supplied named callbacks.
 Derived and authored rows are stored as ordinary linked Markdown. Current
 authored text takes precedence for a matching file pair; a scan never verifies
-its meaning or accepts a draft. Parents preserve each statement without
+its meaning. Parents preserve each statement without
 inventing runtime communication. The map bundles claims by directed owner pair
 and keeps the underlying file connections available in details.
 
@@ -350,33 +413,41 @@ file pairs determines the visible direction. Ties retain both directions;
 authored interactions retain their declared direction. Both derived
 directions remain in the stored interactions, even when they share one visible route.
 
-Runtime origin follows the standard top-level lifecycle `status` of the
-document: `observed` for `stable`, `draft` for `draft`. Observed elements draw
-solid, drafts draw dashed. A relationship has its own lifecycle: a row under Relationships is current,
-and a row under Draft relationships is planned, independently of its endpoints.
-Scans never accept planned links. Explicit acceptance moves the row into the
-current table. In the Web map, neutral draft relationships have fixed dashes.
+Runtime origin is `draft` for a part or connection that only a draft plans,
+`virtual` for a component with no `groma.code`, and `observed` for every other
+element. Observed elements and virtual components draw solid (virtual
+components as low flat plates on the web map); drafts draw dashed. A connection
+can be drafted between parts that exist, so its origin does not follow its ends.
+On the web map, a planned connection has fixed dashes.
+[How drafts look](viewers/web/index.md#map-geometry-and-visual-encoding) on the
+web map also tells an approved plan from one that waits, and shows which parts
+that exist a draft changes or takes away.
 Task highlighting uses solid lines and flow highlighting uses moving dashes
 with fixed destination arrowheads, regardless of origin. Clearing the highlight
 restores the relationship origin style. Reduced motion keeps flow dashes static.
 
-Git is history. Walking commits shows one file per element changing in place
-as drafts are accepted.
+Git is history. Walking commits shows one file per element changing in place, and
+drafted parts becoming records as they are built.
 
 ## Work
 
 Work comes only from the work source that `config.json` lists; a project
 without one shows no tasks, even when the `backlog` CLI is installed. The
-Backlog.md work-source plugin ships inside groma.md and reads through the global
-`backlog` CLI:
-the configured statuses and
-default status plus one `task list --json` summary containing every configured
-task, including terminal history. It reads `task view <id> --json` only for the
-task whose full details a developer opens. The last configured status is
-terminal. groma.md never reads or watches Backlog storage directly. Web and terminal
-share live updates from the Backlog work source: `task list --json --watch`
-provides complete replacement lists, and the plugin notifies its host after
-each complete JSON response. Closing the subscription stops the CLI process.
+Backlog.md work-source plugin ships inside groma.md. In standalone Groma it
+uses the global `backlog` CLI in each project directory. Groma already combines
+the projects, so `--project .` keeps each read local and avoids counting
+descendant tasks again.
+
+The plugin reads the configured statuses and default status. The last status
+is terminal. `backlog task list --json --project .` includes the project's
+terminal history. When a developer opens a task, the plugin runs
+`backlog task view <id> --json --project .` in the owning project.
+Web and terminal share live updates from
+`backlog task list --json --project . --watch`. Each complete JSON response
+replaces the project's list and the plugin notifies its host. Closing the
+subscription stops the CLI process. Groma never reads or watches Backlog
+storage directly.
+
 A task touches
 every element whose `groma.code` maps one of its modified files, newest file first,
 then every element referenced by exact `id` or exact repository-relative source

@@ -2,6 +2,8 @@
 type: C4 Component
 title: Rust compiler analysis
 status: stable
+tags:
+  - scanning
 groma:
   id: rust-analysis
   parent: rust-worker
@@ -14,6 +16,8 @@ groma:
       file: plugins/scanners/rust/native/src/tokens.rs
     - scanner: rust
       file: plugins/scanners/rust/native/src/text.rs
+  color: violet
+  icon: code
 description: Loads a Cargo crate graph with rust-analyzer and returns scan evidence
 ---
 

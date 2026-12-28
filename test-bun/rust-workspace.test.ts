@@ -3,7 +3,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import os from 'node:os'
 import path from 'node:path'
 import rustPackage from '../plugins/scanners/rust/package.json'
-import rust from '../plugins/scanners/rust/src/index.ts'
+import rust, { readRustCodeStructure, scanRustSource } from '../plugins/scanners/rust/src/index.ts'
 import { execute, readRustProject, rustProjects } from '../plugins/scanners/rust/src/project.ts'
 import { scannerFiles } from '../src/scanner/modules/selection.ts'
 
@@ -156,3 +156,32 @@ nativeTest('a default feature activates a local dependency feature and its sourc
     expect(observation.files.map(file => file.file)).toContain('service/src/extra.rs')
   })
 }, 60000)
+
+test.concurrent('Rust validates optional timeoutSeconds and reports manifest, timeout, and termination details', async () => {
+  await fixture(async root => {
+    const files = await rustFiles(root)
+    for (const invalid of [0, -3, 1.5, '120']) {
+      await expect(rust.checkReadiness(root, { timeoutSeconds: invalid }, files))
+        .rejects.toThrow('settings.timeoutSeconds must be a positive integer')
+    }
+
+    const slowWorker = path.join(root, 'slow-worker.mjs')
+    await writeFile(slowWorker, 'setInterval(() => {}, 1000)\n')
+    await expect(scanRustSource(root, { manifest: 'app/Cargo.toml', timeoutSeconds: 1 }, files, slowWorker))
+      .rejects.toThrow(/RUST_ANALYSIS_FAILED \(app\/Cargo\.toml\):.*timed out after 1s.*timeoutSeconds/)
+    await expect(readRustCodeStructure(root, [{ file: 'app/src/lib.rs', symbols: [] }], { timeoutSeconds: 1 }, slowWorker))
+      .rejects.toThrow(/RUST_ANALYSIS_FAILED \(outline\):.*timed out after 1s/)
+
+    const crashingWorker = path.join(root, 'crashing-worker.mjs')
+    await writeFile(crashingWorker, 'process.stderr.write("RUST_ANALYSIS_FAILED: engine panicked in hir\\n"); process.exit(7)\n')
+    await expect(scanRustSource(root, { manifest: 'service/Cargo.toml' }, files, crashingWorker))
+      .rejects.toThrow(/RUST_ANALYSIS_FAILED \(service\/Cargo\.toml\):.*engine panicked in hir \(exited with code 7/)
+
+    if (process.platform !== 'win32') {
+      const killedWorker = path.join(root, 'killed-worker.mjs')
+      await writeFile(killedWorker, 'process.kill(process.pid, "SIGKILL")\n')
+      await expect(scanRustSource(root, { manifest: 'app/Cargo.toml' }, files, killedWorker))
+        .rejects.toThrow(/RUST_ANALYSIS_FAILED \(app\/Cargo\.toml\):.*terminated by signal SIGKILL/)
+    }
+  })
+}, 15000)

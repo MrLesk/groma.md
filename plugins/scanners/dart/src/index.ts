@@ -12,13 +12,13 @@ export default {
     if (!sources(files).length) throw new Error('dart: No selected Dart source files were found.')
     await checkWorker()
   },
-  async scan(root, _settings, files) {
+  async scan(root, _settings, files, context = {}) {
     const selected = sources(files)
     if (!selected.length) return undefined
-    const evidence = await readEvidence(root, selected, files)
+    const evidence = await readEvidence(root, selected, files, context.signal)
     const units = sourceUnits(evidence)
     return createScanObservation({
-      scanner: { id: 'dart', technology: 'dart', engine: 'Dart analyzer (source parser)', engineVersion: '14.6.0' },
+      scanner: { id: 'dart', technology: 'dart', engine: 'Dart analyzer (source parser)', engineVersion: '14.8.0' },
       roots: [{ id: 'dart-source', kind: 'source-group', name: path.basename(root) }],
       files: evidence.map(file => ({ file: file.file, symbols: file.symbols, roots: ['dart-source'] })),
       sourceUnits: units,

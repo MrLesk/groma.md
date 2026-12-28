@@ -1,7 +1,7 @@
 import { EPSILON, type Point } from './geometry.ts'
 import type { Box } from './graph.ts'
 import { compareOnLine, runsOf, type Run } from './order.ts'
-import { BUNDLE_SPACING, ROUTE_CLEARANCE, ROUTE_SPACING } from './space.ts'
+import { BUNDLE_SPACING, ROUTE_SPACING, USABLE_CLEARANCE } from './space.ts'
 
 /** Building sides and port limits do not move; a huge weight pins them inside the solver's blocks. */
 const PINNED = 1e6
@@ -245,8 +245,8 @@ function shrink(items: readonly Item[], constraints: readonly Constraint[], gaps
   for (const index of chain) {
     const { left, right } = constraints[index]!
     if (items[left]!.side === undefined && items[right]!.side === undefined) continue
-    if (gaps[index]! > ROUTE_SPACING - ROUTE_CLEARANCE + EPSILON) {
-      gaps[index] = ROUTE_SPACING - ROUTE_CLEARANCE
+    if (gaps[index]! > -USABLE_CLEARANCE + EPSILON) {
+      gaps[index] = -USABLE_CLEARANCE
       changed = true
     }
   }

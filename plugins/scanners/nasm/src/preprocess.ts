@@ -65,7 +65,7 @@ export async function preprocess(root: string, settings: ScannerSettings, select
       await writeFile(target, source.text)
     }
     const child = Bun.spawn([binary, '-E', '-f', 'elf64', ...includePaths.flatMap(directory => ['-I', `${directory}/`]), entry], {
-      cwd: snapshot, stdout: 'pipe', stderr: 'pipe', timeout: 120000, killSignal: 'SIGKILL',
+      cwd: snapshot, stdout: 'pipe', stderr: 'pipe',
       env: { ...process.env, NASMENV: '' },
     })
     const [text, error, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
