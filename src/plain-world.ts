@@ -50,7 +50,7 @@ function relationshipLine(relationship: PlainRelationship): string {
 
 /** One item per distinct printed relationship. Sorting the text orders by source and then target, because each line starts with `source -> ` and ids contain no spaces. */
 function plainRelationshipSection(title: string, relationships: readonly PlainRelationship[]): PlainSection {
-  return { title, items: [...new Set(relationships.map(relationshipLine))].sort() }
+  return { title, items: [...new Set(relationships.map(relationshipLine))].sort(), empty: 'none recorded' }
 }
 
 /** Every relationship with both ends lifted to their root elements; a relationship inside one root disappears. */
