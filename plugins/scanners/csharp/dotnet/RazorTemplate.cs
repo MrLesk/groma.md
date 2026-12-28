@@ -56,7 +56,10 @@ internal sealed class RazorTemplate(string path, SourceText source) : Additional
         var result = driver.RunGenerators(CSharpCompilation.Create("Templates"), token).GetRunResult();
         if (result.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error) is Diagnostic error)
             throw new InvalidDataException($"Invalid Razor syntax in '{targetPath}': {error.GetMessage()}");
-        return result.GeneratedTrees.Single().GetText(token);
+        // Razor can emit the component's declarations and its render body as separate partial classes.
+        // Keep both in one document so their line mappings share the original template path.
+        var parts = result.GeneratedTrees.Select(tree => tree.GetText(token).ToString());
+        return SourceText.From(string.Join("\n", parts), Encoding.UTF8);
     }
 
     /// <summary>The Razor SDK passes the project-relative path as UTF-8 encoded in base64.</summary>

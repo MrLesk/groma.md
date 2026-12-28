@@ -20,7 +20,7 @@ packaged('C# reads authored Razor and Blazor code at its template lines', async 
 @functions {
     string Title() => Prices.Total().ToString();
 }`,
-      'Cart.razor': `<p>@@code { void Hidden() {} }</p>
+      'Cart.razor': `<p>@@code { void Hidden() {} } @Count()</p>
 @code {
     public int Count() => Prices.Total();
 }`,
@@ -41,21 +41,20 @@ packaged('C# reads authored Razor and Blazor code at its template lines', async 
     const viewWarnings = scan.diagnostics.filter(item => item.file === 'View.cshtml' && item.severity === 'warning')
     expect(viewWarnings).toHaveLength(0)
     const members = [
-      { file: 'View.cshtml', name: 'Title', line: 4 },
-      { file: 'Cart.razor', name: 'Count', line: 3 },
+      { file: 'View.cshtml', name: 'Title', line: 4, callLine: 2 },
+      { file: 'Cart.razor', name: 'Count', line: 3, callLine: 1 },
     ]
     const outline = await scanner.readCodeStructure!(root, members.map(({ file }) => ({ file, symbols: [] })))
     const total = scan.operations!.find(operation => operation.file === 'Program.cs' && operation.name.includes('Total'))!
-    for (const { file, name, line } of members) {
+    for (const { file, name, line, callLine } of members) {
       expect(scan.files.find(source => source.file === file)!.symbols?.map(symbol => symbol.name)).toEqual([name])
       const method = scan.operations!.find(operation => operation.file === file && operation.name === name)!
       expect(method.tokens).toBeUndefined()
+      expect(scan.invocations!.find(call => call.targets.includes(method.id))?.line).toBe(callLine)
       const call = scan.invocations!.find(call => call.source === method.id)
       expect(call).toMatchObject({ targets: [total.id], line, unresolved: false })
       expect(outline.find(source => source.file === file)!.declarations).toMatchObject([{ name, line, kind: 'function' }])
     }
-    const title = scan.operations!.find(operation => operation.name === 'Title')!
-    expect(scan.invocations!.find(call => call.targets.includes(title.id))?.line).toBe(2)
     expect(scan.operations!.some(operation => operation.file === 'Banner.razor')).toBeFalse()
 
     await writeFile(path.join(root, 'Start.razor'), '@code { public static void Main() {} }')

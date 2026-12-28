@@ -5,10 +5,10 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-28T20:21:59Z'
-updated_date: '2026-12-28T20:51:02Z'
+updated_date: '2026-12-28T21:06:38Z'
 field_updated_at:
-  content: '2026-12-28T20:51:02.526Z'
-  status: '2026-12-28T20:51:02.526Z'
+  status: '2026-12-28T21:06:38.642Z'
+  content: '2026-12-28T21:06:38.642Z'
 labels: []
 dependencies:
   - TASK-797
@@ -49,6 +49,12 @@ workflow_history:
     from: In Progress
     status: Done
     checked: {ac: [1, 2, 3], dod: [1, 2, 3, 4]}
+  - at: '2026-12-28T21:01:28Z'
+    from: Done
+    status: In Progress
+  - at: '2026-12-28T21:06:38Z'
+    from: In Progress
+    status: Done
 ---
 
 ## Description
@@ -82,6 +88,8 @@ The scanner contract only permits startLine and endLine together with comparison
 A real view expression @Title() was reported as missing Write on its own line. The compiler maps the generated prefix to that same line. Add one assertion to the template flow that a valid view produces no warnings, and use the Razor mapping offset to exclude generated prefixes. Keep warnings for written names.
 
 A Web project with only a template declaring static void Main made Roslyn report that template as a launch point. The project flow already checks membership in a real entry, which hides this case. Extend that flow with a template alone and check it is kept as source but supplies no entry, as required by criterion 1.
+
+The packaged CI flow exposed that a Blazor template can produce separate C# partial classes for authored members and the page body. The .cshtml inline call passes even when a scanner keeps only the .razor declarations. Keep all generated parts for the same file and add one inline call in the component to prove the page body and its target are both retained at their written lines.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -94,6 +102,10 @@ The packaged flow first missed both templates. A generated Write call later caus
 The 11 packaged C# tests passed with 65 assertions, including original method and call lines, ordinary Code outlines, markup-only files, project exclusions, launch points and omitted comparison tokens. All 31 .NET tests passed. Checked 14 additional examples across SDKs, paths, includes, code-behind, missing types and syntax errors. Two fresh paths with no .NET on PATH gave identical scan results. The complete bun run check passed with 1,104 Bun tests and 60 conditional skips.
 
 Grouped the new compiler code into the existing C# analysis component. Simplicity and readability reviews clarified how the bundled compiler supplies source and how generated code is filtered. Final specification, quality and complexity reviews found no open blockers.
+
+A clean package built with the SDK installed on the Ubuntu runner reproduced the Sequence contains more than one element error. The .NET 11 Razor generator emits a declaration and a render body for each component. The earlier local run had silently reused the .NET 10 compiler in test/bin. MSBuild ResolveReferences selected that file as a CandidateAssemblyFile despite the SDK hint path. Exclude the nested test project from worker build inputs and verify a change of SDK with prior test outputs still present.
+
+The SDK 11.0.100 worker produced the same failure as Ubuntu and Windows before this correction. With the declarations and render body in one document, both 11.0.100 and 10.0.402 passed the 11 packaged tests with 66 assertions and all 31 .NET tests. After switching SDKs, the staged compiler matched the requested SDK byte for byte even with the previous test build present. The 14 additional examples and the two-path repeat check agreed. The .NET 11 package passed its fresh checkout test. The complete check passed again with 1,104 Bun tests and 60 conditional skips. The targeted review and codehygiene found no further issues.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
