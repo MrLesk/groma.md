@@ -46,6 +46,10 @@ Keep the paths the task actually changed. When Git confirms a rename, the live m
 follows the file to its current owner within that project. Deleted or ambiguous
 paths do not create new links. The task and its change history keep the original paths.
 
+The diff for a completed task compares its latest matching commit with
+its parent. Use `<task-id> - <task title>` as the commit subject or pull
+request title. Groma accepts the `(#123)` suffix GitHub adds on squash merge.
+
 To check the link, select the element and open Tasks on the map in
 `backlog browser` or in `groma web --no-scan` with the Backlog plugin enabled.
 
