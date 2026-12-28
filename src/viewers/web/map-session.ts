@@ -373,6 +373,7 @@ export async function createWebMapSession(
       kind: 'live' as const,
       readOnly: options.readOnly,
       hasPluginSettings: scannerSession !== undefined,
+      isCombined: superTree !== undefined,
       workspaceUrl: options.mount?.workspaceUrl,
       workspaceLabel: options.mount?.workspaceLabel,
       ...(workspaceProjects === undefined || workspaceProjects.length === 0 ? {} : { workspaceProjects }),
@@ -408,11 +409,11 @@ export async function createWebMapSession(
 
   /** The shared writes at the path of their verb; each posts the input the CLI builds from its flags. */
   const writeRoutes = new Map<string, (request: Request) => Promise<Response>>([
-    ['/draft', request => writeResponse(request, writes.draft)],
     ['/add', request => writeResponse(request, writes.add)],
     ['/edit', request => writeResponse(request, writes.edit)],
     ['/remove', request => writeResponse(request, writes.remove)],
-    ['/accept', request => writeResponse(request, writes.accept)],
+    ['/approve', request => writeResponse(request, writes.approve)],
+    ['/draw', request => writeResponse(request, writes.storeDrawing)],
     ['/api/assets', request => assetUploadResponse(repositoryRoot, request)],
   ])
   if (scannerSession !== undefined) {

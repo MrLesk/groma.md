@@ -28,3 +28,4 @@ Supplies bounded syntax, declaration, outline, and call or route observations fo
 - [R scanner](../systems/groma-md/containers/cli/components/r-scanner.md "r-scanner")
 - [Ruby scanner](../systems/groma-md/containers/cli/components/ruby-scanner.md "ruby-scanner")
 - [Scala scanner](../systems/groma-md/containers/cli/components/scala-scanner.md "scala-scanner")
+- [Blood scanner](../systems/groma-md/containers/cli/components/blood-scanner.md "blood-scanner")

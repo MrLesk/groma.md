@@ -8,7 +8,7 @@ import { createWebSiteRouter } from './workspace/server.ts'
 export interface WebListening {
   /** The address that opens the map from this computer. */
   url: string
-  /** Present when config.json's `webHost` lets other computers use the server; printed at every start. */
+  /** Present when `--host` or config.json's `webHost` lets other computers use the server; printed at every start. */
   networkWarning?: string
 }
 
@@ -17,12 +17,26 @@ export interface WebListening {
  * config.json cannot be read, is also served to this computer only: the startup page is what reports that state, so
  * the server must still start.
  */
-async function listeningHost(repositoryRoot: string): Promise<string> {
+async function configuredHost(repositoryRoot: string): Promise<string> {
   try {
     return (await readGromaConfig(repositoryRoot)).webHost ?? defaultWebHost
   } catch {
     return defaultWebHost
   }
+}
+
+/**
+ * The host this start listens on: `--host` when it is given, else the configured host. The setting names what chose the
+ * host, so that an error or a warning says what to change.
+ */
+async function listeningHost(repositoryRoot: string, hostOption: string | undefined): Promise<{ host: string; setting: string }> {
+  if (hostOption === undefined) {
+    const host = await configuredHost(repositoryRoot)
+    return { host, setting: `webHost ${JSON.stringify(host)} in config.json` }
+  }
+  // An empty host would make the server listen on every address of this computer. config.json refuses it too.
+  if (hostOption.trim() === '') throw new Error('--host must be a host name or address')
+  return { host: hostOption, setting: `--host ${JSON.stringify(hostOption)}` }
 }
 
 /** Whether this computer can listen on the host at all, tried on a port the system picks. */
@@ -44,11 +58,11 @@ export function isLoopbackWebHost(host: string): boolean {
 }
 
 /** The server has no sign-in, so a host that other computers can reach is announced at every start. */
-function networkWarning(host: string): string | undefined {
+function networkWarning(host: string, setting: string): string | undefined {
   if (isLoopbackWebHost(host)) return undefined
   return [
     "Warning: any computer that can reach this server can read this project's source and use its editing and plugin controls, without signing in.",
-    `The cause is webHost ${JSON.stringify(host)} in config.json. Remove it or set it to ${JSON.stringify(defaultWebHost)} to serve this computer only.`,
+    `The cause is ${setting}. Set it to ${JSON.stringify(defaultWebHost)} to serve this computer only.`,
   ].join('\n')
 }
 
@@ -59,13 +73,15 @@ function networkWarning(host: string): string | undefined {
 const everyInterfaceHosts = new Map([['0.0.0.0', '127.0.0.1'], ['::', '[::1]']])
 
 /**
- * The server of one project: every address belongs to that project's site. It listens on this computer only unless
- * config.json sets `webHost`. A folder that lists several projects is served by the workspace server instead.
+ * The server of one project, or of a project that lists several. It listens on this computer only unless `host` or the
+ * project's own config.json sets another host.
  */
 export async function startWebViewer(
   repositoryRoot: string,
   options: {
     port?: number
+    /** The value of `--host`. */
+    host?: string
     workSource?: WorkSource
     scan?: boolean
     themeFiles?: readonly string[]
@@ -74,12 +90,12 @@ export async function startWebViewer(
   } = {},
 ): Promise<{ url: string; close: () => Promise<void> }> {
   const site = await createWebSiteRouter(repositoryRoot, options)
-  const host = await listeningHost(repositoryRoot)
+  const { host, setting } = await listeningHost(repositoryRoot, options.host)
   // Bun reports every failure to listen as an occupied port, so for a host this computer cannot listen on the command
   // would offer another port. The default host is not probed: a project that sets no webHost must never be told that
   // its webHost is wrong.
   if (host !== defaultWebHost && !await canListenOn(host)) {
-    throw new Error(`Cannot listen on webHost ${JSON.stringify(host)} from config.json. Remove webHost, set it to ${JSON.stringify(defaultWebHost)}, or use an address this computer has.`)
+    throw new Error(`Cannot listen on ${setting}. Set it to ${JSON.stringify(defaultWebHost)} or to an address this computer has.`)
   }
   const server = Bun.serve({
     hostname: host,
@@ -94,14 +110,19 @@ export async function startWebViewer(
   // means, and another program can hold the same port there.
   const loopback = everyInterfaceHosts.get(host)
   const url = loopback === undefined ? server.url.origin : `http://${loopback}:${server.port}`
-  options.onListening?.({ url, networkWarning: networkWarning(host) })
+  options.onListening?.({ url, networkWarning: networkWarning(host, setting) })
   await site.open()
 
   return {
     url,
     async close() {
-      await server.stop(true)
-      await site.close()
+      // Stop accepting requests, then let the map finish its event streams before dropping idle connections.
+      void server.stop()
+      try {
+        await site.close()
+      } finally {
+        await server.stop(true)
+      }
     },
   }
 }

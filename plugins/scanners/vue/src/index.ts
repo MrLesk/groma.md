@@ -70,7 +70,7 @@ async function scanVueProject(projectRoot: string, root: string, sources: string
     if (!reported.some(source => source.file === file)) reported.push({ file, symbols: [] })
   }
   return withJavaScriptEntries(root, createScanObservation({
-    scanner: { id: 'vue', technology: 'typescript/vue', engine: '@vue/language-core', engineVersion: '3.3.13' },
+    scanner: { id: 'vue', technology: 'typescript/vue', engine: '@vue/language-core', engineVersion: '3.4.2' },
     roots: [{ id: 'vue-project', kind: 'package', name: packageRootName(manifest, projectRoot),
       file: relative(root, path.join(projectRoot, 'package.json')) }],
     files: reported.map(file => ({ ...file, roots: ['vue-project'] })),

@@ -193,11 +193,11 @@ export function flowProtectedFiles(
   return files
 }
 
-/** Applies Git file renames before reconciliation and returns the active architecture records and protected file set. */
+/** Applies Git file renames before reconciliation and returns the active architecture and protected file set. */
 export async function prepareScanArchitecture(
   repositoryRoot: string,
   observations: readonly ScanObservation[],
-): Promise<{ records: ArchitectureRecords; protectedFiles: Set<string> }> {
+): Promise<{ records: ArchitectureRecords; model: ArchitectureModel; protectedFiles: Set<string> }> {
   let records = await loadArchitecture(repositoryRoot)
   let model = buildArchitectureModel(records.documents)
   const invalid = (_code: string, file: string, message: string): never => {
@@ -217,5 +217,5 @@ export async function prepareScanArchitecture(
     ...retained.flatMap(row => [row.source, row.target]),
     ...flowProtectedFiles(repositoryRoot, records.flows, model, surviving, active),
   ])
-  return { records, protectedFiles }
+  return { records, model, protectedFiles }
 }

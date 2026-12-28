@@ -46,5 +46,5 @@ export function superRowRemovalBlocker(
   const hasStaleEnd = isStaleRelationshipEndpoint(root, checkedOut, index.byId.has(current.source), srcOwner !== undefined, current.source)
     || isStaleRelationshipEndpoint(root, checkedOut, index.byId.has(current.target), tgtOwner !== undefined, current.target)
   const usingFlows = flowsNeedingRow(rows.filter(row => row !== current), current, index, activeFlows)
-  return relationshipRemovalBlocker(current, hasVirtual, usingFlows, hasStaleEnd)
+  return relationshipRemovalBlocker(hasVirtual, usingFlows, hasStaleEnd)
 }

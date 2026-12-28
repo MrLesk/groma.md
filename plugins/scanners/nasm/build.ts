@@ -6,7 +6,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { runtimeCertificates } from '../../../src/certificate-trust.ts'
 import { reservedWords } from './src/reserved-words.ts'
 
 const execute = promisify(execFile)
@@ -19,7 +18,7 @@ async function archive(): Promise<string> {
   const file = path.join(root, `dist/nasm-${version}.tar.xz`)
   await mkdir(path.dirname(file), { recursive: true })
   if (!existsSync(file)) {
-    const response = await fetch(`https://www.nasm.us/pub/nasm/releasebuilds/${version}/nasm-${version}.tar.xz`, { tls: { ca: runtimeCertificates() }, decompress: false, headers: { 'Accept-Encoding': 'identity' } })
+    const response = await fetch(`https://www.nasm.us/pub/nasm/releasebuilds/${version}/nasm-${version}.tar.xz`)
     if (!response.ok) throw new Error(`NASM download failed: ${response.status}`)
     await writeFile(file, new Uint8Array(await response.arrayBuffer()))
   }

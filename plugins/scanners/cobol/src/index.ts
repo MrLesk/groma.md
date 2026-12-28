@@ -73,7 +73,7 @@ export default {
     const result = await parse(root, settings, files)
     const topLevel = result.programs.filter(program => program.topLevel)
     return createScanObservation({
-      scanner: { id: 'cobol', technology: 'cobol', engine: 'eclipse-cobol', engineVersion: '2.5.1' },
+      scanner: { id: 'cobol', technology: 'cobol', engine: 'eclipse-cobol', engineVersion: '2.6.0' },
       roots: [{ id: 'cobol-source', kind: 'source-group', name: path.basename(root) }],
       files: files.map(file => ({ file, roots: ['cobol-source'], symbols: topLevel.filter(program => program.file === file)
         .map(program => ({ id: program.id, name: program.name, kind: 'program' })) })),

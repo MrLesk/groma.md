@@ -28,13 +28,13 @@ export const addDialogCss = `
   .verb-dialog h1 { margin: 0; font-size: 18px; line-height: 1.3; }
 `
 
-/** The plus button of the hierarchy pane: one dialog declares a person, an external system, or a draft. */
+/** The plus button of the hierarchy pane: one dialog declares a person or an external system. */
 export function createAddControl(button: HTMLElement, add: (input: AddInput) => Promise<unknown>): void {
   const dialog = document.createElement('dialog')
   dialog.id = 'add-dialog'
   dialog.className = 'verb-dialog'
   dialog.innerHTML = '<form class="write-form"><h1>Add</h1>'
-    + '<label>What<select name="thing"><option value="actor">Person</option><option value="external">External system</option><option value="draft">Draft</option></select></label>'
+    + '<label>What<select name="thing"><option value="actor">Person</option><option value="external">External system</option></select></label>'
     + '<label>Name<input name="name" required></label>'
     + '<label class="technology" hidden>Technology<input name="technology"></label></form>'
   document.body.append(dialog)

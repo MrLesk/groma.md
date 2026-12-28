@@ -161,7 +161,7 @@ pub fn scan(input: Input) -> anyhow::Result<Value> {
         }
         Ok(json!({
             "schemaVersion": 1,
-            "scanner": {"id": "rust", "technology": "rust", "engine": "rust-analyzer-hir", "engineVersion": "0.0.358"},
+            "scanner": {"id": "rust", "technology": "rust", "engine": "rust-analyzer-hir", "engineVersion": "0.0.372"},
             "roots": [{"id": scope, "kind": "cargo", "name": input.name, "file": scope}],
             "files": files,
             "entryPoints": entry_points,

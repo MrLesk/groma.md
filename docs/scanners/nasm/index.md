@@ -71,7 +71,7 @@ People curate the game's responsibilities and relationships using the existing
 architecture commands.
 
 In C4, routine declarations are supporting Code knowledge, not new architecture
-elements. In OKF 0.2, the map remains ordinary Markdown with typed architecture
+elements. In OKF, the map remains ordinary Markdown with typed architecture
 concepts and source links. An ordinary reader can follow those links and read
 the explanations. Groma interprets existing ownership and temporary scanner
 facts; no assembly-specific stored metadata or C4 level is added.

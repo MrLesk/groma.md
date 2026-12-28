@@ -4,17 +4,15 @@ import { isExternalPath } from './architecture-path.ts'
 import { codeReferencesOf } from './code-reference.ts'
 import { COLOR_NAMES, isColorName } from './colors.ts'
 import { isIconName } from './icons.ts'
-import { isArchitectureId, isReservedId, kebabCase } from './naming.ts'
-import { DRAFT_TYPE, c4Kind, requireGromaMapping } from './okf-profile.ts'
+import { isArchitectureId } from './naming.ts'
+import { c4Kind, requireGromaMapping } from './okf-profile.ts'
 import { storedConnections } from './relationship-markdown.ts'
 import { sourceRelationships } from './source-relationships.ts'
 import type {
   ArchitectureDocument,
   ArchitectureElement,
   ArchitectureModel,
-  ArchitectureRecords,
   C4Kind,
-  ElementStatus,
 } from './types.ts'
 
 export const expectedParentKinds = new Map<C4Kind, C4Kind>([
@@ -59,6 +57,7 @@ function invalidElement(sourceFilename: string, message: string): never {
   throw new ArchitectureModelError('INVALID_ELEMENT', sourceFilename, message)
 }
 
+/** Groma 1.0.0 also wrote `draft`; src/drafts/upgrade.ts takes it out of every record that is loaded. */
 function validateGromaFields(groma: Record<string, unknown>, sourceFilename: string): void {
   const unknownFields = Object.keys(groma).filter(field => {
     return !['id', 'parent', 'technology', 'project', 'color', 'icon', 'code', 'draft'].includes(field)
@@ -70,7 +69,7 @@ function validateGromaFields(groma: Record<string, unknown>, sourceFilename: str
 
 function optionalText(
   value: unknown,
-  field: 'description' | 'parent' | 'technology' | 'draft',
+  field: 'description' | 'parent' | 'technology',
   sourceFilename: string,
 ): string | undefined {
   if (value === undefined) return undefined
@@ -86,13 +85,19 @@ function optionalText(
   return value as string
 }
 
-/** OKF `tags` is a top-level list of short strings. An empty list means the same as no tags. */
+/** OKF reads a field without a value the same as a field that is not there. */
+function isAbsent(value: unknown): boolean {
+  return value === undefined || value === null || value === ''
+}
+
+/** OKF `tags` is a top-level list of short strings. Text in its place is one tag, commas included, and an empty list means no tags. */
 export function tagsOf(value: unknown, sourceFilename: string): string[] | undefined {
-  if (value === undefined) return undefined
-  if (!Array.isArray(value) || value.some(tag => typeof tag !== 'string' || tag.trim() === '')) {
+  if (isAbsent(value)) return undefined
+  const tags = typeof value === 'string' ? [value] : value
+  if (!Array.isArray(tags) || tags.some(tag => typeof tag !== 'string' || tag.trim() === '')) {
     invalidElement(sourceFilename, 'tags must be a list of non-empty strings')
   }
-  return value.length === 0 ? undefined : [...value]
+  return tags.length === 0 ? undefined : [...tags]
 }
 
 /** Reads the optional map color and icon of an element or a group. `invalid` refuses an unknown name in the words of the calling reader. */
@@ -122,12 +127,16 @@ function requireTitle(value: unknown, sourceFilename: string, id: string): strin
   return value as string
 }
 
-function statusOf(frontmatter: Record<string, unknown>, sourceFilename: string): ElementStatus {
+/**
+ * What exists is stable, and OKF reads a missing status the same way. A planned part has no document: the ones that
+ * groma 1.0.0 stored with the status draft become draft pages in src/drafts/upgrade.ts.
+ */
+function requireStatus(frontmatter: Record<string, unknown>, sourceFilename: string): void {
   const status = frontmatter.status
+  if (isAbsent(status)) return
   if (typeof status !== 'string' || !statuses.has(status)) {
     invalidElement(sourceFilename, 'status must be draft or stable')
   }
-  return status as ElementStatus
 }
 
 function identityOf(
@@ -143,14 +152,6 @@ function identityOf(
   const title = requireTitle(document.frontmatter.title, sourceFilename, id)
   const description = optionalText(document.frontmatter.description, 'description', sourceFilename)
   return { id, kind, title, ...(description === undefined ? {} : { description }) }
-}
-
-function draftOf(groma: Record<string, unknown>, sourceFilename: string): string | undefined {
-  const draft = optionalText(groma.draft, 'draft', sourceFilename)
-  if (draft !== undefined && !isArchitectureId(draft)) {
-    invalidElement(sourceFilename, 'draft must name a draft record by its kebab-case id')
-  }
-  return draft
 }
 
 function externalProjectOf(
@@ -174,6 +175,7 @@ function documentToElement(document: ArchitectureDocument): ArchitectureElement 
   const { sourceFilename } = document
   const groma = requireGromaMapping(document.frontmatter, sourceFilename)
   validateGromaFields(groma, sourceFilename)
+  requireStatus(document.frontmatter, sourceFilename)
   const { id, kind, title, description } = identityOf(document, groma)
   const external = isExternalPath(sourceFilename)
   if (external && kind !== 'system') {
@@ -184,7 +186,6 @@ function documentToElement(document: ArchitectureDocument): ArchitectureElement 
   const project = externalProjectOf(groma, external, sourceFilename)
   const tags = tagsOf(document.frontmatter.tags, sourceFilename)
   const appearance = appearanceOf(groma, message => invalidElement(sourceFilename, message))
-  const draft = draftOf(groma, sourceFilename)
 
   return {
     id,
@@ -203,8 +204,6 @@ function documentToElement(document: ArchitectureDocument): ArchitectureElement 
     code: codeReferencesOf(groma.code, kind, message => {
       throw new ArchitectureModelError('INVALID_ELEMENT', sourceFilename, message)
     }),
-    status: statusOf(document.frontmatter, sourceFilename),
-    ...(draft === undefined ? {} : { draft }),
     sourceFilename,
   }
 }
@@ -349,70 +348,4 @@ export function buildArchitectureModel(
       },
     )),
   })
-}
-
-/** A draft record: the outcome people are drafting toward, named by the tag on its elements. */
-export interface DraftRecord {
-  id: string
-  title: string
-  outcome: string
-  sourceFilename: string
-}
-
-export function draftRecordOf(document: ArchitectureDocument): DraftRecord {
-  const { sourceFilename } = document
-  const invalid = (message: string): never => {
-    throw new ArchitectureModelError('INVALID_DRAFT', sourceFilename, message)
-  }
-  if (document.frontmatter.type !== DRAFT_TYPE) invalid(`draft record requires type "${DRAFT_TYPE}"`)
-  const groma = requireGromaMapping(document.frontmatter, sourceFilename)
-  const id = requireId(groma.id, sourceFilename, 'draft record')
-  if (relativeToGromaRoot(sourceFilename) !== `drafts/${id}.md`) {
-    invalid(`draft record "${id}" must be stored at drafts/${id}.md`)
-  }
-  return {
-    id,
-    title: requireTitle(document.frontmatter.title, sourceFilename, id),
-    outcome: elementOverview(document, (_code, _filename, message) => invalid(message)),
-    sourceFilename,
-  }
-}
-
-/** The draft a writer may point at: one whose record exists. */
-export function requireDraftRecord(records: ArchitectureRecords, draft: string): string {
-  if (!records.drafts.some(document => draftRecordOf(document).id === draft)) {
-    throw new Error(`unknown draft "${draft}"`)
-  }
-  return draft
-}
-
-/** Flows, groups and draft records share the id space of elements: each of their ids, with the kind of record that holds it. */
-export function otherRecordIds(records: ArchitectureRecords): Map<string, 'flow' | 'group' | 'draft'> {
-  const holders = new Map<string, 'flow' | 'group' | 'draft'>()
-  const kinds = [['flow', records.flows], ['group', records.groups], ['draft', records.drafts]] as const
-  for (const [kind, documents] of kinds) {
-    for (const document of documents) {
-      const id = requireGromaMapping(document.frontmatter, document.sourceFilename).id
-      if (typeof id === 'string') holders.set(id, kind)
-    }
-  }
-  return holders
-}
-
-/** Why a new record cannot take this id: an element, flow, group or draft record holds it, or it is reserved. */
-export function idConflict(records: ArchitectureRecords, model: ArchitectureModel, id: string): string | undefined {
-  if (model.elements.some(element => element.id === id)) return `id "${id}" already exists`
-  const holder = otherRecordIds(records).get(id)
-  if (holder !== undefined) return `id "${id}" already names a ${holder}`
-  if (isReservedId(id)) return `"${id}" is reserved for a Groma document or command`
-  return undefined
-}
-
-/** The kebab id a new name gets, provided nothing else has it (see idConflict). */
-export function freeId(records: ArchitectureRecords, model: ArchitectureModel, name: string): string {
-  const id = kebabCase(name)
-  if (id === '') throw new Error('name must contain a letter or a digit')
-  const conflict = idConflict(records, model, id)
-  if (conflict !== undefined) throw new Error(conflict)
-  return id
 }

@@ -1,3 +1,5 @@
+import type { Palette } from '../../../../themes/definition.ts'
+import { mixColour } from '../../../../themes/mix.ts'
 import type { Tone } from './icon-faces.ts'
 
 /**
@@ -39,6 +41,13 @@ export const COLOR_EDGE = 0.7
 /** Share of ink mixed into the paper, 0 to 1. */
 export function tintAt(depth: number): number {
   return ISLAND_TINT * TINT_RATIO ** depth
+}
+
+/** A share of ink on paper: for the browser in the colors of its theme, for a drawing with fixed colors as a value. */
+export function paintTint(share: number, palette?: Palette): string {
+  return palette === undefined
+    ? `color-mix(in srgb, var(--ink) ${(share * 100).toFixed(1)}%, var(--paper))`
+    : mixColour(palette.paper, palette.ink, share)
 }
 
 /** Hover, selection and lit routes climb the stroke ladder by this many levels. */

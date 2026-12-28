@@ -111,7 +111,7 @@ for (const {
         id: 'orders',
         kind: 'system',
         sourceFilename: 'groma/systems/orders/system.md',
-        tags: 'payments',
+        tags: ['payments', 7],
       }),
     ],
     code: 'INVALID_ELEMENT',

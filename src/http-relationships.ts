@@ -319,6 +319,6 @@ export function httpRelationships(
     source, target,
     description: `Calls HTTP endpoint${labels.size === 1 ? '' : 's'}: ${[...labels].sort().join(', ')}`,
     technology: [...scanners].sort().join(', '),
-    status: 'stable', authored: false,
+    authored: false,
   }))
 }

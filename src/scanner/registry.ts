@@ -1,9 +1,7 @@
-import { pathToFileURL } from 'node:url'
-
 import type { ScannerPlugin, ScannerSettings, ScanObservation } from '@groma/scanner'
 
 import { repositoryListing } from '../repository-listing.ts'
-import { exclusion, readGromaConfig, type GromaConfig } from '../config.ts'
+import { exclusion, readGromaConfig } from '../config.ts'
 import { configuredScannerModules } from './modules/inventory.ts'
 import { configuredSelection, selectedFiles, type ScannerSelection } from './modules/selection.ts'
 import type {
@@ -12,6 +10,8 @@ import type {
 } from './modules/inventory.ts'
 import { officialScannerCatalog } from './modules/official-catalog.ts'
 import { discoverScanners } from './modules/discovery.ts'
+import { importScanner } from './import-scanner.ts'
+import { scanInThread } from './scan-thread.ts'
 import { compileWatchPatterns } from './watch-patterns.ts'
 
 export class ScannerFailure extends Error {
@@ -59,35 +59,20 @@ export interface ScanBatch {
  * include list names less the ones the global exclusions and then its own name.
  */
 export interface ConfiguredPlugin extends ScannerSelection {
-  plugin: ScannerPlugin
+  /** What the registry asks a scanner for. Readiness checks and code outlines call `importScanner` themselves. */
+  plugin: Pick<ScannerPlugin, 'id' | 'scan' | 'listSourceFiles'>
   settings?: ScannerSettings
 }
 
-
-function scannerPlugin(value: unknown, expectedId: string): ScannerPlugin {
-  if (value === null || typeof value !== 'object') {
-    throw new Error(`scanner ${expectedId} must export one default ScannerPlugin object`)
-  }
-  const candidate = value as Partial<ScannerPlugin>
-  if (candidate.id !== expectedId) {
-    throw new Error(`scanner ${expectedId} default export has id ${String(candidate.id)}`)
-  }
-  if (typeof candidate.scan !== 'function') throw new Error(`scanner ${expectedId} must export a scan function`)
-  return candidate as ScannerPlugin
-}
-
-export async function importScanner(entry: string, id: string): Promise<ScannerPlugin> {
-  const module: unknown = await import(pathToFileURL(entry).href)
-  const exported = module as { default?: unknown }
-  return scannerPlugin(exported.default, id)
-}
-
-/** A found scanner ready to run in this project, for scans and readiness checks alike. */
-export async function configuredPlugin(module: FoundScannerModule, config: GromaConfig): Promise<ConfiguredPlugin> {
+/** A scanner as the registry runs it: every scan in a thread of its own, its list of source files in this one. */
+function threadedScanner({ entry, id }: FoundScannerModule): ConfiguredPlugin['plugin'] {
   return {
-    plugin: await importScanner(module.entry, module.id),
-    ...(module.settings === undefined ? {} : { settings: module.settings }),
-    ...configuredSelection(config, module.id),
+    id,
+    scan: (root, settings, files, context = {}) => scanInThread({ entry, id, root, settings, files }, context),
+    async listSourceFiles(root, settings, candidates) {
+      const scanner = await importScanner(entry, id)
+      return await scanner.listSourceFiles?.(root, settings, candidates) ?? []
+    },
   }
 }
 
@@ -151,12 +136,11 @@ export async function loadScannerRegistry(
   const proposal = found.some(module => module.discovery?.compatibility)
     ? await discoverScanners(repositoryRoot, options) : undefined
   const blocked = new Set(proposal?.recommendations.filter(item => item.status === 'incompatible').map(item => item.id))
-  const scanners = await Promise.all(found.filter(module => !blocked.has(module.id)).map(module =>
-    configuredPlugin(module, config).catch((error: unknown): ConfiguredPlugin => ({
-      // A failed import reads no file, so no change triggers it. Retry/settings reload the registry.
-      plugin: { id: module.id, async scan() { throw error } },
-      included: () => false, excluded: () => false,
-    }))))
+  const scanners = found.filter(module => !blocked.has(module.id)).map((module): ConfiguredPlugin => ({
+    plugin: threadedScanner(module),
+    ...(module.settings === undefined ? {} : { settings: module.settings }),
+    ...configuredSelection(config, module.id),
+  }))
   const registry = createScannerRegistry(scanners, config.useGitignore ?? true)
   const discovery = compileWatchPatterns([
     ...officialScannerCatalog.flatMap(scanner => scanner.rules.flatMap(rule => rule.files)),

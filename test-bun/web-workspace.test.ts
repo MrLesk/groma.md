@@ -57,7 +57,6 @@ async function addCodeComponent(
     parent: 'app',
     name: containerId,
     overview: 'Service container.',
-    status: 'stable',
   }))
   const compPath = architectureElementPath({ root: 'groma', kind: 'component', id: componentId, parentSourceFilename: contPath })
   await writeDocument(repoRoot, compPath, renderArchitectureDocument({
@@ -66,7 +65,6 @@ async function addCodeComponent(
     parent: containerId,
     name,
     overview: `${name} implementation.`,
-    status: 'stable',
     code: [{ scanner: 'typescript', file: relFile }],
   }))
   await GromaFileSystem.open(repoRoot).refreshIndex()

@@ -21,7 +21,8 @@ async function streamHostedEvents(
 ): Promise<boolean> {
   const url = new URL(`${baseUrl.replace(/\/$/, '')}/events`)
   url.searchParams.set('root', repositoryRoot)
-  const response = await fetch(url, { headers: authHeaders(token), signal })
+  // A quiet board can go hours without an event. Closing the watch aborts the request.
+  const response = await fetch(url, { headers: authHeaders(token), signal, timeout: false })
   if (!response.ok || !response.body) return false
   const reader = response.body.getReader()
   const decoder = new TextDecoder()

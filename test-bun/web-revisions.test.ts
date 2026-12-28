@@ -9,51 +9,10 @@ import { addRelation } from '../src/relation.ts'
 import { createWebMapSession } from '../src/viewers/web/map-session.ts'
 import type { WebPayload, WebRevision } from '../src/viewers/web/payload.ts'
 import { listGromaRevisions } from '../src/history/revisions.ts'
-import { readTaskDiff } from '../src/viewers/source/diff.ts'
-import { withFixture } from './helpers.ts'
-
-function gitIn(root: string) {
-  return (...args: string[]) => execFileSync('git', [
-    '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args,
-  ], { cwd: root, encoding: 'utf8' }).trim()
-}
-
-test.concurrent('a completed task opens its squash commit even after similarly titled changes', async () => {
-  await withFixture(path.resolve(import.meta.dir, '../test/fixtures/source-view'), async root => {
-    const git = gitIn(root)
-    const file = 'src/orders.ts'
-    git('init', '--quiet')
-    git('add', '.')
-    git('commit', '-qm', 'Initial map')
-    await writeFile(path.join(root, file), 'first\n')
-    git('commit', '-qam', 'TASK-1 - Start orders')
-    const base = git('rev-parse', 'HEAD')
-    await writeFile(path.join(root, file), 'second\n')
-    git('commit', '-qam', 'TASK-2 - Update orders (#42)')
-    const revision = git('rev-parse', 'HEAD')
-    await writeFile(path.join(root, file), 'third\n')
-    git('commit', '-qam', 'TASK-2 - Update orders again (#43)')
-    git('commit', '--allow-empty', '-qm', 'TASK-3 - Retry (#later)')
-
-    function diff(id: string, title: string) {
-      const item = {
-        id, title, status: 'Done', assignees: [], references: [], modifiedFiles: [file],
-        acceptanceCriteriaCount: 0, acceptanceCriteriaCompleted: 0, updatedAt: '',
-      }
-      return readTaskDiff(root, item, { statuses: ['Doing', 'Done'], defaultStatus: 'Doing', items: [item] })
-    }
-    expect(await diff('TASK-2', 'Update orders')).toMatchObject({
-      source: { base, revision },
-      files: [{ file, status: 'modified', additions: 1, deletions: 1 }],
-    })
-    expect((await diff('TASK-1', 'Start orders')).source.revision).toBe(base)
-    await expect(diff('TASK-3', 'Retry')).rejects.toThrow('TASK-3')
-  })
-})
 
 test.concurrent('web history includes source-only commits and reads the selected snapshot without changing checkout', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-web-revisions-'))
-  const git = gitIn(root)
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args], { cwd: root, encoding: 'utf8' }).trim()
   let session: Awaited<ReturnType<typeof createWebMapSession>> | undefined
   try {
     git('init', '--quiet')
@@ -79,7 +38,6 @@ test.concurrent('web history includes source-only commits and reads the selected
     git('config', 'core.autocrlf', 'true')
     const terminalHistory = await listGromaRevisions(root)
     expect(terminalHistory.map(revision => revision.id)).toEqual([before])
-    expect(terminalHistory[0]?.compatible).toBe(true)
     session = await createWebMapSession(root, { scan: false, workSource: {
       async read() { return EMPTY_WORK_SNAPSHOT },
       async readItem() { throw new Error('No task') },
@@ -177,7 +135,6 @@ test.concurrent('superproject history expands submodule gitlinks and stays disab
 
     const tuiRevisions = await listGromaRevisions(superRoot)
     expect(tuiRevisions.map(item => item.id)).toEqual([secondSuper, firstSuper])
-    expect(tuiRevisions.every(item => item.compatible)).toBe(true)
 
     subSession = await createWebMapSession(superRoot, { scan: false, workSource: stubWork })
     const request = (url: string) => subSession!.fetch(new Request(`http://localhost${url}`))

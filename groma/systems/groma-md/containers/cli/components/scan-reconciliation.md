@@ -15,6 +15,7 @@ groma:
       file: src/scan-reconciler.ts
     - scanner: typescript
       file: src/scan-component-naming.ts
+      symbol: componentNames
     - scanner: typescript
       file: src/scan-source-units.ts
       symbol: sourceUnitGroups

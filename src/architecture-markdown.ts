@@ -77,6 +77,11 @@ export function tableHeaderNames(table: MarkdownElement): string[] {
   return (cells ?? []).map(cell => nodeText(cell).trim())
 }
 
+/**
+ * The document or source file a link in a record leads to, or null when it leads to a URL or nowhere. A target
+ * that starts with a slash begins at the bundle root, the folder every record's file name starts with. Any other
+ * target begins at the folder of the record.
+ */
 export function relationshipTargetFilename(sourceFilename: string, href: unknown): string | null {
   if (typeof href !== 'string') return null
   let decodedHref: string
@@ -87,10 +92,11 @@ export function relationshipTargetFilename(sourceFilename: string, href: unknown
   }
   if (
     decodedHref.length === 0
-    || path.posix.isAbsolute(decodedHref)
+    || decodedHref.startsWith('//')
     || /^[a-z][a-z\d+.-]*:/i.test(decodedHref)
   ) return null
-  return path.posix.normalize(path.posix.join(path.posix.dirname(sourceFilename), decodedHref))
+  const base = decodedHref.startsWith('/') ? sourceFilename.split('/')[0]! : path.posix.dirname(sourceFilename)
+  return path.posix.join(base, decodedHref)
 }
 
 /**

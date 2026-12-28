@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { selectByTags, type TagFocus } from '../src/tag-selection.ts'
-import type { AnnotatedElement, ArchitectureGraph, C4Kind } from '../src/types.ts'
+import type { AnnotatedArchitectureModel, AnnotatedElement, C4Kind } from '../src/types.ts'
 import { readView, writeView } from '../src/viewers/web/url.ts'
 
 function element(id: string, kind: C4Kind, parent: string | null, tags?: string[]): AnnotatedElement {
@@ -11,8 +11,9 @@ function element(id: string, kind: C4Kind, parent: string | null, tags?: string[
 }
 
 /** Orders inherits payments from its container. Only cart belongs to the group. */
-function shop(): ArchitectureGraph {
+function shop(): AnnotatedArchitectureModel {
   return {
+    drafts: [],
     elements: [
       element('shop', 'system', null),
       element('api', 'container', 'shop', ['payments']),

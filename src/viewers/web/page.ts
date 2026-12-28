@@ -19,11 +19,16 @@ import { AUTO_THEME, shownTheme, type ThemeDefinition } from '../../themes/defin
 import { cssBlock, webFontFamily } from './atoms/theme.ts'
 import { addDialogCss } from './chrome/add.ts'
 import { creditsControl, creditsCss } from './chrome/credits.ts'
-import { editorCss } from './editing/gestures.ts'
 import { emptyState, emptyStateCss } from './chrome/empty.ts'
 import { mapDebugCss } from './chrome/map-debug.ts'
 import { mapViewControl, mapViewCss } from './chrome/map-view.ts'
 import { c4FilterControl, c4FilterCss } from './chrome/c4-filter.ts'
+import { draftListCss } from './draft/list.ts'
+import { miniatureCss } from './draft/miniature.ts'
+import { draftPaneCss } from './draft/pane.ts'
+import { draftTreeCss } from './draft/tree.ts'
+import { drawingCss } from './drawing/control.ts'
+import { TOOLS } from './drawing/tools.ts'
 import { tagFocusCss } from './tags/tag-focus.ts'
 import { tagListCss } from './tags/tag-list.ts'
 import { choiceFieldCss } from './organisms/choice-field.ts'
@@ -150,18 +155,20 @@ const style = `
   #theme .theme-option { display: flex; align-items: center; gap: 8px; cursor: pointer; }
   #settings-menu #theme .theme-menu { background: var(--paper); top: 0; right: calc(100% + 8px); width: 160px; }
   #theme .theme-chevron { width: 6px; height: 6px; flex: none; margin-left: 3px; border-left: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(45deg); }
-  #help { position: relative; --popover-width: 640px; }
+  #help { position: relative; --popover-width: 900px; }
+  @media (max-width: 1040px) { #help { --popover-width: 640px; } }
   #help summary { list-style: none; }
   #help summary::-webkit-details-marker { display: none; }
   #help .help-panel {
     padding: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    max-height: none;
+    grid-template-columns: minmax(280px, 1fr) 2fr;
+    max-height: calc(100vh - 90px);
   }
-  #help .help-shortcuts { border-left: 1px solid var(--hairline); }
-  #help section { padding: 10px 14px; }
-  #help section + section { border-top: 1px solid var(--hairline); }
+  /* Two columns where there is room for both. */
+  #help .help-shortcuts { columns: 2 280px; column-gap: 0; column-rule: 1px solid var(--hairline); border-left: 1px solid var(--hairline); }
+  #help section { break-inside: avoid; padding: 10px 14px; }
+  #help section:not(:last-child) { border-bottom: 1px solid var(--hairline); }
   #help p { margin: 0; line-height: 1.6; white-space: normal; }
   #help p + p { margin-top: 8px; }
   #help h2 { margin: 0 0 6px; color: var(--muted); font-size: 9px; font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; }
@@ -228,6 +235,7 @@ const style = `
   #details ul { margin: 0; padding: 0; list-style: none; }
   #details li { margin: 0 0 6px; }
   #details .relationships li { margin: 0; }
+  #details .note { color: var(--muted); font-size: 11px; line-height: 1.45; }
   #details .criterion-check { color: var(--accent-text); display: inline-block; font-size: 16px; font-weight: 800; line-height: 1; vertical-align: -1px; }
   #details .tabs { margin: 0 0 8px; border: 1px solid var(--hairline); border-radius: var(--control-radius); overflow: hidden; }
   #details .tabs.controls button { flex: 1; border: 0; border-radius: 0; }
@@ -258,7 +266,7 @@ const style = `
   #zoom-in, #zoom-out { justify-content: center; font-size: 12px; line-height: 1.2; }
   .control-glyph { display: block; transform-origin: center; }
   /* A bar placed from the window sets --window-inset to the chrome inset it has to add. */
-  body #work, body #map-toolbar, body #changes {
+  body #work, body #map-toolbar, body #changes, body #draw-space {
     left: calc(var(--hierarchy-inset) + var(--window-inset, 0px) + 24px);
     right: calc(var(--details-inset) + var(--window-inset, 0px) + 24px);
     max-width: calc(100% - var(--hierarchy-inset) - var(--details-inset) - 2 * var(--window-inset, 0px) - 48px);
@@ -311,8 +319,8 @@ const style = `
   }
 ${floatingBarCss}${chromeCss}${anchoredPopoverCss}${creditsCss}${motionCss}${revisionCss}${searchCss}${highlightCss}${sourceCss}${fileDiffCss}${taskDiffCss}${comparisonDetailsCss}${hierarchyComparisonCss}${comparisonControlCss}${backlogMarkCss}${workBadgeCss}${workDetailsCss}${flowRowCss}${mapCss}${pinsCss}${workCss}${tipCss}${projectEditorCss}
 ${emptyStateCss}
-${addDialogCss}${editorCss}
-${relationshipCardCss}${selectionDetailsCss}${writeFormCss}${writeViewCss}${factRowCss}${tagsFieldCss}${mapDebugCss}${detailsPanelCss}${tagFocusCss}${tagListCss}${mapViewCss}${c4FilterCss}${choiceFieldCss}${colorSwatchesCss}${iconPickerCss}${glyphCss}${mobileMapCss}`
+${addDialogCss}
+${relationshipCardCss}${selectionDetailsCss}${writeFormCss}${writeViewCss}${factRowCss}${tagsFieldCss}${mapDebugCss}${detailsPanelCss}${draftListCss}${miniatureCss}${draftPaneCss}${draftTreeCss}${drawingCss}${tagFocusCss}${tagListCss}${mapViewCss}${c4FilterCss}${choiceFieldCss}${colorSwatchesCss}${iconPickerCss}${glyphCss}${mobileMapCss}`
 
 function legend(): string {
   return legendKinds.map(line => {
@@ -347,7 +355,7 @@ function themeControl(themes: readonly ThemeDefinition[]): string {
 function helpControl(backlogSearch: boolean): string {
   const guide = '<div><section><h2>Reading the map</h2>'
     + '<p>Islands are systems, slabs are containers, and buildings are components. Round buildings are actors; pills are external systems. Hatched zones group components.</p>'
-    + '<p>Solid means existing; dashed means draft. Arrows show relationships from source to target.</p></section>'
+    + '<p>Solid means existing; dashed means draft. An approved draft stands on a solid foundation. Arrows show relationships from source to target.</p></section>'
     + '<section><h2>Building sizes</h2>'
     + '<p><strong>Floors:</strong> source files, grouped into 1–5 floors.<br><strong>Height:</strong> lines of code.<br><strong>Width:</strong> files that depend on it.<br><strong>Depth:</strong> files it depends on.<br><strong>Patterns:</strong> file extensions.</p>'
     + '<p>Sizes are relative to the project. Shared floors use the largest measurements; lower floors widen to support those above.</p></section>'
@@ -367,6 +375,12 @@ function helpControl(backlogSearch: boolean): string {
       ['Preview result', `${key('↑')} ${key('↓')}`],
       ['Open result', key('Enter')],
       ['Cancel search', key('Esc')],
+    ]],
+    ['Draw', [
+      ...TOOLS.map(({ label, key: letter }): [string, string] => [label, key(letter)]),
+      ['Delete selection', key('Delete')],
+      ['Undo', `${key('Cmd/Ctrl')} ${key('Z')}`],
+      ['Redo', `${key('Cmd/Ctrl')} ${key('Shift')} ${key('Z')}`],
     ]],
     ['View', [['Tags', key('T')], ['Map only', key('F1')], ['Layers', key('F2')], ['Map debug', key('F3')]]],
     ['In layers', [['Orbit', 'Drag'], ['Pan', `${key('Shift')} + drag`]]],
@@ -444,7 +458,7 @@ export function renderPage(payload: WebBootPayload, url?: URL): string {
     + `<div class="header-actions">${projectReviewControl}<div id="map-controls" class="controls" aria-label="Map controls"><button id="fit" aria-label="Fit map">${fitIcon}<span>Fit</span></button><button id="zoom-out" aria-label="Zoom out"><span class="control-glyph">−</span></button><span id="zoom" aria-live="polite"></span><button id="zoom-in" aria-label="Zoom in"><span class="control-glyph">+</span></button></div><div class="header-utilities">${settingsControl(themeControl(payload.themes))}${helpControl(url !== undefined && backlogOwnsSearch(url))}${creditsControl(infoIcon, lockup)}</div></div>`
     + '</header>'
     + `<nav id="hierarchy" aria-label="Hierarchy"><div id="hierarchy-title"><span class="pane-label">Hierarchy</span>${writable ? '<button id="add" type="button" aria-label="Add">+</button>' : ''}<button id="hierarchy-toggle" type="button" aria-controls="hierarchy-content">${hierarchyIcon}</button></div><div id="hierarchy-content"><div id="flows"></div><div id="tree"></div><div id="legend">${legend()}</div></div></nav>`
-    + `<div id="map" role="tabpanel" aria-label="Architecture map"></div><div id="map-toolbar">${mapViewControl()}<div id="tag-control" role="group" aria-label="Tag focus" hidden></div></div>${c4FilterControl()}`
+    + `<div id="map" role="tabpanel" aria-label="Architecture map"></div><div id="map-toolbar">${mapViewControl()}<div id="draft-control" role="group" aria-label="Drafts" hidden></div><div id="tag-control" role="group" aria-label="Tag focus" hidden></div></div>${c4FilterControl()}`
     + emptyState(payload)
     + `<div id="details-dock"><aside id="details" aria-label="Details"><div class="details-controls"><button id="details-expand" aria-label="Expand details" title="Expand details" aria-expanded="false">${expandIcon}${collapseIcon}</button><button id="details-close" aria-label="Close details">${closeIcon}</button></div><p class="meta"></p><h1></h1><nav class="controls tabs"></nav><div class="body"></div></aside></div>`
     + `<script type="application/json" id="world">${json}</script>`

@@ -9,9 +9,8 @@ import { buildArchitectureModel } from '../src/architecture-model.ts'
 import { writes } from '../src/authoring.ts'
 import { elementOnPath, flowRouteIds, flowsThrough } from '../src/viewers/flows.ts'
 import { inspectDetails } from '../src/viewers/web/organisms/details.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { MarkdownNode } from '../src/types.ts'
-import { withFixture } from './helpers.ts'
+import { sheetScene, withFixture } from './helpers.ts'
 
 const fixture = path.resolve(import.meta.dir, '../test/fixtures/flows')
 

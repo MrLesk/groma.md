@@ -51,9 +51,10 @@ async function withFakeBacklog(root: string, version: string, script: string, av
   return JSON.parse(stdout)
 }
 
-async function project(): Promise<string> {
+/** A project that lists no plugins. `flows` has scanned components; `empty-project` has none, so its setup is unfinished. */
+async function project(fixture: 'flows' | 'empty-project' = 'flows'): Promise<string> {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-work-selection-'))
-  await cp(path.resolve(import.meta.dir, '../test/fixtures/flows'), root, { recursive: true })
+  await cp(path.resolve(import.meta.dir, '../test/fixtures', fixture), root, { recursive: true })
   await writeGromaConfig(root, { scanners: [], workSources: [] })
   return root
 }
@@ -94,6 +95,33 @@ test.concurrent('embedded setup uses the host version without a separate Backlog
       result.older = (await pluginPresence(root))[0].present
     `, false)
     expect(result).toEqual({ included: true, sources: [{ id: 'backlog', version: '1.57.4' }], ready: true, older: false })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test.concurrent('only the hosted task stream can wait indefinitely and closing its watch cancels it', async () => {
+  const root = await project()
+  try {
+    const result = await withFakeBacklog(root, '', `
+      process.env.GROMA_WORK_URL = 'http://127.0.0.1:6420/api/internal/groma-work'
+      globalThis.fetch = async (url, options) => {
+        if (url.pathname.endsWith('/events')) {
+          result.streamTimeout = options.timeout
+          options.signal.addEventListener('abort', () => { result.closed = true })
+          return new Response('data: change\\n\\n')
+        }
+        result.readTimeout = options.timeout
+        return Response.json({ items: [] })
+      }
+      const session = await workSourceSession(root)
+      await session.read()
+      const change = Promise.withResolvers()
+      const watch = session.watch(change.resolve)
+      await change.promise
+      await watch.close()
+    `, false)
+    expect(result.streamTimeout).toBe(false)
+    expect(result.readTimeout).not.toBe(false)
+    expect(result.closed).toBe(true)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
@@ -192,7 +220,7 @@ test.concurrent('groma init reports a failed Backlog initialization when config.
 })
 
 test.concurrent('with the Backlog.md CLI installed, groma init adds Backlog.md without asking, then initializes it', async () => {
-  const root = await project()
+  const root = await project('empty-project')
   const steps: string[] = []
   try {
     const { asked, errors } = await runWizard(root, {
@@ -209,7 +237,7 @@ test.concurrent('with the Backlog.md CLI installed, groma init adds Backlog.md w
 })
 
 test.concurrent('without the Backlog.md CLI, groma init offers to install it and adds nothing when declined', async () => {
-  const root = await project()
+  const root = await project('empty-project')
   let added = 0
   try {
     const { asked } = await runWizard(root, { backlogAvailable: () => false, addBacklog: async () => { added++ } }, false)
@@ -219,7 +247,7 @@ test.concurrent('without the Backlog.md CLI, groma init offers to install it and
 })
 
 test.concurrent('groma init reports a Backlog.md that cannot be added and continues without initializing it', async () => {
-  const root = await project()
+  const root = await project('empty-project')
   let initialized = 0
   try {
     const { errors, outcome } = await runWizard(root, {
@@ -231,6 +259,17 @@ test.concurrent('groma init reports a Backlog.md that cannot be added and contin
     expect(initialized).toBe(0)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
+
+for (const installed of [true, false]) {
+  test.concurrent(`groma init adds no Backlog.md to a scanned project when its CLI is ${installed ? 'installed' : 'missing'}`, async () => {
+    const root = await project()
+    let added = 0
+    try {
+      const { asked, outcome } = await runWizard(root, { backlogAvailable: () => installed, addBacklog: async () => { added++ } }, true)
+      expect({ added, asked, outcome }).toEqual({ added: 0, asked: [], outcome: 'completed' })
+    } finally { await rm(root, { recursive: true, force: true }) }
+  })
+}
 
 
 test.concurrent('reading old settings preserves their choices and saving them registers Backlog once', async () => {
