@@ -29,6 +29,8 @@ groma:
       file: plugins/scanners/csharp/dotnet/ProjectFile.cs
     - scanner: csharp
       file: plugins/scanners/csharp/dotnet/ProjectGraph.cs
+    - scanner: csharp
+      file: plugins/scanners/csharp/dotnet/RazorTemplate.cs
   color: violet
   icon: code
 description: Loads C# projects into Roslyn and collects declarations and operations

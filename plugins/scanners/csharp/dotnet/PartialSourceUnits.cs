@@ -16,7 +16,7 @@ internal static class PartialSourceUnits
         Dictionary<INamedTypeSymbol, List<string>> declarations = new(SymbolEqualityComparer.Default);
         foreach (SyntaxTree tree in compilation.SyntaxTrees)
         {
-            if (!graph.Analyzes(project, tree.FilePath)) continue;
+            if (!graph.Analyzes(project, tree.FilePath) || RazorTemplate.IsTemplate(tree.FilePath)) continue;
             MemberDeclarationSyntax[] types = [.. SourceOutline.TopLevel(tree.GetCompilationUnitRoot(token).Members)];
             if (types.Length != 1 || types[0] is not ClassDeclarationSyntax declaration
                 || !declaration.Modifiers.Any(SyntaxKind.PartialKeyword)) continue;
