@@ -84,6 +84,9 @@ A source file that several projects compile belongs to each of them. It is
 analyzed once, in the context of the first project by path. Invalid syntax fails
 a scan. Missing external types produce warnings located by file and line, while
 local declarations and supported operations remain available.
+If Roslyn supplies no symbol for a named type, the scanner reports
+`CSHARP_UNBOUND_TYPE` at its declaration. It keeps the file and other evidence
+and omits the type whose full identity it cannot establish.
 
 ## Evidence
 
