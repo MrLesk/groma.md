@@ -55,7 +55,7 @@ jobs:
           - uses: ./.github/actions/setup-swift
           - uses: dart-lang/setup-dart@v1.8.1
             with:
-              sdk: '3.13.6'
+              sdk: '3.14.5'
               # Swift's Windows setup exports its own action path; Dart analysis still runs below.
               problem-matcher: false
           - uses: actions/setup-java@v6.1.0
@@ -170,7 +170,7 @@ jobs:
               bun-version: ${{ env.BUN_VERSION }}
           - uses: dart-lang/setup-dart@v1.8.1
             with:
-              sdk: '3.13.6'
+              sdk: '3.14.5'
               # Swift's Windows setup exports its own action path; Dart analysis still runs below.
               problem-matcher: false
           - uses: actions/setup-java@v6.1.0
