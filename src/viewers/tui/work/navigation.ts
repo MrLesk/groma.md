@@ -1,6 +1,6 @@
 import type { ViewerAction, ViewerState } from '../navigation.ts'
 import type { TerminalViewModel } from '../model.ts'
-import { foldWorkStatus, initialWorkFocus, moveWorkFocus, selectedWorkItem, toggleShownStatus, workRowId, workRows, workRowSelection } from './model.ts'
+import { closeWork, foldWorkStatus, initialWorkFocus, moveWorkFocus, selectedWorkItem, toggleShownStatus, workRowId, workRows, workRowSelection } from './model.ts'
 import { reduceDetailsNavigation } from '../navigation-details.ts'
 
 /** Both task lists open the same record and map attention. */
@@ -80,21 +80,6 @@ function reduceWorkDetails(world: TerminalViewModel, current: ViewerState, actio
 }
 
 function closeWorkMode(current: ViewerState, action: ViewerAction): ViewerState | undefined {
-  const work = current.work!
-  if (action === 'dismiss' && current.keys) return { ...current, keys: false, focus: 'architecture', detailsScroll: 0 }
   if (action === 'dismiss' && current.diffView !== undefined) return { ...current, diffView: undefined, detailsScroll: 0 }
-  if (action === 'dismiss' || action === 'toggle-work') {
-    return {
-      ...current,
-      work: undefined,
-      workList: { shown: work.shown, expanded: work.expanded },
-      focus: 'architecture',
-      panes: work.before.panes,
-      detailsScroll: work.before.detailsScroll,
-      actionCursor: work.before.actionCursor,
-      taskRecord: undefined,
-      diffView: undefined,
-    }
-  }
-  return undefined
+  return action === 'dismiss' || action === 'toggle-work' ? { ...closeWork(current), focus: 'architecture' } : undefined
 }

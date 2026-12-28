@@ -1,6 +1,7 @@
 import type { C4Kind } from './types.ts'
 
-export const OKF_VERSION = '0.2'
+/** The version a new bundle declares. Groma reads a bundle whatever version its index declares. */
+export const OKF_VERSION = '0.3'
 export const GROMA_PROJECT_TYPE = 'Groma Project'
 export const GROMA_PROFILE = 'architecture'
 export const DRAFT_TYPE = 'Draft'
@@ -64,30 +65,21 @@ export function c4Kind(type: unknown): C4Kind | undefined {
   return typeof type === 'string' ? kindByType.get(type) : undefined
 }
 
+/**
+ * OKF does not count Markdown without a type, such as a README, as a concept, so readers leave it out.
+ * Groma metadata marks a Groma record that lost its type. It still counts, so that requireConceptType
+ * reports it. Left out, it would disappear from the map unnoticed.
+ */
+export function isConcept(frontmatter: Record<string, unknown>): boolean {
+  const { type, groma } = frontmatter
+  return groma !== undefined || (typeof type === 'string' && type.trim() !== '')
+}
+
 export function requireConceptType(
   frontmatter: Record<string, unknown>,
   sourceFilename: string,
 ): string {
   return requireNonEmptyString(frontmatter.type, sourceFilename, 'type')
-}
-
-export function requireBundleIndex(
-  frontmatter: Record<string, unknown>,
-  sourceFilename: string,
-): void {
-  const fields = Object.keys(frontmatter)
-  if (fields.length !== 1 || fields[0] !== 'okf_version') {
-    throw new GromaProfileError(
-      sourceFilename,
-      'root index frontmatter must contain only okf_version',
-    )
-  }
-  if (frontmatter.okf_version !== OKF_VERSION) {
-    throw new GromaProfileError(
-      sourceFilename,
-      `okf_version must be "${OKF_VERSION}"`,
-    )
-  }
 }
 
 export interface GromaProjectMetadata {

@@ -5,7 +5,7 @@ and a small project under `project/`. The scanner inventories direct `.js` files
 under `src/`; it does not parse JavaScript or claim to discover collaborations.
 Groma interprets its observations and owns architecture Markdown.
 
-The example imports the published `@groma/scanner@0.1.0` contract.
+The example imports the published `@groma/scanner@0.2.5` contract.
 Do not publish the example's placeholder name.
 
 ```sh

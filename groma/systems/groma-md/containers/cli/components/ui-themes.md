@@ -18,6 +18,9 @@ groma:
       file: src/themes/bundled.ts
     - scanner: typescript
       file: src/themes/management.ts
+    - scanner: typescript
+      file: src/themes/mix.ts
+      symbol: mixColour
   color: pink
   icon: palette
 description: Defines, loads and manages the UI themes a project enables

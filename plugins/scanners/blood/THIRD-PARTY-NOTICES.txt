@@ -1,0 +1,41 @@
+The Blood grammar comes from Anomaly's Blood v0.0.24.
+https://github.com/anomalyco/blood/tree/41b020de0f8213cccfbd1d538d937ca0eb4b9c1a/editors/tree-sitter
+
+Groma's assets/blood-syntax.patch recognizes adjacent tagged strings,
+Migration records and line-leading negative numbers in match arms.
+From that revision's editors/tree-sitter directory, use
+Tree-sitter CLI 0.27.3 with WASI SDK 34.0 and Binaryen 132 to rebuild the
+packaged grammar.
+
+    git apply /path/to/plugins/scanners/blood/assets/blood-syntax.patch
+    tree-sitter generate
+    tree-sitter build --wasm
+    tree-sitter test
+    shasum -a 256 tree-sitter-blood.wasm
+
+Copy tree-sitter-blood.wasm into plugins/scanners/blood/assets/.
+SHA-256 905c3bd14b12b7d1edb943eea471a196ac1ec2b18ed08d104b81a7d8a8b16489
+
+The web-tree-sitter runtime license ships in tree-sitter.LICENSE.
+
+MIT License
+
+Copyright (c) 2026 Anomaly
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

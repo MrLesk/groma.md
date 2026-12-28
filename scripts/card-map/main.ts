@@ -26,7 +26,7 @@ import { parseArgs } from 'node:util'
 import { createCliRenderer, type ThemeMode } from '@opentui/core'
 
 import { loadAnnotatedArchitecture } from '../../src/core.ts'
-import { sheetScene } from '../../src/sheet/scene.ts'
+import { placeMap } from '../../src/sheet/drafts/lay.ts'
 import { paintDepth } from './paint/paint.ts'
 import { PALETTE } from './paint/palette.ts'
 import { placeDepth } from './place/depth.ts'
@@ -41,7 +41,7 @@ const THEME_WAIT_MS = 250
 
 async function loadSource(): Promise<MapSource> {
   const model = await loadAnnotatedArchitecture(process.cwd())
-  return { ...model, sheet: sheetScene(model) }
+  return { ...model, sheet: placeMap(model) }
 }
 
 function themeOption(value: string | undefined): ThemeMode | undefined {

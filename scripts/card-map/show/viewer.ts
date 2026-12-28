@@ -11,8 +11,8 @@
 import { FrameBufferRenderable, RGBA, TextAttributes } from '@opentui/core'
 import type { CliRenderer, KeyEvent, ThemeMode } from '@opentui/core'
 
-import type { MapDirection } from '../../../src/viewers/tui/navigation.ts'
 import type { Point } from '../../../src/types.ts'
+import type { MapDirection } from '../../../src/viewers/tui/map/stops.ts'
 import { paintDepth } from '../paint/paint.ts'
 import { PALETTE } from '../paint/palette.ts'
 import { placeDepth } from '../place/depth.ts'

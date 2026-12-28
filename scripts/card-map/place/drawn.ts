@@ -6,9 +6,9 @@
  * card, and the buildings that stand on islands. A container depth opens that one container: its groups and
  * components are drawn too, and everything else stays as at the root.
  *
- * `sheetShapes` in src/viewers/tui/projection-sheet.ts answers the same question for the plan `groma view` draws.
- * It is private to that plan and sizes each box for the plan's text; the card map keeps the sheet rectangle and
- * the element of each shape instead, so the two do not share code.
+ * `partsOf` in src/viewers/tui/map/layout/parts.ts answers the same question for `groma view`. There a zoom opens
+ * every container at once and may write components as lists of names; the card map opens one container and draws
+ * every component as a card, so the two do not share code.
  */
 import { centredRect } from '../../../src/sheet/grid.ts'
 import { CONTAINER_FONT, GROUP_FONT, ISLAND_FONT, labelBand } from '../../../src/sheet/measure.ts'

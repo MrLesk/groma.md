@@ -1,6 +1,5 @@
 import { renderFrontmatter } from 'comark/render'
 
-import { freeId } from './architecture-model.ts'
 import { checkEdit, type EditValues } from './authoring-conflict.ts'
 import type { StructuralResult } from './curate.ts'
 import { elementLink } from './element-links.ts'
@@ -9,6 +8,7 @@ import { GromaFileSystem } from './groma-filesystem.ts'
 import {
   parsedDocument,
   readDocument,
+  recordText,
   removeDocument,
   type MeaningChanges,
   withMeaning,
@@ -16,12 +16,14 @@ import {
 } from './markdown-emitter.ts'
 import { kebabCase, requireText } from './naming.ts'
 import { GROUP_TYPE } from './okf-profile.ts'
+import { freeId } from './record-ids.ts'
 import type {
   ArchitectureDocument,
   ArchitectureElement,
   ArchitectureGroup,
   ArchitectureModel,
   ArchitectureRecords,
+  PlannedPart,
 } from './types.ts'
 
 /** What a group write reads: the stored documents, the elements their links name, and the groups they resolve to. */
@@ -76,7 +78,7 @@ export async function leavingWrites(context: GroupContext, componentIds: readonl
   return Promise.all(left.map(async group => ({
     sourceFilename: group.sourceFilename,
     source: withMembers(
-      await readDocument(context.repositoryRoot, group.sourceFilename),
+      await recordText(context.repositoryRoot, context.records.groups.find(record => record.sourceFilename === group.sourceFilename)!),
       group.sourceFilename,
       membersOf(context, group).filter(member => !leaving.has(member.id)),
     ),
@@ -167,6 +169,27 @@ function groupTitled(context: GroupContext, title: string, containerId: string |
     && membersOf(context, group).some(member => member.parentId === containerId))
 }
 
+/** The record of a new group: its wording and look, and the components it lists. */
+function newGroupRecord(
+  repositoryRoot: string,
+  { id, title, overview = '', ...meaning }: { id: string; title: string } & Pick<GroupMeaning, 'description' | 'overview' | 'addTags' | 'color' | 'icon'>,
+  members: readonly ArchitectureElement[],
+): GroupWrite {
+  const sourceFilename = GromaFileSystem.open(repositoryRoot).sourceFilename(`groups/${id}.md`)
+  const prose = overview.trim() === '' ? '' : `\n${overview.trim()}\n`
+  const source = withMeaning(`---\n${renderFrontmatter({ type: GROUP_TYPE, title, groma: { id } })}\n---\n${prose}`, meaning)
+  return { sourceFilename, source: withMembers(source, sourceFilename, members) }
+}
+
+/** Creates the group that a draft planned, when the first of its components is built. Its id was free when the draft planned it. */
+export async function createPlannedGroup(
+  context: GroupContext, { id, title, description, overview, tags, color, icon }: PlannedPart, member: ArchitectureElement,
+): Promise<string> {
+  const record = newGroupRecord(context.repositoryRoot, { id, title, description, overview, addTags: tags?.join(','), color, icon }, [member])
+  await writeGroups(context, [record])
+  return record.sourceFilename
+}
+
 /** What grouping components writes: the record it creates, and the records it changes. */
 interface Grouping {
   id: string
@@ -195,15 +218,7 @@ async function groupingWrites(context: GroupContext, input: AddGroupInput, newId
     return { id: existing.id, created: [], changed: await joiningWrites(context, existing, members), members }
   }
   const id = newId ?? freeId(context.records, context.model, `${containerId}-${title}`)
-  const sourceFilename = GromaFileSystem.open(context.repositoryRoot).sourceFilename(`groups/${id}.md`)
-  const frontmatter = renderFrontmatter({
-    type: GROUP_TYPE,
-    title,
-    ...(input.description === undefined ? {} : { description: input.description }),
-    groma: { id },
-  })
-  const prose = input.overview === undefined ? '' : `\n${input.overview.trim()}\n`
-  const created = { sourceFilename, source: withMembers(`---\n${frontmatter}\n---\n${prose}`, sourceFilename, members) }
+  const created = newGroupRecord(context.repositoryRoot, { id, title, description: input.description, overview: input.overview }, members)
   return { id, created: [created], changed: await leavingWrites(context, members.map(member => member.id)), members }
 }
 

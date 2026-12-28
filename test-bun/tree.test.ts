@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'bun:test'
 
-import { initialState, reduceViewer } from '../src/viewers/tui/navigation.ts'
+import { initialState, reduceViewer, type ViewerState } from '../src/viewers/tui/navigation.ts'
 import { initialTree, semanticTreeRows, toggleExpansion } from '../src/viewers/tui/tree.ts'
-import { navigationWorld } from './helpers.ts'
+import { SCREEN, navigationWorld } from './helpers.ts'
 
 test.concurrent('the containment tree lists every element once and tracks collapse state', () => {
   const world = navigationWorld()
@@ -80,9 +80,10 @@ test.concurrent('manual toggles cannot hide a selection path', () => {
   assert.ok(!tree.collapsed.has('observed:cleft'))
 })
 
-test.concurrent('tree focus moves the cursor and enter drives selection and level', () => {
+test.concurrent('tree focus moves the cursor, and Enter chooses there and zooms no closer than the element needs', () => {
   const world = navigationWorld()
-  let state = reduceViewer(world, initialState(world), 'toggle-hierarchy')
+  const start: ViewerState = { ...initialState(world, SCREEN), zoom: 'system', currentId: 'observed:cleft' }
+  let state = reduceViewer(world, start, 'toggle-hierarchy')
   assert.equal(state.focus, 'hierarchy')
   assert.equal(state.tree.cursor, 'observed:cleft')
 
@@ -90,7 +91,7 @@ test.concurrent('tree focus moves the cursor and enter drives selection and leve
   assert.equal(state.tree.cursor, 'observed:alpha')
 
   const opened = reduceViewer(world, state, 'enter')
-  assert.equal(opened.currentId, 'observed:alpha')
+  assert.deepEqual([opened.currentId, opened.zoom], ['observed:alpha', 'system'])
   assert.equal(opened.focus, 'hierarchy')
 
   state = opened
@@ -103,7 +104,7 @@ test.concurrent('tree focus moves the cursor and enter drives selection and leve
 
   state = reduceViewer(world, state, 'enter')
   assert.equal(state.currentId, 'observed:pleft')
-  assert.equal(state.level, 'components')
+  assert.equal(state.zoom, 'components')
   assert.equal(state.focus, 'hierarchy')
 
   const backFromLeaf = reduceViewer(world, state, 'right')
@@ -122,10 +123,10 @@ test.concurrent('tree focus moves the cursor and enter drives selection and leve
 
   state = reduceViewer(world, state, 'dismiss')
   assert.equal(state.focus, 'architecture')
-  assert.equal(state.level, 'components')
+  assert.equal(state.zoom, 'components')
   assert.equal(state.currentId, 'observed:pleft')
   state = reduceViewer(world, state, 'down')
-  assert.equal(state.level, 'components')
+  assert.equal(state.zoom, 'components')
   assert.equal(state.tree.cursor, state.currentId)
   assert.equal(state.tree.collapsed.has('observed:cleft'), false)
 })

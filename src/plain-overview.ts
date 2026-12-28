@@ -88,6 +88,11 @@ export function short(text: string, limit = 140): string {
   return line.length > limit ? `${line.slice(0, limit - 1)}…` : line
 }
 
+/** How a line names the draft of something that is only planned. */
+export function draftToken(draft: string | undefined): string {
+  return draft === undefined ? '' : `  draft:${draft}`
+}
+
 function partCount(n: number): string {
   return `${n} part${n === 1 ? '' : 's'}`
 }
@@ -138,6 +143,8 @@ interface MapRow {
   children: MapRow[]
   parts: number
   file?: string
+  /** The draft that plans it. What is only planned has no file. */
+  draft?: string
 }
 
 /** Groups are an extra level for reading. They do not change the stored parent or relationship endpoints. */
@@ -146,7 +153,7 @@ function mapRows(world: ArchitectureGraph) {
   for (const group of world.groups) {
     rows.set(group.id, {
       id: group.id, label: `${group.id}  group  ${short(group.title)}`, detail: short(group.description || group.overview),
-      children: [], parts: 0,
+      children: [], parts: 0, draft: group.draft,
     })
   }
   for (const element of world.elements) {
@@ -154,7 +161,7 @@ function mapRows(world: ArchitectureGraph) {
     rows.set(element.id, {
       id: element.id, label: `${element.id}  ${element.kind}  ${short(element.title)}`,
       detail: short(element.description || element.overview), children: [], parts: element.kind === 'component' ? 1 : 0,
-      file: element.code[0]?.file,
+      file: element.code[0]?.file, draft: element.draft,
     })
   }
   return rows
@@ -196,8 +203,8 @@ function treeRows(roots: MapRow[], depth: number, concise: boolean): string[] {
   function add(row: MapRow, level: number) {
     const detail = row.detail && !(concise && level === depth) ? `: ${row.detail}` : ''
     const inside = level === depth && row.children.length ? `  (${partCount(row.parts || row.children.length)} inside)` : ''
-    const file = examplePath(row)
-    lines.push(`${'  '.repeat(level)}${row.label}${detail}${file}${inside}`)
+    const place = row.draft === undefined ? examplePath(row) : draftToken(row.draft)
+    lines.push(`${'  '.repeat(level)}${row.label}${detail}${place}${inside}`)
     if (level < depth) for (const child of row.children) add(child, level + 1)
   }
   for (const root of roots) add(root, 0)
@@ -229,9 +236,9 @@ export function hierarchyPage(
   const children = subject === undefined ? roots : rows.get(subject)?.children ?? []
   const { first, rest } = splitLists(sides, subject === undefined)
   const tail = [
-    children.length ? `Open a part with groma view ${children[0]!.id} --plain.` : '',
-    'Use groma view <path> --plain for a file or groma view <flow-id> --plain for a walkthrough.',
-    'Use groma find <words> --plain to search by name or description.',
+    children.length ? `Open a part with groma view ${children[0]!.id}.` : '',
+    'Use groma view <path> for a file or groma view <flow-id> to see the steps.',
+    'Use groma find <words> to search by name or description.',
   ].filter(Boolean).join('\n')
   const sideCount = first.reduce((sum, section) => sum + section.items.length, 0)
   const sectionName = subject === undefined ? 'Parts' : 'Children'

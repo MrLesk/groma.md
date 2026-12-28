@@ -5,14 +5,19 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-11-02T16:18:00Z'
-updated_date: '2026-12-16T08:23:03Z'
+updated_date: '2026-12-28T19:56:15Z'
+field_updated_at:
+  status: '2026-12-28T19:56:15.608Z'
+  assignee: '2026-12-28T19:50:54.336Z'
+  content: '2026-12-28T19:56:15.608Z'
 labels: []
 dependencies: []
 references:
+  - src-core
   - src/plain-world.ts
-  - src/plain-overview.ts
-  - test-bun/plain-view.test.ts
   - docs/agent-instructions/inspect.md
+  - src/plain-overview.ts
+  - https://github.com/MrLesk/groma.md/pull/262
 modified_files:
   - test-bun/plain-view.test.ts
   - src/plain-overview.ts
@@ -20,6 +25,14 @@ modified_files:
   - docs/agent-instructions/inspect.md
 type: enhancement
 ordinal: 702000
+workflow_history:
+  - at: '2026-12-28T19:50:54Z'
+    from: To Do
+    status: In Progress
+  - at: '2026-12-28T19:56:15Z'
+    from: In Progress
+    status: Done
+    checked: {ac: [1, 2, 3, 4, 5], dod: [1, 2, 3, 4]}
 ---
 
 ## Description
@@ -50,21 +63,17 @@ This task changes only that wording. The other gaps in TASK-573 (undescribed ele
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-1. Give relationship sections their own empty message in the existing plain renderer. Keep empty sections out of the item count and preserve all page anchors.
-2. The file test checks the owner command but misses a false claim that no dependencies exist. Extend it to check both empty directions and the zero count (criteria 1, 3 and 4). Use the existing page reassembly tests for ordering.
-3. Explain what an empty relationship list means in the inspect guide. Check the plain views, run the repository checks and review the changed lines.
+Pass the empty label from the shared relationship section through pagination. TASK-645 requires evidence wording on relationship sections only. Extend the existing file case, which checks the link but misses misleading empty rows, and verify both directions and a count of zero. Check the existing page reassembly tests and update the inspect guide.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-The extended file test found zero qualified empty messages before the fix. Both directions now say “none recorded” while counting zero items. In copies of the source-view and plain-view fixtures, the CLI also showed the qualified message in the overview and on the final page of an element. Children and Flows still said “none”. The existing consecutive-page tests passed. The inspect guide explains the limit of the recorded evidence.
-
-All 12 plain view tests passed. With npm 11 and a clean test home, bun run check passed (29 Node, 1,028 Bun, 67 skipped). Codehygiene and git diff --check were clean.
+Before the change both empty file relationship blocks printed only ‘none’. The regression test now sees ‘none recorded’ twice and counts zero items. The overview, group, element and file paths all use the same relationship section. Other sections retain their default and the paging calculation is unchanged. All 12 plain view tests and bun run check passed. The readability check flagged one unchanged overview line.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Empty relationship lists now report what the map records. Other lists, counts and pagination retain their behaviour. Verified in the CLI and the repository checks.
+Empty relationship sections state what the map records. Empty sections still occupy no item in the page.
 <!-- SECTION:FINAL_SUMMARY:END -->

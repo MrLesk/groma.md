@@ -127,6 +127,9 @@ declare no watch patterns, create no watchers and match no changed paths.
 observation, replacing this scanner's previous observation in the session.
 Unaffected scanners retain their evidence for core's combined view.
 
+Every scan runs in a thread of its own, which ends with the scan. groma.md loads
+the scanner anew each time, so a module variable keeps nothing for the next scan.
+
 ## Explicit source units
 
 `sourceUnits` is an optional array of `{ primary, files }`. Both fields use exact
@@ -233,7 +236,7 @@ inside another module is its own top-level type, named `Outer.Inner`.
 Every declaration and member has `name`, `line` (the 1-based line of the
 name), `visibility`, and `entry`. `entry` is true when the reference's `symbols`
 name the symbol in the spelling that scanner's Code links use: a member
-qualified by its type, or its bare name. Members are `Type.member` in Java, C#,
+qualified by its type, or its bare name. Members are `Type.member` in Blood, Java, C#,
 and Python, `Type::method` in MQL5, and `Namespace\Type::method` in PHP, beside a top-level
 `Namespace\name`. Dart constructors match `Type.name` or `Type.new` for an unnamed
 constructor; see [Dart outlines](dart/index.md#inputs-and-source-structure).
@@ -275,6 +278,7 @@ follows; a dash means the language has no such case.
 | Ada | Visible package declarations and library subprograms | - | Package private parts and private child units | Package-body-only declarations |
 | MQL5 | Top-level declarations; structure/interface members without an access label; `public` | `protected` | - | Class members without an access label; `private` |
 | Mojo | Every declared function, struct, trait and method; underscore prefixes are naming conventions | - | - | - |
+| [Blood](blood/index.md) | `pub` or no modifier | - | `priv` top-level items | `priv` methods |
 | C# | `public`; interface members without a modifier | `protected`, `protected internal`, `private protected` | `internal`; top-level types without a modifier | `private`; other members without a modifier |
 | Go | Names starting with an upper-case letter | - | Other names | - |
 | Rust | `pub`. Methods in a trait definition take the trait's visibility, and methods in a trait `impl` are `public` | - | `pub(crate)`, `pub(super)`, `pub(in path)` | No `pub`, `pub(self)` |
@@ -320,6 +324,7 @@ scanner makes:
 
 | Scanner | Can also list |
 | --- | --- |
+| Blood | A `Migration` record with a `.blood` filename, identified only by parsing its contents |
 | Rust | A `.rs` file under a target root module's directory that no crate root declares |
 | Go | A file its build constraints exclude, such as `_windows.go` or a `//go:build` tag the scan does not select |
 | C# | A C# file no scanned project compiles |

@@ -9,7 +9,7 @@ import { readView, writeView } from '../src/viewers/web/url.ts'
 
 const payload = {
   project: { title: 'Shop' },
-  world: { elements: [], relationships: [], groups: [], flows: [] },
+  world: { elements: [], relationships: [], groups: [], flows: [], drafts: [] },
   work: { items: [] },
   pins: [],
   revisions: [],

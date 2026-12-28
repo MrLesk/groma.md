@@ -17,9 +17,18 @@ finishes all started work before reporting any failures or advancing.
 
 groma.md builds then run in parallel across the five platforms, after scanner
 publication makes their exact metadata available from npm. Release downloads and
-platform npm packages publish in parallel after those builds. The main npm
-wrapper waits for every platform package; the version update on main waits for
-both the wrapper and release downloads.
+platform npm packages publish in parallel after those builds. Before publishing
+the `groma.md` launcher, the workflow installs each platform package from npm
+on a matching runner and runs `groma --version`. All five binaries must report
+the version in the release tag. The version update on main waits for both the
+launcher and release downloads.
+
+npm can accept a package before users can download it. Each platform makes up
+to 60 install attempts, waiting 15 seconds between attempts. A binary that fails
+to start or reports the wrong version stops verification immediately. If npm
+is still catching up when verification times out, wait for the missing package
+to become available and run `gh run rerun <run-id> --failed`. This retries the
+failed checks without publishing successful packages again.
 
 Prepare a draft GitHub release and review its version, target commit and changelog
 with the maintainer before publishing it. Publishing the GitHub release starts

@@ -26,6 +26,9 @@ groma:
     - scanner: typescript
       file: src/group-upgrade.ts
       symbol: upgradeGroupFields
+    - scanner: typescript
+      file: src/relink.ts
+      symbol: relinkElement
   color: blue
   icon: tree
 description: Moves, combines, renames, and groups architecture elements
