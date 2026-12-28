@@ -38,7 +38,9 @@ public sealed class RoslynScanner
                 SyntaxTree tree = await document.GetSyntaxTreeAsync(cancellationToken) ?? throw new InvalidDataException($"Roslyn could not parse '{file}'.");
                 SemanticModel model = compilation.GetSemanticModel(tree);
                 SyntaxNode root = await tree.GetRootAsync(cancellationToken);
-                files.Add(new ScanFile(file, [.. graph.CompilingProjects[document.FilePath!].Select(project => rootIds[project])], DeclaredSymbols(root, model, cancellationToken)));
+                string[] projects = [.. graph.CompilingProjects[document.FilePath!].Select(project => rootIds[project])];
+                var symbols = DeclaredSymbols(root, model, file, diagnostics, cancellationToken);
+                files.Add(new ScanFile(file, projects, symbols));
                 http.Extract(root, model, file, evidence.Extract(root, model, file, cancellationToken), cancellationToken);
             }
         }
@@ -93,15 +95,24 @@ public sealed class RoslynScanner
     }
 
     /// <summary>Named types a file declares; a C# 14 extension block extends another type and names none.</summary>
-    private static ScanSymbol[] DeclaredSymbols(SyntaxNode root, SemanticModel model, CancellationToken token) =>
-        root.DescendantNodes().OfType<MemberDeclarationSyntax>()
-            .Where(declaration => declaration is (BaseTypeDeclarationSyntax and not ExtensionBlockDeclarationSyntax) or DelegateDeclarationSyntax)
-            .Select(declaration =>
+    private static ScanSymbol[] DeclaredSymbols(SyntaxNode root, SemanticModel model, string file, List<ScanDiagnostic> diagnostics, CancellationToken token)
+    {
+        List<ScanSymbol> symbols = [];
+        var declarations = root.DescendantNodes().OfType<MemberDeclarationSyntax>()
+            .Where(declaration => declaration is (BaseTypeDeclarationSyntax and not ExtensionBlockDeclarationSyntax) or DelegateDeclarationSyntax);
+        foreach (var declaration in declarations)
+        {
+            if (model.GetDeclaredSymbol(declaration, token) is not INamedTypeSymbol symbol)
             {
-                INamedTypeSymbol symbol = model.GetDeclaredSymbol(declaration, token) as INamedTypeSymbol
-                    ?? throw new InvalidDataException("Roslyn could not resolve a type declaration.");
-                return new ScanSymbol(symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), symbol.Name, DeclarationKind(declaration));
-            }).ToArray();
+                var name = declaration is DelegateDeclarationSyntax callable ? callable.Identifier : ((BaseTypeDeclarationSyntax)declaration).Identifier;
+                diagnostics.Add(new ScanDiagnostic("warning", "CSHARP_UNBOUND_TYPE", $"Roslyn could not identify the type '{name.ValueText}'.",
+                    file, name.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
+                continue;
+            }
+            symbols.Add(new ScanSymbol(symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), symbol.Name, DeclarationKind(declaration)));
+        }
+        return [.. symbols];
+    }
 
     private static string DeclarationKind(MemberDeclarationSyntax declaration) => declaration switch
     {
