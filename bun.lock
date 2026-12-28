@@ -134,7 +134,7 @@
     },
     "plugins/scanners/java": {
       "name": "@groma/scanner-java",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "dependencies": {
         "@groma/scanner": "workspace:*",
         "good-enough-parser": "1.1.23",

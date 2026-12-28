@@ -300,7 +300,10 @@ body, including the methods of a local class.
 
 Lambdas and the methods of an anonymous class body, including an enum constant
 body, are anonymous callbacks. Static and instance initializer blocks and field
-initializers are initializer code. Neither carries tokens.
+initializers are initializer code. Neither carries tokens. If javac cannot
+bind a method to a symbol, the scanner keeps its declared name as the caller
+of its body. It omits comparison tokens and does not resolve calls to that
+method.
 
 Parameters and the variables declared in the body, such as locals, loop, catch
 and pattern variables and a local class's fields, become slots in declaration
