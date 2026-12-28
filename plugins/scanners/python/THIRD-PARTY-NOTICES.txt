@@ -1,9 +1,9 @@
 The scanner distributes unmodified Pyodide runtime assets and the CPython standard library. Source and license texts follow.
 
 
-Pyodide 314.0.8
-Source: https://github.com/pyodide/pyodide/tree/314.0.8
-License: https://raw.githubusercontent.com/pyodide/pyodide/314.0.8/LICENSE
+Pyodide 315.0.0-alpha.3
+Source: https://github.com/pyodide/pyodide/tree/315.0.0a3
+License: https://raw.githubusercontent.com/pyodide/pyodide/315.0.0a3/LICENSE
 
 Mozilla Public License Version 2.0
 ==================================
@@ -380,9 +380,9 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 
-CPython 3.14.2
-Source: https://github.com/python/cpython/tree/v3.14.2
-License: https://raw.githubusercontent.com/python/cpython/v3.14.2/LICENSE
+CPython 3.15.2
+Source: https://github.com/python/cpython/tree/v3.15.2
+License: https://raw.githubusercontent.com/python/cpython/v3.15.2/LICENSE
 
 A. HISTORY OF THE SOFTWARE
 ==========================
