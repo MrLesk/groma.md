@@ -1,0 +1,73 @@
+import { buildArchitectureModel } from './architecture-model.ts'
+import { convertGroups, groupContext, type BatchGroupInput, type GroupContext } from './group.ts'
+import { parsedDocument, readDocument, withoutGroupField, writeDocument } from './markdown-emitter.ts'
+import { firstFreeId, kebabCase } from './naming.ts'
+import { idConflict } from './record-ids.ts'
+import type { ArchitectureDocument, ArchitectureRecords } from './types.ts'
+
+/** The group name groma 0.7 wrote in a document's own `groma.group` field, if it has one. */
+function oldGroupName(document: ArchitectureDocument): string | undefined {
+  const groma = document.frontmatter.groma
+  if (typeof groma !== 'object' || groma === null) return undefined
+  const name = (groma as Record<string, unknown>).group
+  return typeof name === 'string' ? name : undefined
+}
+
+/**
+ * The id `groma add group` gives the record, `<container-id>-<kebab name>`, or the first free numbered one
+ * (`api-checks-2`) when an element, a record or another group of this conversion has it. `groma add group`
+ * refuses a taken id; a conversion cannot, because nothing would load until someone edited the files.
+ */
+function freeGroupId(context: GroupContext, base: string, batch: ReadonlyMap<string, BatchGroupInput>): string {
+  const taken = (id: string) => [...batch.values()].some(group => group.id === id)
+    || idConflict(context.records, context.model, id) !== undefined
+  return firstFreeId([base], id => !taken(id))
+}
+
+/**
+ * The groups the old fields name: the components of one container that wrote exactly the same name. Names that
+ * only share a kebab-case form stay separate groups and get separate ids. A container, a component without a
+ * container, and a name without a letter or a digit form no group, because a group holds components of one
+ * container.
+ */
+function namedGroups(named: readonly ArchitectureDocument[], context: GroupContext): BatchGroupInput[] {
+  const groups = new Map<string, BatchGroupInput>()
+  for (const document of named) {
+    const name = oldGroupName(document)!.trim()
+    const element = context.model.elements.find(candidate => candidate.sourceFilename === document.sourceFilename)
+    const container = context.model.elements.find(candidate => candidate.id === element?.parentId)
+    if (element?.kind !== 'component' || container?.kind !== 'container' || kebabCase(name) === '') continue
+    const key = JSON.stringify([container.id, name])
+    const group = groups.get(key) ?? { name, members: [], id: freeGroupId(context, kebabCase(`${container.id}-${name}`), groups) }
+    group.members.push(element.id)
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+}
+
+/** Interpret the old group fields as group records. An architecture write also saves the conversion. */
+export async function upgradeGroupFields(
+  repositoryRoot: string,
+  records: ArchitectureRecords,
+  persist: boolean,
+): Promise<ArchitectureRecords> {
+  const named = records.documents.filter(document => oldGroupName(document) !== undefined)
+  if (named.length === 0) return records
+
+  const sources = new Map(await Promise.all(named.map(async document => [
+    document.sourceFilename,
+    withoutGroupField(await readDocument(repositoryRoot, document.sourceFilename)),
+  ] as const)))
+  const documents = await Promise.all(records.documents.map(async document => {
+    const markdown = sources.get(document.sourceFilename)
+    return markdown === undefined ? document : { ...await parsedDocument(document.sourceFilename, markdown), markdown }
+  }))
+  const context = groupContext(repositoryRoot, { ...records, documents }, buildArchitectureModel(documents))
+  // Persist the group records before removing the old fields, so a later load can resume a stopped conversion.
+  const groups = await convertGroups(context, namedGroups(named, context), persist)
+  if (persist) {
+    for (const [sourceFilename, source] of sources) await writeDocument(repositoryRoot, sourceFilename, source)
+  }
+  groups.sort((left, right) => left.sourceFilename.localeCompare(right.sourceFilename))
+  return { ...records, documents, groups }
+}

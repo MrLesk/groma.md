@@ -9,8 +9,10 @@ import { readGromaConfig, writeGromaConfig } from '../src/config.ts'
 import { loadAnnotatedArchitecture } from '../src/core.ts'
 import { discoverScanners } from '../src/scanner/modules/discovery.ts'
 import { installableScanners, installSelectedScanners } from '../src/scanner/modules/setup.ts'
+import { fixtures as certificates, fixtureTls } from './certificate-fixtures.ts'
 
-async function fixture() {
+/** A project and the local registry that publishes its scanners. With `tls` the registry answers over HTTPS. */
+async function fixture(tls?: Bun.TLSOptions) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-published-install-'))
   await cp(path.resolve(import.meta.dir, '../test/fixtures/flows'), root, { recursive: true })
   const git = Bun.spawn(['git', 'init', '--quiet', root], { stdout: 'ignore', stderr: 'pipe' })
@@ -44,7 +46,7 @@ async function fixture() {
   const downloads: string[] = []
   // Once a token is set, the registry refuses every request that does not carry it.
   const access: { token?: string } = {}
-  const server = Bun.serve({ port: 0, async fetch(request) {
+  const server = Bun.serve({ port: 0, tls, async fetch(request) {
     if (access.token && request.headers.get('authorization') !== `Bearer ${access.token}`) return new Response('Token required', { status: 401 })
     const url = new URL(request.url), name = decodeURIComponent(url.pathname.slice(1))
     if (name.endsWith('.tgz')) {
@@ -62,23 +64,55 @@ async function fixture() {
   return { root, version, options, unavailable, downloads, access, async close() { await server.stop(true); await rm(root, { recursive: true, force: true }) } }
 }
 
-test.concurrent('a bare package name is selected and downloaded with the registry and token of the user .npmrc', async () => {
+const sourceCli = [process.execPath, path.resolve(import.meta.dir, '../src/cli.ts')]
+
+/** Runs `groma plugin add` for a user whose home directory holds only this `.npmrc`. */
+async function addReactScanner(root: string, cli: string[], npmrc: string) {
+  const home = path.join(root, 'home')
+  await mkdir(home, { recursive: true })
+  await writeFile(path.join(home, '.npmrc'), npmrc)
+  const child = Bun.spawn([...cli, 'plugin', 'add', '@groma/scanner-react'], {
+    cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home }, stdout: 'ignore', stderr: 'pipe',
+  })
+  const error = await new Response(child.stderr).text()
+  return { exitCode: await child.exited, error }
+}
+
+async function checkRegistryInstall(cli: string[]) {
   const f = await fixture()
   try {
-    // Only the child process gets this home directory, and its .npmrc is the one place that names the registry.
-    const home = path.join(f.root, 'home')
+    // The .npmrc is the one place that names the registry.
     const registry = new URL(f.options.registry)
     f.access.token = 'fixture-token'
-    await mkdir(home)
-    await writeFile(path.join(home, '.npmrc'), `@groma:registry=${registry.href}\n//${registry.host}/:_authToken=${f.access.token}\n`)
-    const child = Bun.spawn([process.execPath, path.resolve(import.meta.dir, '../src/cli.ts'), 'plugin', 'add', '@groma/scanner-react'], {
-      cwd: f.root, env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home }, stdout: 'ignore', stderr: 'pipe',
-    })
-    const error = await new Response(child.stderr).text()
-    expect(await child.exited, error).toBe(0)
+    const added = await addReactScanner(f.root, cli,
+      `@groma:registry=${registry.href}\n//${registry.host}/:_authToken=${f.access.token}\n`)
+    expect(added.exitCode, added.error).toBe(0)
+    expect((await readGromaConfig(f.root)).scanners.map(item => item.source)).toEqual([`@groma/scanner-react@${f.version}`])
+  } finally { await f.close() }
+}
+
+test.concurrent('a bare package name is selected and downloaded with the registry and token of the user .npmrc', () =>
+  checkRegistryInstall(sourceCli))
+
+test.concurrent('an HTTPS registry with an unknown certificate is refused until the user .npmrc names its certificate authority', async () => {
+  const f = await fixture(fixtureTls())
+  try {
+    const npmrc = `@groma:registry=${f.options.registry}\n`
+    const refused = await addReactScanner(f.root, sourceCli, npmrc)
+    expect(refused.exitCode).not.toBe(0)
+    expect(refused.error).toMatch(/certificate|issuer|LEAF_SIGNATURE/i)
+    expect(f.downloads).toEqual([])
+
+    const authority = path.join(certificates, 'registry-ca.pem').replaceAll('\\', '/')
+    const added = await addReactScanner(f.root, sourceCli, `${npmrc}cafile=${authority}\n`)
+    expect(added.exitCode, added.error).toBe(0)
     expect((await readGromaConfig(f.root)).scanners.map(item => item.source)).toEqual([`@groma/scanner-react@${f.version}`])
   } finally { await f.close() }
 })
+
+const standalone = process.env.GROMA_TEST_CLI
+test.skipIf(standalone === undefined).concurrent('packaged Groma installs a scanner using the registry and token in .npmrc', () =>
+  checkRegistryInstall([path.resolve(standalone!)]))
 
 test.concurrent('bulk installation retains successful releases, retries unpublished packages and prepares another computer', async () => {
   const f = await fixture()

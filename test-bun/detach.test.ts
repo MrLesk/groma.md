@@ -77,7 +77,10 @@ test.concurrent('a detached file keeps its relationships, gets its own component
     const result = await editArchitecture(root, { id: survivor, detach: ['handler.ts'] }) as StructuralResult
     expect(result.changed).toHaveLength(1)
     expect(result.affectedIds).toEqual([survivor])
-    const detached = await loadAnnotatedArchitecture(root)
+    const detached = await loadAnnotatedArchitecture(root, { reviewLinks: true })
+    expect(detached.staleRelationships).toEqual([
+      expect.objectContaining({ source: 'handler.ts', target: 'emitter.ts', sourceIssue: 'unowned' }),
+    ])
     expect(ownerId(detached, 'handler.ts')).toBeUndefined()
     expect(ownerId(detached, 'alternate.ts')).toBe(survivor)
     expect(detached.relationships).toEqual([])
@@ -148,6 +151,30 @@ test.concurrent('a source unit returns to its owner unless every file of the uni
     const before = await stat(filename)
     await reconcileScanObservations(root, [observation()])
     expect((await stat(filename)).mtimeMs).toBe(before.mtimeMs)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test.concurrent('a virtual component can take source files after its document relationships are removed', async () => {
+  const root = await repository()
+  try {
+    const before = await loadAnnotatedArchitecture(root)
+    const id = ownerId(before, 'alternate.ts')!
+    const absorbed = ownerId(before, 'handler.ts')!
+    await editArchitecture(root, { id, detach: ['alternate.ts'] })
+    const relationships = [
+      { source: 'emitter.ts', target: id },
+      { source: id, target: 'handler.ts' },
+    ]
+    for (const ends of relationships) {
+      await addRelation(root, { ...ends, description: 'Requests review', technology: 'Form' })
+    }
+    const combine = () => editArchitecture(root, { id, combine: [absorbed] })
+    await expect(combine()).rejects.toThrow()
+    for (const { source, target } of relationships) await removeThing(root, { id: source, relation: target })
+    await combine()
+    const after = await loadAnnotatedArchitecture(root)
+    expect(ownerId(after, 'handler.ts')).toBe(id)
+    expect(after.elements.find(element => element.id === id)?.origin).toBe('observed')
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 

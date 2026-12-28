@@ -2,6 +2,9 @@
 type: C4 Component
 title: Source reader
 status: stable
+tags:
+  - web
+  - terminal
 groma:
   id: source-read
   parent: cli
@@ -13,7 +16,8 @@ groma:
       symbol: readCodeStructure
     - scanner: typescript
       file: src/viewers/source/highlight.ts
-  group: Shared viewer data
+  color: yellow
+  icon: code
 description: Reads the source files and outlines owned by a selected component
 ---
 

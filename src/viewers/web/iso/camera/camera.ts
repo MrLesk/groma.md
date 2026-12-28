@@ -72,7 +72,7 @@ function fitPoints(
   return fittedCamera(boundsOf(points), viewport, maxZoom, margin)
 }
 
-/** Fits selected elements with their contents, or explicit routes with their endpoints. */
+/** Fits selected elements with their contents, a group's members, or explicit routes with their endpoints. */
 export function fitArchitecture(
   scene: LayeredScene,
   world: ArchitectureGraph,
@@ -80,8 +80,8 @@ export function fitArchitecture(
   viewport: Viewport,
 ): Camera | undefined {
   const wanted = new Set(ids)
-  const groups = scene.zones.filter(item => item.zone.unidentifiedContainer && wanted.has(item.zone.key))
-  for (const { zone } of groups) for (const member of zone.members) wanted.add(member)
+  const placementZones = scene.zones.filter(({ zone }) => zone.unidentifiedContainer && wanted.has(zone.key))
+  for (const { zone } of placementZones) for (const member of zone.members) wanted.add(member)
   const routes = scene.routes.filter(item => (item.route.relationshipIds ?? [item.route.id]).some(id => wanted.has(id)))
   for (const { route } of routes) {
     wanted.add(route.source)
@@ -89,10 +89,13 @@ export function fitArchitecture(
   }
   const parentOf = parentOfElements(world.elements)
   const bodies = new Set(world.elements
-    .filter(element => ancestorIds(element.representationId, parentOf).some(id => wanted.has(id)))
+    .filter(element => {
+      if (element.group !== undefined && wanted.has(element.group)) return true
+      return ancestorIds(element.representationId, parentOf).some(id => wanted.has(id))
+    })
     .map(element => element.representationId))
   return fitPoints([
-    ...groups.flatMap(item => item.polygon),
+    ...placementZones.flatMap(item => item.polygon),
     ...bodyPoints(scene, bodies),
     ...routes.flatMap(item => [...item.points, ...item.lifts.flatMap(lift => [lift.from, lift.to])]),
   ], viewport, FOCUS_ZOOM_MAX)
@@ -129,6 +132,39 @@ export function zoomAbout(camera: Camera, factor: number, anchor: Point, fit: Ca
     x: anchor.x - (anchor.x - camera.x) * ratio,
     y: anchor.y - (anchor.y - camera.y) * ratio,
   }
+}
+
+/** Where the map pane shows a point of the map. */
+export function toPane({ x, y }: Point, camera: Camera): Point {
+  return { x: x * camera.k + camera.x, y: y * camera.k + camera.y }
+}
+
+/** The point of the map that the map pane shows here. */
+export function fromPane({ x, y }: Point, camera: Camera): Point {
+  return { x: (x - camera.x) / camera.k, y: (y - camera.y) / camera.k }
+}
+
+/** Pixels to keep free on each side of a point. */
+export interface Room {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** The camera moved just far enough that a frame shows a point of the map with room around it. */
+export function reveal(camera: Camera, point: Point, frame: Bounds, room: Room): Camera {
+  const { x, y } = toPane(point, camera)
+  const inside = (at: number, low: number, high: number): number => Math.max(low, Math.min(at, high))
+  return pan(
+    camera,
+    inside(x, frame.x + room.left, frame.x + frame.width - room.right) - x,
+    inside(y, frame.y + room.top, frame.y + frame.height - room.bottom) - y,
+  )
+}
+
+export function centreOf(bounds: Bounds): Point {
+  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
 }
 
 export function pan(camera: Camera, dx: number, dy: number): Camera {

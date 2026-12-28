@@ -123,7 +123,7 @@ and relationship selection; ordinary Markdown readers see the existing OKF
 records and Code links. The scanner adds no map level or architecture metadata.
 
 Settings also accept `configuration` (default `Debug`), `maxProjects` (128),
-`maxFiles` (20000) and `timeoutSeconds` (120), which apply to the whole scan.
+`maxFiles` (20000) and optional `timeoutSeconds` (no default limit), which apply to the whole scan.
 Configuration selects the source DEBUG/TRACE symbols; it does not execute a
 build configuration. Limits fail rather than publish truncated evidence. Failed
 scanners retain their saved evidence while other scanners can update the map.

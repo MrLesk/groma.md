@@ -3,7 +3,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import os from 'node:os'
 import path from 'node:path'
 import rustPackage from '../plugins/scanners/rust/package.json'
-import rust from '../plugins/scanners/rust/src/index.ts'
+import rust, { readRustCodeStructure, scanRustSource } from '../plugins/scanners/rust/src/index.ts'
 import { execute, readRustProject, rustProjects } from '../plugins/scanners/rust/src/project.ts'
 import { scannerFiles } from '../src/scanner/modules/selection.ts'
 
@@ -13,13 +13,14 @@ const rustFiles = (root: string) => scannerFiles(root, { include, exclude })
 /** The files the package's include list names, before exclusions: what the source listing narrows. */
 const candidates = (root: string) => scannerFiles(root, { include })
 
-async function fixture(action: (root: string) => Promise<void>) {
+async function fixture(action: (root: string) => Promise<void>, directory = '') {
   const root = await mkdtemp(path.join(os.tmpdir(), 'groma-rust-workspace-'))
   try {
     const files = JSON.parse(await readFile(path.resolve(import.meta.dir, '../test/fixtures/rust-workspace.json'), 'utf8'))
     for (const [file, source] of Object.entries(files)) {
-      await mkdir(path.dirname(path.join(root, file)), { recursive: true })
-      await writeFile(path.join(root, file), source as string)
+      const filename = path.join(root, directory, file)
+      await mkdir(path.dirname(filename), { recursive: true })
+      await writeFile(filename, source as string)
     }
     await execute('git', ['init', '--quiet', root])
     await action(root)
@@ -39,6 +40,14 @@ test.concurrent('implicit path members inherit editions only when declared and r
     // Dev dependencies contribute workspace membership, but not calls in the library graph.
     expect(dependencies).toEqual({ app: ['service'], service: [], support: ['service'] })
   })
+})
+
+test.concurrent('a nested workspace loads its shared Rust sources without walking the rest of the repository', async () => {
+  await fixture(async root => {
+    const project = await readRustProject(root, { manifest: 'nested/Cargo.toml' }, await rustFiles(root))
+    const sharedDirectory = path.join(root, 'nested')
+    for (const crate of project.crates) expect(crate.source.include_dirs).toEqual([sharedDirectory])
+  }, 'nested')
 })
 
 test.concurrent('a workspace is one project when its members are listed before its manifest', async () => {
@@ -147,3 +156,32 @@ nativeTest('a default feature activates a local dependency feature and its sourc
     expect(observation.files.map(file => file.file)).toContain('service/src/extra.rs')
   })
 }, 60000)
+
+test.concurrent('Rust validates optional timeoutSeconds and reports manifest, timeout, and termination details', async () => {
+  await fixture(async root => {
+    const files = await rustFiles(root)
+    for (const invalid of [0, -3, 1.5, '120']) {
+      await expect(rust.checkReadiness(root, { timeoutSeconds: invalid }, files))
+        .rejects.toThrow('settings.timeoutSeconds must be a positive integer')
+    }
+
+    const slowWorker = path.join(root, 'slow-worker.mjs')
+    await writeFile(slowWorker, 'setInterval(() => {}, 1000)\n')
+    await expect(scanRustSource(root, { manifest: 'app/Cargo.toml', timeoutSeconds: 1 }, files, slowWorker))
+      .rejects.toThrow(/RUST_ANALYSIS_FAILED \(app\/Cargo\.toml\):.*timed out after 1s.*timeoutSeconds/)
+    await expect(readRustCodeStructure(root, [{ file: 'app/src/lib.rs', symbols: [] }], { timeoutSeconds: 1 }, slowWorker))
+      .rejects.toThrow(/RUST_ANALYSIS_FAILED \(outline\):.*timed out after 1s/)
+
+    const crashingWorker = path.join(root, 'crashing-worker.mjs')
+    await writeFile(crashingWorker, 'process.stderr.write("RUST_ANALYSIS_FAILED: engine panicked in hir\\n"); process.exit(7)\n')
+    await expect(scanRustSource(root, { manifest: 'service/Cargo.toml' }, files, crashingWorker))
+      .rejects.toThrow(/RUST_ANALYSIS_FAILED \(service\/Cargo\.toml\):.*engine panicked in hir \(exited with code 7/)
+
+    if (process.platform !== 'win32') {
+      const killedWorker = path.join(root, 'killed-worker.mjs')
+      await writeFile(killedWorker, 'process.kill(process.pid, "SIGKILL")\n')
+      await expect(scanRustSource(root, { manifest: 'app/Cargo.toml' }, files, killedWorker))
+        .rejects.toThrow(/RUST_ANALYSIS_FAILED \(app\/Cargo\.toml\):.*terminated by signal SIGKILL/)
+    }
+  })
+}, 15000)

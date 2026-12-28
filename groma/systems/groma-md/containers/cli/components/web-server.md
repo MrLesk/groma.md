@@ -2,6 +2,8 @@
 type: C4 Component
 title: Web host
 status: stable
+tags:
+  - web
 groma:
   id: web-server
   parent: cli
@@ -19,11 +21,22 @@ groma:
       file: src/viewers/web/startup/restore.ts
     - scanner: typescript
       file: src/viewers/web/startup/plugins.ts
-  group: Browser delivery
-description: Serves the local browser map and live architecture operations
+    - scanner: typescript
+      file: src/viewers/web/startup/progress.ts
+    - scanner: typescript
+      file: src/viewers/web/project-site.ts
+    - scanner: typescript
+      file: src/viewers/web/workspace/server.ts
+    - scanner: typescript
+      file: src/viewers/web/workspace/mount.ts
+    - scanner: typescript
+      file: src/viewers/web/supergraph-routes.ts
+  color: orange
+  icon: server
+description: Serves the local browser map, startup setup, and live event streams
 ---
 
-Starts the local HTTP server. Serves project setup, where the plugin step offers scanners and, in its own Tasks section, Backlog.md; asks whether to restore plugins config.json lists that this computer lacks or to open the map read-only; and connects the browser to architecture, scanner, task, and source operations.
+Starts the local HTTP server, streams startup and plugin-restoration progress over server-sent events, serves live map and revision payloads, and routes browser authoring, linked external projects, and multi-repository supergraphs to core.
 
 ## Relationships
 

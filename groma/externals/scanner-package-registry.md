@@ -2,8 +2,13 @@
 type: C4 System
 title: Scanner package registry
 status: stable
+tags:
+  - plugins
+  - scanning
 groma:
   id: scanner-package-registry
+  color: pink
+  icon: package
 description: Publishes scanner packages and the metadata Groma uses to install them
 ---
 

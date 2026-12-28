@@ -1,9 +1,12 @@
+import { draftsAbout, isPlanned, type DraftAboutPart } from '../../../drafts/marks.ts'
 import type {
+  AnnotatedArchitectureModel,
   AnnotatedElement,
   ArchitectureFinding,
   ArchitectureGraph,
   C4Kind,
   CodeReference,
+  LinkedGromaProject,
   Origin,
 } from '../../../types.ts'
 import type { Comparison, ComponentChange } from '../../../history/comparison.ts'
@@ -12,42 +15,65 @@ import type { ElementWorkGroup } from '../../../work/pins.ts'
 import type { Zone } from '../../../sheet/types.ts'
 import { findingsForOwner } from '../../../architecture-findings.ts'
 import { removalBlocker } from '../../../removable.ts'
+import { carriedTags, knownTags } from '../../../tags.ts'
 import { flowsThrough } from '../../flows.ts'
 import type { FlowRef } from '../../flows.ts'
-import { kindGlyph, kindLabel } from '../../atoms/kind.ts'
+import { kindGlyph, kindLabel, unidentifiedContainerOverview } from '../../atoms/kind.ts'
 import type { FlowRowData } from '../flow/row.ts'
 import { createFlowList } from '../flow/list.ts'
 import type { CodeFile } from '../../source/structure.ts'
 import { paintElementWork } from '../work/component-tasks.ts'
 import { codeList } from './code-lists.ts'
-import { heading, paragraph } from '../atoms/text.ts'
-import { editButton, isEditing, type EditField } from './editable.ts'
-import type { PaneWrites } from './writes.ts'
-import {
-  paintAcceptControl,
-  paintSelectionControls,
-} from './writes.ts'
-import { paintRemoveControl } from './remove.ts'
+import type { IconName } from '../../../icons.ts'
+import { heading, paintPaneTitle, paragraph, showIdOnHover } from '../atoms/text.ts'
+import { addComponentEntry, colorAndIconFields, editEntry, removeEntry, type EditField } from './commands.ts'
+import { draftRows, groupRow, linkedProjectRow, repositoryRow } from './record-rows.ts'
+import { isWriteViewOpen, paintWriteEntries, type WriteEntry } from './write-view.ts'
+import { tagRow } from '../tags/tag-row.ts'
+import type { PaneWrites, ParentOption } from './writes.ts'
 import { relationshipCard, relationshipPairCard, type RelationshipPairData } from './relationship-card.ts'
-import {
-  parentOfElements,
-  relationshipPairs,
-} from '../../relationship-text.ts'
+import { parentOfElements, relationshipPairs } from '../../relationship-text.ts'
+import { markdownBlock } from '../markdown/render-markdown.ts'
 
 export interface InspectedChild {
   id: string
   title: string
   kind: C4Kind
   external: boolean
+  /** Whether only a draft has the element. The list dims it, as the hierarchy does. */
+  planned: boolean
+  /** The group the element is in, named after its title where a list shows it, as the selection of several does. */
+  group?: { id: string; title: string }
+}
+
+/** An element as the lists of a pane show it. */
+export function inspectedChild({ representationId, title, kind, external, origin }: AnnotatedElement): InspectedChild {
+  return { id: representationId, title, kind, external, planned: origin === 'draft' }
 }
 
 export interface Inspected {
   id: string
   title: string
   description: string
+  kind: C4Kind
   kindLabel: string
+  external: boolean
   origin: Origin
   overview: string
+  project: string
+  linkedProject?: LinkedGromaProject
+  projectKey?: string
+  projectTitle?: string
+  domainTitle?: string
+  /** The group a component is in. */
+  group?: { id: string; title: string }
+  /** The drafts that plan the element, had it built, change it or take it away. */
+  drafts: DraftAboutPart[]
+  tags: string[]
+  /** The authored color name, or '' when the element has none. */
+  color: string
+  /** The authored icon name, or '' when the element has none. */
+  icon: '' | IconName
   relationships: RelationshipPairData[]
   flows: FlowRowData[]
   children: InspectedChild[]
@@ -56,10 +82,10 @@ export interface Inspected {
   findings: ArchitectureFinding[]
   /** True when groma remove would succeed on it right now. */
   removable: boolean
-  /** A draft with scan evidence can be accepted. */
-  matchedGhost: boolean
   /** An empty, unrelated component can move to another container. */
   movable: boolean
+  /** A container takes the virtual components a person adds. */
+  takesComponents: boolean
   parent: string | null
 }
 
@@ -112,13 +138,18 @@ export function detailsTabs(
   ]
 }
 
-function isMatchedGhost(element: AnnotatedElement): boolean {
-  return element.origin === 'draft' && element.code.length > 0
+function supergraphFacts(element: AnnotatedElement) {
+  return {
+    ...(element.linkedProject === undefined ? {} : { linkedProject: element.linkedProject }),
+    ...(element.projectKey === undefined ? {} : { projectKey: element.projectKey }),
+    ...(element.projectTitle === undefined ? {} : { projectTitle: element.projectTitle }),
+    ...(element.domainTitle === undefined ? {} : { domainTitle: element.domainTitle }),
+  }
 }
 
 export function inspectDetails(
   element: AnnotatedElement,
-  world: ArchitectureGraph,
+  world: AnnotatedArchitectureModel,
 ): Inspected {
   const byId = new Map(world.elements.map(item => [item.representationId, item]))
   const pairs = relationshipPairs(world.relationships, element.representationId, parentOfElements(world.elements))
@@ -128,30 +159,34 @@ export function inspectDetails(
       source: pair.outgoing ? element : peer,
       target: pair.outgoing ? peer : element,
       relationships: pair.relationships.map(relationship => ({
-        id: relationship.id,
-        description: relationship.description,
+        ...relationship,
         source: byId.get(relationship.source)!,
         target: byId.get(relationship.target)!,
       })),
     }
   })
-  const children: InspectedChild[] = []
-  for (const childId of element.children) {
+  const group = world.groups.find(candidate => candidate.id === element.group)
+  const children = element.children.map((childId): InspectedChild => {
     const child = byId.get(childId)
-    children.push({
-      id: childId,
-      title: child?.title ?? childId,
-      kind: child?.kind ?? 'component',
-      external: child?.external ?? false,
-    })
-  }
+    if (child === undefined) return { id: childId, title: childId, kind: 'component', external: false, planned: false }
+    return inspectedChild(child)
+  })
   return {
     id: element.id,
     title: element.title,
     description: element.description ?? '',
+    kind: element.kind,
     kindLabel: kindLabel(element.kind, element.external),
+    external: element.external,
     origin: element.origin,
     overview: element.overview,
+    project: element.project ?? '',
+    ...supergraphFacts(element),
+    ...(group === undefined ? {} : { group: { id: group.id, title: group.title } }),
+    drafts: draftsAbout(element.id, world.drafts),
+    tags: element.tags ?? [],
+    color: element.color ?? '',
+    icon: element.icon ?? '',
     relationships,
     flows: flowsThrough(element.representationId, world).map(flow => ({
       flow: { id: flow.id }, title: flow.title,
@@ -161,14 +196,14 @@ export function inspectDetails(
     files: element.code,
     findings: findingsForOwner(world.findings ?? [], element.id),
     removable: removalBlocker(world, element.id) === undefined,
-    matchedGhost: isMatchedGhost(element),
     movable: element.movable === true,
+    takesComponents: element.kind === 'container',
     parent: element.parent,
   }
 }
 
 /** Inspect either a stored architecture element or the derived placement group. */
-export function inspectSelection(id: string | undefined, world: ArchitectureGraph, zones: readonly Zone[]): Inspected | undefined {
+export function inspectSelection(id: string | undefined, world: AnnotatedArchitectureModel, zones: readonly Zone[]): Inspected | undefined {
   const element = world.elements.find(item => item.representationId === id)
   if (element !== undefined) return inspectDetails(element, world)
   const group = zones.find(zone => zone.unidentifiedContainer && zone.key === id)
@@ -179,39 +214,68 @@ export function inspectSelection(id: string | undefined, world: ArchitectureGrap
 export function inspectUnidentifiedContainer(zone: Zone, world: ArchitectureGraph): Inspected {
   const members = new Set(zone.members)
   return {
-    id: zone.key, title: zone.name, description: '', kindLabel: 'Placement group', origin: 'observed',
-    overview: 'Groma.md could not determine which container these components belong to. This group keeps them visible within their system; it does not represent an application or data store.',
-    children: world.elements.filter(element => members.has(element.representationId)).map(element => ({
-      id: element.representationId, title: element.title, kind: element.kind, external: element.external,
-    })),
-    relationships: [], flows: [], technology: '', files: [], findings: [],
-    removable: false, matchedGhost: false, movable: false, parent: zone.parent,
+    id: zone.key, title: zone.name, description: '', kind: 'container', kindLabel: 'Placement group', external: false, origin: 'observed',
+    overview: unidentifiedContainerOverview,
+    project: '',
+    children: world.elements.filter(element => members.has(element.representationId)).map(inspectedChild),
+    drafts: [], tags: [], color: '', icon: '', relationships: [], flows: [], technology: '', files: [], findings: [],
+    removable: false, movable: false, takesComponents: false, parent: zone.parent,
   }
 }
 
-function marked(
-  kind: C4Kind | null,
-  external: boolean,
-  text: string,
-): HTMLElement {
-  const row = document.createElement('span')
-  if (kind !== null) {
+/** Short authored labels, such as technology parts, as one wrapping row of chips. */
+function chipList(labels: readonly string[], name: string): HTMLUListElement {
+  const list = document.createElement('ul')
+  list.className = 'chips'
+  list.setAttribute('aria-label', name)
+  for (const label of labels) {
+    const chip = document.createElement('li')
+    chip.className = 'chip'
+    chip.textContent = label
+    list.append(chip)
+  }
+  return list
+}
+
+/** Elements as a list of links, each with its kind mark. A click selects it; a shift-click adds or drops it. */
+export function elementLinks(elements: readonly InspectedChild[], onSelect: (id: string, additive: boolean) => void): HTMLUListElement {
+  const list = document.createElement('ul')
+  for (const element of elements) {
     const mark = document.createElement('span')
     mark.className = 'mark'
-    mark.textContent = kindGlyph(kind)
-    if (external) mark.classList.add('ghost')
-    row.append(mark, ' ')
+    mark.textContent = kindGlyph(element.kind)
+    if (element.external) mark.classList.add('ghost')
+    const link = document.createElement('button')
+    link.type = 'button'
+    link.className = 'link'
+    link.classList.toggle('ghost', element.planned)
+    link.append(mark, ' ', element.title)
+    showIdOnHover(link, element.id)
+    if (element.group !== undefined) {
+      const groupName = document.createElement('span')
+      groupName.className = 'note'
+      groupName.textContent = element.group.title
+      showIdOnHover(groupName, element.group.id)
+      link.append(groupName)
+    }
+    link.addEventListener('click', event => onSelect(element.id, event.shiftKey))
+    const item = document.createElement('li')
+    item.append(link)
+    list.append(item)
   }
-  row.append(text)
-  return row
+  return list
 }
 
-export interface DetailsOptions extends PaneWrites {
+/** What the pane reads and where its clicks navigate. It carries no write hook: reading never writes. */
+export interface DetailsOptions {
   world: ArchitectureGraph
   comparison?: Comparison
   onSelect: (id: string, additive: boolean) => void,
   onToggleFlow: (flow: FlowRef) => void,
   activeFlows: readonly FlowRef[]
+  /** The tags the map is focused on, and the toggle a tag chip calls. */
+  focusTags: readonly string[]
+  onToggleTag: (tag: string) => void
   tab: DetailsTab
   onTab: (tab: DetailsTab) => void,
   code: readonly CodeFile[]
@@ -220,7 +284,7 @@ export interface DetailsOptions extends PaneWrites {
   onTask: (id: string) => void
 }
 
-const paintDetailFlows = createFlowList()
+const { paint: paintDetailFlows } = createFlowList()
 
 function paintTabs(tabsHost: HTMLElement, availableTabs: DetailsTab[], shownTab: DetailsTab, onTab: (tab: DetailsTab) => void): void {
   tabsHost.replaceChildren()
@@ -270,16 +334,24 @@ function paintComparedRelationships(list: HTMLElement, pair: RelationshipPairDat
   }
 }
 
-export function paintDetails(host: HTMLElement, inspected: Inspected, options: DetailsOptions): void {
-  const { onSelect, onToggleFlow, activeFlows, tab, onTab, code, onSource, workGroups, onTask, onEdit, selection } = options
-  if (onEdit !== undefined && isEditing(host, inspected.id)) return
+/** Where an element comes from, as the line above its title says it. A planned one says how far its draft is. */
+function provenance({ origin, drafts }: Inspected): string {
+  return drafts.find(draft => isPlanned(draft.mark))?.mark ?? origin
+}
+
+/**
+ * Paints the pane of one element. Its sections only read and navigate, from `options`. The one control that
+ * leads to writing, the Edit entry, is painted last, from `writes`.
+ */
+export function paintDetails(host: HTMLElement, inspected: Inspected, options: DetailsOptions, writes: PaneWrites): void {
+  const { onSelect, onToggleFlow, activeFlows, tab, onTab, code, onSource, workGroups, onTask } = options
+  if (writes.onEdit !== undefined && isWriteViewOpen(host, inspected.id)) return
   const title = host.querySelector('h1')!
   const meta = host.querySelector('.meta')!
   const tabsHost = host.querySelector<HTMLElement>('.tabs')!
   const body = host.querySelector('.body')!
-  title.replaceChildren()
-  title.textContent = inspected.title
-  meta.textContent = `${inspected.kindLabel} · ${inspected.origin}`
+  paintPaneTitle(title, inspected.title, inspected.icon)
+  meta.textContent = `${inspected.kindLabel} · ${provenance(inspected)}`
 
   const change = options.comparison?.components[inspected.id]
   if (change !== undefined) {
@@ -295,8 +367,15 @@ export function paintDetails(host: HTMLElement, inspected: Inspected, options: D
   const sections: Record<Section, () => void> = {
     overview: () => {
       if (change !== undefined) { comparisonOverview(body, change, options.world); return }
+      if (inspected.linkedProject !== undefined) body.append(linkedProjectRow(inspected.linkedProject))
+      if (inspected.projectKey !== undefined && inspected.projectTitle !== undefined && inspected.projectKey !== 'root') {
+        body.append(repositoryRow(inspected.projectKey, inspected.projectTitle, inspected.domainTitle))
+      }
       if (inspected.description !== '') body.append(paragraph('description', inspected.description))
-      if (inspected.overview !== '') body.append(paragraph('overview', inspected.overview))
+      if (inspected.overview !== '') body.append(markdownBlock(inspected.overview))
+      body.append(...draftRows(inspected, inspected.drafts, onSelect))
+      if (inspected.group !== undefined) body.append(groupRow(inspected.group, onSelect))
+      if (inspected.tags.length > 0) body.append(tagRow(inspected.tags, options.focusTags, options.onToggleTag))
     },
 
     relationships: () => {
@@ -320,34 +399,14 @@ export function paintDetails(host: HTMLElement, inspected: Inspected, options: D
 
     children: () => {
       if (inspected.children.length === 0) return
-      body.append(heading('Children'))
-      const list = document.createElement('ul')
-      for (const child of inspected.children) {
-        const item = document.createElement('li')
-        const link = document.createElement('button')
-        link.type = 'button'
-        link.className = 'link'
-        link.append(marked(child.kind, child.external, child.title))
-        link.addEventListener('click', event => onSelect(child.id, event.shiftKey))
-        item.append(link)
-        list.append(item)
-      }
-      body.append(list)
+      body.append(heading('Children'), elementLinks(inspected.children, onSelect))
     },
 
     technology: () => {
       if (change !== undefined) { comparisonTechnology(body, change); return }
       if (inspected.technology.length === 0) return
-      body.append(heading('Technology'))
-      const list = document.createElement('ul')
-      list.className = 'chips'
-      for (const part of inspected.technology.split(',').map(part => part.trim()).filter(Boolean)) {
-        const chip = document.createElement('li')
-        chip.className = 'chip'
-        chip.textContent = part
-        list.append(chip)
-      }
-      body.append(list)
+      const parts = inspected.technology.split(',').map(part => part.trim()).filter(Boolean)
+      body.append(heading('Technology'), chipList(parts, 'Technology'))
     },
 
     code: () => {
@@ -357,17 +416,26 @@ export function paintDetails(host: HTMLElement, inspected: Inspected, options: D
     },
 
   }
-  if (shownTab === 'what' && selection !== undefined) paintSelectionControls(body, selection)
   if (shownTab === 'tasks') paintElementWork(body, workGroups, onTask)
   else for (const key of tabSections(shownTab)) sections[key]()
-  paintEditingControls(host, body, inspected, options, shownTab)
+  paintEditEntry(host, inspected, writes, knownTags(options.world))
 }
 
-function paintEditingControls(host: HTMLElement, body: Element, inspected: Inspected, options: DetailsOptions, tab: DetailsTab): void {
-  const { onAccept, onEdit, onRead, onRemove } = options
-  if (tab === 'what' && inspected.matchedGhost && onAccept !== undefined) paintAcceptControl(body, onAccept)
-  if (onEdit !== undefined && onRead !== undefined) body.prepend(editButton(host, inspected.id, elementFields(inspected, options), onEdit, onRead))
-  if (tab === 'what' && inspected.removable && onRemove !== undefined) paintRemoveControl(body, inspected.title, onRemove)
+/** Paints Edit, the pane's only write entry: its view holds the element's fields and offers its other writes. */
+function paintEditEntry(host: HTMLElement, inspected: Inspected, writes: PaneWrites, tagsInUse: readonly string[]): void {
+  const { onEdit, onRead } = writes
+  if (onEdit === undefined || onRead === undefined) return
+  const fields = elementFields(inspected, writes.parents ?? [], tagsInUse)
+  paintWriteEntries(host, inspected.id, [editEntry(fields, onEdit, otherWrites(inspected, writes))], onRead)
+}
+
+/** The other writes one element takes: Add component in a container, Remove where `groma remove` would succeed. */
+function otherWrites(inspected: Inspected, writes: PaneWrites): WriteEntry[] {
+  const { onAddComponent, onRemove } = writes
+  return [
+    ...(inspected.takesComponents && onAddComponent !== undefined ? [addComponentEntry(onAddComponent)] : []),
+    ...(inspected.removable && onRemove !== undefined ? [removeEntry(inspected.title, onRemove)] : []),
+  ]
 }
 
 /** Empties the pane while nothing is selected. */
@@ -375,15 +443,32 @@ export function clearDetails(host: HTMLElement): void {
   for (const part of ['h1', '.meta', '.tabs', '.body']) host.querySelector(part)!.replaceChildren()
 }
 
-function elementFields(inspected: Inspected, options: PaneWrites): EditField[] {
-  const fields: EditField[] = [
+/**
+ * Every field a person can set on an element, in the order the Edit view shows them. A new editable field
+ * is one entry here; nothing outside the Edit view changes an element's fields. Put a field that several
+ * elements can share in `sharedElementFields`.
+ */
+function elementFields(inspected: Inspected, parents: readonly ParentOption[], tagsInUse: readonly string[]): EditField[] {
+  return [
     { name: 'title', label: 'Title', value: inspected.title, required: true },
     { name: 'description', label: 'Description', value: inspected.description },
     { name: 'overview', label: 'Overview', value: inspected.overview, multiline: true },
     { name: 'technology', label: 'Technology', value: inspected.technology },
+    ...(inspected.external ? [{ name: 'project' as const, label: 'Project path', value: inspected.project }] : []),
+    ...(inspected.movable ? [{ name: 'parent' as const, label: 'Parent', value: inspected.parent ?? '', options: parents }] : []),
+    ...sharedElementFields([inspected], tagsInUse),
   ]
-  if (inspected.movable) fields.push({
-    name: 'parent', label: 'Parent', value: inspected.parent ?? '', options: options.parents ?? [],
-  })
-  return fields
+}
+
+/**
+ * Tags, Color and Icon are the fields a person can edit on one element or on a selection. The core decides
+ * which fields several elements take (`fieldsOfSeveralElements` in src/edit.ts); a field added only here is refused on Save.
+ */
+export function sharedElementFields(
+  records: readonly { tags?: string[]; color?: string; icon?: string }[], tagsInUse: readonly string[],
+): EditField[] {
+  return [
+    { label: 'Tags', carried: carriedTags(records), recordCount: records.length, suggestions: tagsInUse },
+    ...colorAndIconFields(records),
+  ]
 }

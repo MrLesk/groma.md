@@ -18,15 +18,14 @@ import {
   heightUnitsOf,
   textWidth,
 } from '../src/sheet/measure.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import type { CellRect, SheetScene } from '../src/sheet/types.ts'
-import type { ArchitectureWorld, WorldElement } from '../src/types.ts'
-import { box, uses, viewerFixtureRoot, worldOf } from './helpers.ts'
+import type { AnnotatedArchitectureModel, WorldElement } from '../src/types.ts'
+import { box, sheetScene, uses, viewerFixtureRoot, worldOf } from './helpers.ts'
 
 const unit = { x: 0, y: 0, width: 1, height: 1 }
 
 /** One actor, one system with three containers (0, 2 and 5 components), one external system. */
-function shopWorld(): ArchitectureWorld {
+function shopWorld(): AnnotatedArchitectureModel {
   const components = (container: string, names: string[]): WorldElement[] => names.map(name =>
     box(name, 'component', unit, { parent: `observed:${container}` }))
   return worldOf([
@@ -223,12 +222,30 @@ test.concurrent('a group becomes a zone around its members on the parent surface
   }
 })
 
+test.concurrent("a zone carries its group's color and icon, and the icon widens its name band", () => {
+  const world = worldOf([
+    box('shop', 'system', unit),
+    box('api', 'container', unit, { parent: 'observed:shop' }),
+    box('stock', 'component', unit, { parent: 'observed:api', group: 'checks' }),
+  ])
+  // A long name sets the width of this zone even before the icon needs room.
+  const group = { id: 'checks', title: 'Availability checks before placing an order', overview: '', color: 'blue' as const }
+  const withoutIcon = sheetScene({ ...world, groups: [group] })
+  const scene = sheetScene({ ...world, groups: [{ ...group, icon: 'board' }] })
+  const zone = scene.zones[0]!
+  assert.equal(zone.color, 'blue')
+  assert.equal(zone.icon, 'board')
+  assert.ok(zone.rect.w > withoutIcon.zones[0]!.rect.w)
+})
+
 test.concurrent('the same world gives the same sheet and the world is untouched', async () => {
   const fixture = await loadAnnotatedArchitecture(viewerFixtureRoot)
   const before = structuredClone(fixture)
   const first = sheetScene(fixture)
   const second = sheetScene({
+    drafts: fixture.drafts,
     flows: fixture.flows,
+    groups: fixture.groups,
     elements: [...fixture.elements].reverse().map((element, index) => ({
       ...element,
       bounds: { x: 10_000 - index, y: -10_000 + index, width: 1, height: 1 },
@@ -256,16 +273,14 @@ test.concurrent('adding a sibling that sorts last keeps the earlier buildings in
   for (const [id, offset] of before) assert.deepEqual(after.get(id), offset)
 })
 
-test.concurrent('file measurements control building height and area while draft and actor heights stay fixed', () => {
+test.concurrent('file measurements control building height and area while actor heights stay fixed', () => {
   const range = { min: 0, max: 2000 }
-  assert.equal(heightUnitsOf('observed', 0, range), 1)
-  assert.equal(heightUnitsOf('observed', 450, range), 1.5)
-  assert.equal(heightUnitsOf('observed', 2000, range), 4)
-  assert.equal(heightUnitsOf('observed', 700, { min: 700, max: 700 }), 1)
-  assert.equal(heightUnitsOf('draft', 2000, range), 1)
-  assert.equal(areaUnitsOf('observed', 0, { min: 0, max: 9 }), 0)
-  assert.equal(areaUnitsOf('observed', 9, { min: 0, max: 9 }), 3)
-  assert.equal(areaUnitsOf('draft', 9, { min: 0, max: 9 }), 0)
+  assert.equal(heightUnitsOf(0, range), 1)
+  assert.equal(heightUnitsOf(450, range), 1.5)
+  assert.equal(heightUnitsOf(2000, range), 4)
+  assert.equal(heightUnitsOf(700, { min: 700, max: 700 }), 1)
+  assert.equal(areaUnitsOf(0, { min: 0, max: 9 }), 0)
+  assert.equal(areaUnitsOf(9, { min: 0, max: 9 }), 3)
 
   const scene = sheetScene(worldOf([
     box('ann', 'actor', unit, { title: 'Ann the architect' }),
@@ -296,6 +311,7 @@ test.concurrent('source files compress into nested project-relative floors witho
       parent: 'observed:api',
       code: [{ scanner: 'fixture', file: 'src/single.ts', lines: 0, dependencies: 0, dependents: 0 }],
     }),
+    box('review', 'component', unit, { parent: 'observed:api', origin: 'virtual' }),
     box('middle', 'component', unit, {
       parent: 'observed:api',
       code: code.slice(0, 4).map((reference, index) => ({ ...reference, file: `src/middle-${index}.ts` })),
@@ -306,6 +322,8 @@ test.concurrent('source files compress into nested project-relative floors witho
     }),
   ]))
   const single = scene.buildings.find(building => building.id === 'single')!
+  const plate = scene.buildings.find(building => building.id === 'review')!
+  assert.ok(plate.heightUnits > 0 && plate.heightUnits < single.heightUnits)
   const middle = scene.buildings.find(building => building.id === 'middle')!
   const tower = scene.buildings.find(building => building.id === 'tower')!
   assert.equal(single.floors.length, 1)

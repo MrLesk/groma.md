@@ -68,6 +68,10 @@ const compile: Bun.CompileBuildOptions = {
   autoloadTsconfig: false,
   // Runtime scanner imports still need their installed dependencies' exports and main entries.
   autoloadPackageJson: true,
+  // Scanner installs run Bun's package manager through this executable with BUN_BE_BUN.
+  ...(Bun.semver.satisfies(Bun.version, '>=1.5.0') ? {
+    trim: { allow: ['cli'], remove: ['aot', 'check', 'fmt', 'lint'] },
+  } : {}),
   ...(target === undefined ? {} : { target }),
   ...(target?.startsWith('bun-windows-') === true
     ? {
@@ -85,10 +89,16 @@ const compile: Bun.CompileBuildOptions = {
 await mkdir(path.dirname(outfile), { recursive: true })
 try {
   await Bun.build({
-    entrypoints: ['src/cli.ts', 'src/architecture-findings-worker.ts'],
+    entrypoints: ['src/cli.ts', 'src/architecture-findings-worker.ts', 'src/scanner/scan-thread-worker.ts'],
+    // Puts every worker beside the bundled CLI. `new URL('./<worker>.ts', import.meta.url)` looks for it there,
+    // whichever folder of `src` starts it.
+    naming: { entry: '[name].[ext]' },
     target: 'bun',
     format: 'esm',
+    // Our Linux runtimes use glibc. Resolve OpenTUI's native library at build time.
+    define: { 'process.env.OPENTUI_LIBC': '"glibc"' },
     compile,
+    // Installed scanners load WebAssembly at runtime and need the JIT.
     bytecode: true,
     minify: true,
     sourcemap: 'linked',

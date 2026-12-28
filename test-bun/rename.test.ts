@@ -8,11 +8,12 @@ import { loadArchitecture } from '../src/architecture-reader.ts'
 import { loadAnnotatedArchitecture, reconcileScanObservations } from '../src/core.ts'
 import type { StructuralResult } from '../src/curate.ts'
 import { editArchitecture } from '../src/edit.ts'
-import { draftElement } from '../src/draft.ts'
+import { storeDraft } from '../src/drafts/store.ts'
 import { addFlow } from '../src/flow-authoring.ts'
 import { requireGromaMapping } from '../src/okf-profile.ts'
 import { addRelation } from '../src/relation.ts'
 import type { AnnotatedArchitectureModel } from '../src/types.ts'
+import { storeElement } from './helpers.ts'
 
 /** One scanned project with two components, so a rename has children and siblings to keep. */
 function observation() {
@@ -104,23 +105,31 @@ test.concurrent('a concept-addressed relationship row and a flow step follow the
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test.concurrent('links follow the rename whatever spelling they use', async () => {
-  const root = await repository()
-  try {
-    await addThing(root, { thing: 'actor', name: 'Buyer', overview: 'Buys goods.' })
-    await addRelation(root, { source: 'buyer', target: 'a', description: 'Places an order', technology: 'Browser' })
-    // The loader accepts a relative prefix and a link title; the stored row is written without them.
-    const record = path.join(root, (await documentOf(root, 'buyer'))!)
-    const stored = await readFile(record, 'utf8')
-    const link = path.posix.relative('groma/actors', (await documentOf(root, 'a'))!)
-    await writeFile(record, stored.replace(`(${link})`, `(./${link} "The order entry")`))
+for (const { spelling, prefix, base } of [
+  { spelling: 'a relative prefix', prefix: './', base: 'groma/actors' },
+  { spelling: 'a path from the bundle root', prefix: '/', base: 'groma' },
+]) {
+  test.concurrent(`links follow the rename when they use ${spelling}`, async () => {
+    const root = await repository()
+    try {
+      await addThing(root, { thing: 'actor', name: 'Buyer', overview: 'Buys goods.' })
+      await addRelation(root, { source: 'buyer', target: 'a', description: 'Places an order', technology: 'Browser' })
+      // The loader accepts either spelling and any link title; the stored row is written without the prefix
+      // and with the element's id as the title.
+      const record = path.join(root, (await documentOf(root, 'buyer'))!)
+      const stored = await readFile(record, 'utf8')
+      const target = (await documentOf(root, 'a'))!
+      const link = path.posix.relative('groma/actors', target)
+      await writeFile(record, stored.replace(`(${link} "a")`, `(${prefix}${path.posix.relative(base, target)} "The order entry")`))
+      expect(await readFile(record, 'utf8')).toContain('"The order entry"')
 
-    await editArchitecture(root, { id: 'a', newId: 'order-entry' })
-    const after = await loadAnnotatedArchitecture(root)
-    expect(after.relationships.some(item => item.source === 'buyer' && item.target === 'order-entry')).toBe(true)
-    expect(await readFile(record, 'utf8')).toContain('"The order entry"')
-  } finally { await rm(root, { recursive: true, force: true }) }
-})
+      await editArchitecture(root, { id: 'a', newId: 'order-entry' })
+      const after = await loadAnnotatedArchitecture(root)
+      expect(after.relationships.some(item => item.source === 'buyer' && item.target === 'order-entry')).toBe(true)
+      expect(await readFile(record, 'utf8')).toContain('"order-entry"')
+    } finally { await rm(root, { recursive: true, force: true }) }
+  })
+}
 
 /** Rewrites the buyer's rows to reference links; the definitions follow the table as the given text. */
 async function referenceRows(root: string, definitions: (link: (id: string) => string) => string): Promise<void> {
@@ -128,7 +137,8 @@ async function referenceRows(root: string, definitions: (link: (id: string) => s
   const stored = await readFile(record, 'utf8')
   const documents = new Map([['a', (await documentOf(root, 'a'))!], ['b', (await documentOf(root, 'b'))!]])
   const link = (id: string) => path.posix.relative('groma/actors', documents.get(id)!)
-  const rows = stored.replace(`(${link('a')})`, '[a]').replace(`(${link('b')})`, '[b]')
+  const rows = stored.replace(`(${link('a')} "a")`, '[a]').replace(`(${link('b')} "b")`, '[b]')
+  if (rows.includes('"a"') || rows.includes('"b"')) throw new Error('the rows of a and b are not reference links')
   await writeFile(record, `${rows}\n${definitions(link)}\n`)
 }
 
@@ -192,8 +202,7 @@ test.concurrent('a taken or reserved id is refused and nothing is written', asyn
     const before = await loadAnnotatedArchitecture(root)
     await expect(editArchitecture(root, { id: 'a', newId: 'b' })).rejects.toThrow('already exists')
     await expect(editArchitecture(root, { id: 'a', newId: 'index' })).rejects.toThrow('is reserved')
-    // The CLI reads these words as a relation or group address, so it could not reach an element named so.
-    await expect(editArchitecture(root, { id: 'a', newId: 'group' })).rejects.toThrow('is reserved')
+    // The CLI reads this word as a relation address, so it could not reach an element named so.
     await expect(editArchitecture(root, { id: 'a', newId: 'Relation' })).rejects.toThrow('is reserved')
     await expect(editArchitecture(root, { id: 'a', newId: 'later', combine: ['b'] })).rejects.toThrow('separate edit')
     expect((await loadAnnotatedArchitecture(root)).elements).toEqual(before.elements)
@@ -205,10 +214,10 @@ test.concurrent('Unicode IDs survive authoring, parent references, flow links, a
   try {
     const actor = await addThing(root, { thing: 'actor', name: 'Студент', overview: 'Starts a request.' })
     const external = await addThing(root, { thing: 'external', name: 'Склад', overview: 'Stores the result.' })
-    const draft = await addThing(root, { thing: 'draft', name: 'План', overview: 'Handle the request.' })
-    const system = await draftElement(root, { kind: 'system', name: 'Система', overview: '' })
-    const container = await draftElement(root, { kind: 'container', name: '应用', parent: system, overview: '' })
-    const component = await draftElement(root, { kind: 'component', name: 'परीक्षण', parent: container, draft, overview: '' })
+    const system = await storeElement(root, { kind: 'system', name: 'Система' })
+    const container = await storeElement(root, { kind: 'container', name: '应用', parent: system })
+    const component = await storeElement(root, { kind: 'component', name: 'परीक्षण', parent: container })
+    const { id: draft } = await storeDraft(root, '---\ntitle: План\n---\n\n## Parts\n\n- [परीक्षण](परीक्षण): Handle the request.\n- [应用](应用)\n  - **Вход**\n')
     expect([actor, external, draft, system, container, component]).toEqual(['студент', 'склад', 'план', 'система', '应用', 'परीक्षण'])
     await addRelation(root, { source: actor, target: component, description: 'Starts processing', technology: 'Browser' })
     const link = async (id: string) => path.posix.relative('groma/flows', (await documentOf(root, id))!)
@@ -221,7 +230,9 @@ test.concurrent('Unicode IDs survive authoring, parent references, flow links, a
     await editArchitecture(root, { id: component, newId: 'Обработка' })
 
     const after = await loadAnnotatedArchitecture(root)
-    expect(element(after, 'обработка')).toMatchObject({ parent: container, draft })
+    expect(element(after, 'обработка')).toMatchObject({ parent: container })
+    expect(element(after, 'вход')).toMatchObject({ parent: container, origin: 'draft', draft })
+    expect(after.drafts[0]?.parts).toContainEqual({ state: 'current', id: 'обработка', change: 'Handle the request.' })
     expect(element(after, container)?.parent).toBe(system)
     expect(after.flows.find(item => item.id === flow)?.steps).toEqual([
       expect.objectContaining({ source: actor, target: 'обработка' }),

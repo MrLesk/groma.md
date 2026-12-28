@@ -9,6 +9,14 @@ groma.md stores this repository's architecture as Markdown in the selected
 `groma/` or `.groma/` directory, written `<groma-root>` in these guides. Change
 that architecture only through the `groma` CLI.
 
+Outside an interactive terminal, `groma view` prints the map as plain text.
+Use `groma view <id>` for parts and connections or numbered flow steps.
+Use `groma view <id> --markdown` for the full saved record.
+
+In a superproject, find the child in `groma project list`. Run
+`groma --in <key> agent-instructions` to check that child's first scan.
+Keep `--in <key>` on each command for that child.
+
 ## C4 meaning
 
 Use these meanings in every project, regardless of language or scanner:
@@ -43,11 +51,13 @@ ordered relationships. Neither adds a C4 containment level.
 - Combine implementation details that serve one responsibility. Keep distinct
   responsibilities separate, and group related siblings when it helps readers.
   Box count and file size do not determine the architecture.
+- Add a virtual component to explain a responsibility no source shows.
+  Scan existing code and draft planned software. The structure guide gives the command.
 - Add relationships that explain actual interactions: who uses whom, for what,
   and how. Imports are evidence to investigate, not sufficient descriptions of
   collaborations. Add flows for important scenarios whose steps are supported.
 
-Open Knowledge Format (OKF) 0.2 provides the portable Markdown representation:
+Open Knowledge Format (OKF) 0.3 provides the portable Markdown representation:
 ordinary readers can understand titles, descriptions, body text, and links.
 groma.md interprets its own metadata for containment, source ownership, and map
 presentation. Use the CLI to maintain that metadata and source references.
@@ -65,8 +75,10 @@ relationships in that order. An inspection request only calls for an
 explanation of the current architecture.
 Ask the user only when missing context materially changes the interpretation.
 Settle structure before adding prose: current moves and combines have
-restrictions on authored meaning. Current relationships cannot be removed, so
-check a claim before adding it. If a CLI restriction blocks the required
+restrictions on authored meaning. Check a claim before adding it. For missing files or
+interactions that have moved, run `groma lint` and read
+`groma agent-instructions relationships` before repairing the link.
+If a CLI restriction blocks the required
 correction, explain the blocker; do not erase useful meaning to bypass it.
 
 Before handing back the map:
@@ -88,11 +100,12 @@ syntax and operation-specific restrictions belong in these guides and
 
 | Guide | Read it when you | Command |
 | --- | --- | --- |
+| Planning with a draft | plan new software or a change on the map, or accept what was built from a plan | `groma agent-instructions draft` |
 | Inspecting a scan | scan the repository or read and explain the current architecture | `groma agent-instructions inspect` |
 | Curating structure | decide which elements exist, where they belong, and which files each owns | `groma agent-instructions structure` |
-| Describing elements | write titles, summaries, responsibilities, or technology | `groma agent-instructions describe` |
+| Describing elements | write titles, summaries, responsibilities, or technology, or tag elements, groups, and flows | `groma agent-instructions describe` |
 | Relationships and flows | record how elements interact or walk through a scenario | `groma agent-instructions relationships` |
-| Backlog task links | change repository files for a Backlog task and the `backlog` CLI is available | `groma agent-instructions backlog` |
+| Backlog task links | plan a Backlog task, inspect its architecture references or record changed files | `groma agent-instructions backlog` |
 
 Every command explains its options through `--help`. Run `groma instructions`
 for the human guides.

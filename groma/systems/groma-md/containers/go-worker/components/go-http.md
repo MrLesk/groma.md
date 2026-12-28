@@ -2,6 +2,8 @@
 type: C4 Component
 title: Go HTTP analysis
 status: stable
+tags:
+  - scanning
 groma:
   id: go-http
   parent: go-worker
@@ -40,6 +42,8 @@ groma:
       file: plugins/scanners/go/worker/library_gorilla.go
     - scanner: go
       file: plugins/scanners/go/worker/endpoints.go
+  color: violet
+  icon: globe
 description: Finds Go HTTP clients, routers and endpoints
 ---
 

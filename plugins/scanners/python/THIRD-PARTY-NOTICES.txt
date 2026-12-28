@@ -1,9 +1,9 @@
 The scanner distributes unmodified Pyodide runtime assets and the CPython standard library. Source and license texts follow.
 
 
-Pyodide 314.0.7
-Source: https://github.com/pyodide/pyodide/tree/314.0.7
-License: https://raw.githubusercontent.com/pyodide/pyodide/314.0.7/LICENSE
+Pyodide 314.0.8
+Source: https://github.com/pyodide/pyodide/tree/314.0.8
+License: https://raw.githubusercontent.com/pyodide/pyodide/314.0.8/LICENSE
 
 Mozilla Public License Version 2.0
 ==================================

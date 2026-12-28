@@ -67,12 +67,17 @@ export function entryPointPlacements(world: World, observations: readonly ScanOb
     // An entry file is stronger identity evidence than a helper already owned by another application.
     const anchor = world.byCodeFile.get(entry.file)
     if (!anchor) continue
-    const container = anchor.kind === 'container' ? anchor : parent(world, anchor)
     const components = owners.filter(owner => owner.kind === 'component' && owner.parent === boundary.id
       && owner.code.every(reference => membership.get(reference.file)?.size === 1
         && membership.get(reference.file)?.has(entry)))
     if (components.length === 0) continue
-    placements.push({ name: [...entry.names].sort()[0]!, system: boundary, container: container?.kind === 'container' ? container : undefined, components })
+    const container = anchor.kind === 'container' ? anchor : parent(world, anchor)
+    placements.push({
+      name: [...entry.names].sort()[0]!,
+      system: boundary,
+      ...(container?.kind === 'container' ? { container } : {}),
+      components,
+    })
   }
   return placements
 }

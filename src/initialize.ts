@@ -1,4 +1,5 @@
 import { initializeAgentInstructions } from './agent-instructions.ts'
+import { recordDefaultWebHost } from './config.ts'
 import {
   GromaFileSystem,
   type GromaDirectory,
@@ -24,15 +25,6 @@ export interface GromaInitResult {
   directory: GromaDirectory
   projectName: string
   status: 'initialized' | 'unchanged' | 'updated'
-}
-
-/** A storage folder alone is not a project; both initialization records must exist. */
-export function gromaInitialization(repositoryRoot: string): { directory?: GromaDirectory; initialized: boolean } {
-  const filesystem = GromaFileSystem.find(repositoryRoot)
-  return {
-    directory: filesystem?.directory,
-    initialized: filesystem?.exists('index.md') === true && filesystem.exists('project.md'),
-  }
 }
 
 async function existingProjectProfile(
@@ -96,14 +88,17 @@ export async function initializeGroma(
 
   const status = await filesystem.withAccess(async () => {
     const current = await existingProjectProfile(filesystem)
-    const status = current === undefined ? 'initialized' : current.title === projectName ? 'unchanged' : 'updated'
+    const renamed = current !== undefined && current.title !== projectName
     if (current === undefined) {
       await filesystem.write('project.md', await renderProjectProfile({ title: projectName, overview: `Architecture for ${projectName}.` }))
-    } else if (status === 'updated') {
+      await recordDefaultWebHost(repositoryRoot)
+    } else if (renamed) {
       await saveProjectProfile(repositoryRoot, { ...current, title: projectName })
     }
     await filesystem.refreshIndex()
-    return status
+    const upgraded = await filesystem.upgradeOkfVersion()
+    if (current === undefined) return 'initialized'
+    return renamed || upgraded ? 'updated' : 'unchanged'
   })
   await initializeAgentInstructions(repositoryRoot)
 

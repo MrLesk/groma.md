@@ -1,9 +1,10 @@
 import { repositoryListing } from '../../repository-listing.ts'
 import { configuredScannerModules, type FoundScannerModule, type ScannerResolutionOptions } from './inventory.ts'
-import { allExcluded, configuredPlugin } from '../registry.ts'
+import { importScanner } from '../import-scanner.ts'
+import { allExcluded } from '../registry.ts'
 import { discoverScanners } from './discovery.ts'
 import { readGromaConfig, type GromaConfig } from '../../config.ts'
-import { selectedFiles } from './selection.ts'
+import { configuredSelection, selectedFiles } from './selection.ts'
 
 export interface ProjectReadiness {
   id: string
@@ -15,13 +16,14 @@ export interface ProjectReadiness {
 async function sourceReadiness(
   root: string, module: FoundScannerModule, config: GromaConfig, listing: readonly string[],
 ): Promise<Pick<ProjectReadiness, 'project' | 'message'>> {
-  const scanner = await configuredPlugin(module, config)
-  if (scanner.plugin.checkReadiness === undefined) return { project: 'unchecked',
+  const scanner = await importScanner(module.entry, module.id)
+  if (scanner.checkReadiness === undefined) return { project: 'unchecked',
     message: 'No readiness check; project compatibility is established during scan.' }
-  if (allExcluded(listing, scanner)) {
+  const selection = configuredSelection(config, module.id)
+  if (allExcluded(listing, selection)) {
     return { project: 'ready', message: 'All source files are excluded.' }
   }
-  await scanner.plugin.checkReadiness(root, scanner.settings ?? {}, selectedFiles(listing, scanner))
+  await scanner.checkReadiness(root, module.settings ?? {}, selectedFiles(listing, selection))
   return { project: 'ready', message: 'Preparation check passed; compilation is checked during scan.' }
 }
 

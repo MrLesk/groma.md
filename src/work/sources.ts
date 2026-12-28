@@ -1,7 +1,12 @@
+import { isDeepStrictEqual } from 'node:util'
 import { EMPTY_WORK_SOURCE, type WorkSource, type WorkSourcePlugin } from '@groma/work-source'
 import { backlogPlugin } from '@groma/work-source-backlog'
+import { taskFileHistory } from '../history/file-renames.ts'
+import type { WorkItem, WorkSnapshot } from '../types.ts'
 import { installBacklogCli } from './backlog-cli.ts'
 import { readGromaConfig, type ConfiguredWorkSource } from '../config.ts'
+import { superprojectTreeIfConfigured } from '../supergraph.ts'
+import { createSupergraphWorkSource, hostedWorkSourceFromEnv } from './supergraph-work.ts'
 
 /** A work source that ships inside groma.md, with the tool it reads through. */
 export interface BundledWorkSource {
@@ -72,12 +77,48 @@ export interface WorkSourceSession extends WorkSource {
   reconfigure(): Promise<void>
 }
 
+function taskPaths(item: WorkItem) {
+  // A root file can have no extension. The map gives exact element IDs priority over file lookups.
+  const references = item.references.filter(ref => !ref.includes('://'))
+  return [...item.modifiedFiles, ...references]
+}
+
+/** Keep path lookup local to a single checkout, before the combined map qualifies task IDs. */
+function workFileLinks(root: string) {
+  const history = taskFileHistory(root)
+  let files = new Set<string>()
+  let current = new Map<string, string>()
+  async function refresh() {
+    // A project may have a saved map but no usable local Git executable.
+    const next = await history(files).catch(() => new Map<string, string>())
+    const changed = !isDeepStrictEqual(next, current)
+    current = next
+    return changed
+  }
+  async function link(work: WorkSnapshot): Promise<WorkSnapshot> {
+    files = new Set(work.items.flatMap(taskPaths))
+    await refresh()
+    if (!current.size) return work
+    const items = work.items.map(item => {
+      const moves: [string, string][] = []
+      for (const file of taskPaths(item)) {
+        const to = current.get(file)
+        if (to) moves.push([file, to])
+      }
+      return moves.length ? { ...item, renamedFiles: Object.fromEntries(moves) } : item
+    })
+    return { ...work, items }
+  }
+  return { link, refresh }
+}
+
 /**
  * Retains the selected adapter until configuration changes and closes its watch before replacing it.
  * A session serves one watcher: call `watch` once. A second call would replace the listener and leave the
  * first subscription open. A supplied source is used as it is and never reconfigured.
  */
-export async function workSourceSession(root: string, supplied?: WorkSource): Promise<WorkSourceSession> {
+async function singleWorkSourceSession(root: string, supplied?: WorkSource): Promise<WorkSourceSession> {
+  const files = workFileLinks(root)
   let selection = supplied ? undefined : await checkWorkSourceReadiness(root)
   let source = supplied ?? activeSource(root, selection)
   let signature = selectionSignature(selection)
@@ -85,17 +126,19 @@ export async function workSourceSession(root: string, supplied?: WorkSource): Pr
   let listener: (() => void) | undefined
   let pending = Promise.resolve()
   async function refresh() {
-    if (supplied) return
-    selection = await checkWorkSourceReadiness(root)
+    if (!supplied) selection = await checkWorkSourceReadiness(root)
     const next = selectionSignature(selection)
-    if (next === signature) return
+    if (next === signature) {
+      if (listener && await files.refresh()) listener()
+      return
+    }
     await subscription?.close()
     source = activeSource(root, selection)
     signature = next
     if (listener) { subscription = source.watch(listener); listener() }
   }
   return {
-    read: () => source.read(),
+    read: async () => files.link(await source.read()),
     readItem: (id: string) => source.readItem(id),
     watch(onChange: () => void) {
       listener = onChange
@@ -108,4 +151,18 @@ export async function workSourceSession(root: string, supplied?: WorkSource): Pr
       return next
     },
   }
+}
+
+/**
+ * Retains the selected adapter until configuration changes and closes its watch before replacing it.
+ * A session serves one watcher: call `watch` once. A second call would replace the listener and leave the
+ * first subscription open. A supplied source is used as it is and never reconfigured.
+ */
+export async function workSourceSession(root: string, supplied?: WorkSource): Promise<WorkSourceSession> {
+  if (supplied !== undefined) return singleWorkSourceSession(root, supplied)
+  const tree = await superprojectTreeIfConfigured(root)
+  if (tree !== undefined) {
+    return createSupergraphWorkSource(tree, leafRoot => singleWorkSourceSession(leafRoot, hostedWorkSourceFromEnv(leafRoot)))
+  }
+  return singleWorkSourceSession(root, hostedWorkSourceFromEnv(root))
 }

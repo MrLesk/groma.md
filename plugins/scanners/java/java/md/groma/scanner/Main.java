@@ -152,23 +152,28 @@ public final class Main {
     }
 
     /**
-     * javac treats a crash after it has reported errors as their consequence and reports only those errors. It takes
-     * each class off its queue before attributing it, so analysis resumes after the class it crashed on, which keeps
-     * the bindings its attribution reached. Every later class is attributed here, not on demand when the scan first
-     * asks for its elements, where a crash would fail the project. Every retry passes at least one class.
+     * With missing types javac can fail on a cast after it has reported a compiler error.
+     * It removes each class from the queue before analyzing it. Continue with the remaining
+     * classes, allowing at most one interruption per top-level declaration.
      */
-    private static List<Object> attribute(JavacTask task, List<CompilationUnitTree> units, DiagnosticCollector<JavaFileObject> diagnostics) throws Exception {
-        var crashes = new ArrayList<Object>();
-        long classes = units.stream().mapToLong(unit -> unit.getTypeDecls().size()).sum();
+    private static List<Object> attribute(
+        JavacTask task, List<CompilationUnitTree> units, DiagnosticCollector<JavaFileObject> diagnostics
+    ) throws java.io.IOException {
+        var warnings = new ArrayList<Object>();
+        long declarations = units.stream()
+            .mapToLong(unit -> unit.getTypeDecls().size())
+            .sum();
         while (true) {
             try {
                 task.analyze();
-                return crashes;
-            } catch (IllegalStateException crash) {
-                var reported = diagnostics.getDiagnostics().stream().anyMatch(item -> item.getKind() == Diagnostic.Kind.ERROR);
-                if (!reported || crashes.size() >= classes) throw crash;
-                crashes.add(Json.object("severity", "warning", "code", "JAVA_ATTRIBUTION_CRASHED", "message",
-                    "javac stopped attributing a class after reporting errors: " + crash.getMessage()));
+                return warnings;
+            } catch (IllegalStateException failure) {
+                if (!(failure.getCause() instanceof NullPointerException)) throw failure;
+                boolean reported = diagnostics.getDiagnostics().stream()
+                    .anyMatch(item -> item.getKind() == Diagnostic.Kind.ERROR);
+                if (!reported || warnings.size() >= declarations) throw failure;
+                warnings.add(Json.object("severity", "warning", "code", "JAVA_ATTRIBUTION_CRASHED", "message",
+                    "javac stopped analyzing a class after reporting errors: " + failure.getMessage()));
             }
         }
     }

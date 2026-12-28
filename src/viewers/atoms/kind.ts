@@ -22,3 +22,7 @@ export function kindLabel(kind: C4Kind, external = false): string {
   const label = labels[kind]
   return external ? `External ${label.toLowerCase()}` : label
 }
+
+/** What the viewers say about the group that a system gets for its components without a known container. */
+export const unidentifiedContainerOverview = 'Groma.md could not determine which container these components belong to. '
+  + 'This group keeps them visible within their system; it does not represent an application or data store.'

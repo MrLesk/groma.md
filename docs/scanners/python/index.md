@@ -1,7 +1,7 @@
 # Python scanner
 
 The official `@groma/scanner-python` plugin reads Python source through the
-standard library's `ast` parser, running in bundled Pyodide 314.0.7. The
+standard library's `ast` parser, running in bundled Pyodide 314.0.8. The
 package includes CPython and its standard library as WebAssembly assets.
 Git is required; a separate Python installation or virtual environment is not. It does not
 import project modules, execute source, install dependencies, or evaluate

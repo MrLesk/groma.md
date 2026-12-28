@@ -9,7 +9,15 @@ import { updateNpmScanners, type ScannerInstallOptions } from './modules/invento
 
 export type ScannerProgress =
   | { phase: 'preparing-scanners' | 'updating-architecture' }
-  | { phase: 'scanning'; scanners: readonly string[] }
+  | { phase: 'scanning'; scanners: readonly string[]; details?: Readonly<Record<string, string>> }
+
+function activeScannerDetails(active: ReadonlyMap<string, string | undefined>): Record<string, string> | undefined {
+  const details: Record<string, string> = {}
+  for (const [id, detail] of active) {
+    if (detail !== undefined) details[id] = detail
+  }
+  return Object.keys(details).length ? details : undefined
+}
 
 /** The part of config.json scanning depends on; a change elsewhere, such as a work source, needs no rescan. */
 async function scannerSignature(root: string): Promise<string> {
@@ -35,16 +43,22 @@ export async function createScannerSession(root: string, options: {
   let scannerConfig = ''
   let closed = false
   const updates = new AbortController()
+  const sessionAbort = new AbortController()
   let updateCheck: Promise<void> | undefined
   let serial = Promise.resolve()
   const listeners = new Set<(state: PluginSettings) => void>()
-  const activeScanners = new Set<string>()
+  const activeScanners = new Map<string, string | undefined>()
 
   function scanProgress(event: ScanEvent) {
-    if (event.type === 'start') activeScanners.add(event.scanner)
-    else activeScanners.delete(event.scanner)
+    if (event.type === 'start') activeScanners.set(event.scanner, undefined)
+    else if (event.type === 'progress') {
+      if (!activeScanners.has(event.scanner)) return
+      activeScanners.set(event.scanner, event.detail)
+    } else activeScanners.delete(event.scanner)
+    const details = activeScannerDetails(activeScanners)
     options.onProgress?.(activeScanners.size
-      ? { phase: 'scanning', scanners: [...activeScanners] } : { phase: 'preparing-scanners' })
+      ? { phase: 'scanning', scanners: [...activeScanners.keys()], ...(details ? { details } : {}) }
+      : { phase: 'preparing-scanners' })
   }
   function publish(next: PluginSettings) {
     if (closed) return
@@ -80,7 +94,12 @@ export async function createScannerSession(root: string, options: {
     if (closed) return
     // With no selected scanner, only declaration matching runs; no scan evidence is written.
     watcher = await watchObservations(root, registry, {
-      scan, onScan: scanProgress, onObservations: fold, onError: report, watchesFile: options.watchesFile,
+      scan,
+      signal: sessionAbort.signal,
+      onScan: scanProgress,
+      onObservations: fold,
+      onError: report,
+      watchesFile: options.watchesFile,
     })
   }
   function enqueue(action: () => Promise<void>, propagate = false): Promise<void> {
@@ -145,6 +164,7 @@ export async function createScannerSession(root: string, options: {
     async close() {
       closed = true
       updates.abort()
+      sessionAbort.abort()
       await serial
       await watcher?.close()
     },

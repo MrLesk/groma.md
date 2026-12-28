@@ -1,6 +1,9 @@
-import type { AnnotatedElement, CodeReference, Origin } from '../types.ts'
-import type { BuildingFloor, Shape } from './types.ts'
+import type { AnnotatedElement, CodeReference } from '../types.ts'
+import { NESTED_CONTENT_PAD } from './forces.ts'
+import { PAD } from './grid.ts'
+import { compareNames } from './name-order.ts'
 import { ROUTE_UNIT, portSideCells } from './route/space.ts'
+import type { BuildingFloor, IslandKind, Shape } from './types.ts'
 
 /** Plane pixels per cell: the roof text is laid out in these units and projected with the roof. */
 export const PLANE = ROUTE_UNIT
@@ -18,6 +21,20 @@ export const ISLAND_FONT = 48
 export const ISLAND_SPACING = 0.14
 export const CONTAINER_FONT = 36
 export const GROUP_FONT = 28
+
+/**
+ * An icon is part of its name, like the icon of any label: its box is a square on the name's line, this many
+ * font sizes wide, so it follows the size of the name wherever the name is and whenever the name's size changes.
+ */
+export const ICON_RATIO = 0.9
+/** The gap between an icon's box and the name, in font sizes. */
+const ICON_GAP_RATIO = 0.4
+/** Font sizes an icon's box and its gap take before a name. */
+export const ICON_LEAD = ICON_RATIO + ICON_GAP_RATIO
+/** A line's baseline, on which its letters stand, lies this many font sizes below the top of the line. */
+export const BASELINE = 0.9
+/** The middle of a line's capital letters lies this many font sizes below the top of the line; an icon's box is centred on it. */
+export const CAPITAL_MIDDLE = 0.54
 
 /** A roof line wider than this wraps, when the name has a space to wrap at. */
 const MAX_LINE_CELLS = 4
@@ -51,6 +68,32 @@ export function buildingFont(element: Pick<AnnotatedElement, 'kind' | 'external'
   return element.kind === 'component' ? COMPONENT_FONT : ROOF_FONT
 }
 
+/**
+ * True when a roof of this shape carries its icon above its name. A round roof centres its name, so an icon
+ * before the name would push the name off centre. On every other roof the icon lies before the name's first line.
+ */
+export const iconAbove = (shape: Shape): boolean => shape.kind === 'round'
+
+/**
+ * The icon's box on a roof whose name has these lines, in plane pixels from the name block's north corner, and how
+ * far the name moves to leave it free: `lead` along +gx, `drop` along +gy. The box lies on the name's first line,
+ * before the text; with `above` (see iconAbove) it lies above the name, centred over it. roofBlock sizes the
+ * block with this and the painter draws with it, so the two always agree.
+ */
+export function roofIconSlot(
+  lines: readonly string[],
+  size: number,
+  above: boolean,
+): { x: number; y: number; side: number; lead: number; drop: number } {
+  const padding = textPadding(size)
+  const side = size * ICON_RATIO
+  /** The box and the gap after it, the same before a name and above one. */
+  const room = Math.ceil(size * ICON_LEAD)
+  if (!above) return { x: padding, y: padding + size * CAPITAL_MIDDLE - side / 2, side, lead: room, drop: 0 }
+  const width = Math.max(...lines.map(line => textWidth(line, size)))
+  return { x: padding + (width - side) / 2, y: padding, side, lead: 0, drop: room }
+}
+
 /** Roof insets and line spacing grow with the title size. */
 export function textPadding(size: number): number {
   return Math.ceil(size * ROOF_PAD / ROOF_FONT)
@@ -70,9 +113,31 @@ export function labelBand(size: number): number {
   return Math.ceil(labelHeight(size * 3) / PLANE)
 }
 
-/** Cells a surface needs along +gx so its own name fits in its front band. */
-export function nameCells(name: string, size: number, spacing = 0): number {
-  return Math.ceil((textWidth(name, size, spacing) + 2 * SURFACE_PAD) / PLANE)
+/** The surfaces of the map, by what they are drawn as. */
+export type SurfaceKind = 'island' | 'slab' | 'zone'
+
+const SURFACE_LETTERS: Record<SurfaceKind, { size: number; spacing: number }> = {
+  island: { size: ISLAND_FONT, spacing: ISLAND_SPACING },
+  slab: { size: CONTAINER_FONT, spacing: 0 },
+  zone: { size: GROUP_FONT, spacing: 0 },
+}
+
+/** Cells along the front edge of a surface that belong to its name. */
+export function nameBand(surface: SurfaceKind): number {
+  return labelBand(SURFACE_LETTERS[surface].size)
+}
+
+/** Cells between what stands on a surface and its edge. Only the islands of people and of external systems stay compact. */
+export function contentInset(island?: IslandKind): number {
+  return island === undefined || island === 'system' ? NESTED_CONTENT_PAD : PAD
+}
+
+/** Cells a surface needs along +gx so its own name, and its icon when it has one, fit in its front band. */
+export function nameCells(surface: SurfaceKind, name: string, icon: boolean): number {
+  const { size, spacing } = SURFACE_LETTERS[surface]
+  const written = surface === 'island' ? name.toUpperCase() : name
+  const lead = icon ? ICON_LEAD * size : 0
+  return Math.ceil((textWidth(written, size, spacing) + lead + 2 * SURFACE_PAD) / PLANE)
 }
 
 /** The name as roof lines: one line, or two split at the space nearest the middle when one line would exceed four cells. */
@@ -96,12 +161,8 @@ export function fileTypeOf(file: string): string {
   return name.slice(dot).toLowerCase()
 }
 
-function rangeShare(
-  origin: Origin,
-  value: number | undefined,
-  range: MeasureRange,
-): number | undefined {
-  if (origin !== 'observed' || value === undefined || range.max <= range.min) return undefined
+function rangeShare(value: number | undefined, range: MeasureRange): number | undefined {
+  if (value === undefined || range.max <= range.min) return undefined
   return Math.max(0, Math.min(1, (value - range.min) / (range.max - range.min)))
 }
 
@@ -133,9 +194,9 @@ interface MeasuredFile {
   footprint: { w: number; d: number }
 }
 
-function visibleFloorCount(origin: Origin, files: number, range: MeasureRange): number {
+function visibleFloorCount(files: number, range: MeasureRange): number {
   if (files === 0) return 0
-  const share = rangeShare(origin, files, range)
+  const share = rangeShare(files, range)
   const count = share === undefined ? 1 : 1 + Math.round((MAX_VISIBLE_FLOORS - 1) * share)
   return Math.min(files, count)
 }
@@ -156,16 +217,11 @@ function compareFileArea(left: MeasuredFile, right: MeasuredFile): number {
   return right.footprint.w * right.footprint.d - left.footprint.w * left.footprint.d
     || right.footprint.w - left.footprint.w
     || right.footprint.d - left.footprint.d
-    || left.file.localeCompare(right.file)
+    || compareNames(left.file, right.file)
 }
 
 /** Compress every unique source file into one to five nested visible floors. */
-export function floorsOf(
-  origin: Origin,
-  code: readonly CodeReference[],
-  ranges: FileMeasureRanges,
-  base: { w: number; d: number },
-): BuildingFloor[] {
+export function floorsOf(code: readonly CodeReference[], ranges: FileMeasureRanges, base: { w: number; d: number }): BuildingFloor[] {
   const files = new Map<string, CodeReference>()
   for (const reference of code) {
     if (!files.has(reference.file)) files.set(reference.file, reference)
@@ -173,14 +229,14 @@ export function floorsOf(
   const measured: MeasuredFile[] = [...files.values()].map(reference => ({
     file: reference.file,
     fileType: fileTypeOf(reference.file),
-    heightUnits: heightUnitsOf(origin, reference.lines, ranges.lines),
+    heightUnits: heightUnitsOf(reference.lines, ranges.lines),
     footprint: {
-      w: base.w + areaUnitsOf(origin, reference.dependents, ranges.dependents),
-      d: base.d + areaUnitsOf(origin, reference.dependencies, ranges.dependencies),
+      w: base.w + areaUnitsOf(reference.dependents, ranges.dependents),
+      d: base.d + areaUnitsOf(reference.dependencies, ranges.dependencies),
     },
   })).sort(compareFileArea)
   if (measured.length === 0) return []
-  const floors = grouped(measured, visibleFloorCount(origin, measured.length, ranges.filesPerComponent)).map(group => ({
+  const floors = grouped(measured, visibleFloorCount(measured.length, ranges.filesPerComponent)).map(group => ({
     files: group.map(file => file.file),
     facadeFileType: group[0]!.fileType,
     heightUnits: Math.max(...group.map(file => file.heightUnits)),
@@ -197,37 +253,32 @@ export function floorsOf(
 }
 
 /**
- * Observed code lines raise a file floor by its share of the project range,
- * in half height units. Draft files and equal ranges stay one unit high.
+ * Code lines raise a file floor by its share of the project range, in half
+ * height units. Equal ranges stay one unit high.
  */
-export function heightUnitsOf(
-  origin: Origin,
-  lines: number | undefined,
-  range: MeasureRange,
-): number {
-  const share = rangeShare(origin, lines, range)
+export function heightUnitsOf(lines: number | undefined, range: MeasureRange): number {
+  const share = rangeShare(lines, range)
   return share === undefined ? 1 : 1 + Math.round(2 * (MAX_HEIGHT_UNITS - 1) * share) / 2
 }
 
 /** Extra footprint cells from a project-relative dependency count. */
-export function areaUnitsOf(
-  origin: Origin,
-  count: number | undefined,
-  range: MeasureRange,
-): number {
-  const share = rangeShare(origin, count, range)
+export function areaUnitsOf(count: number | undefined, range: MeasureRange): number {
+  const share = rangeShare(count, range)
   return share === undefined ? 0 : Math.round(MAX_AREA_UNITS * share)
 }
 
 /** An actor's round building or an external system's pill: one curved tier. */
 export const curved = (shape: Shape): boolean => shape.kind === 'round' || shape.kind === 'pill'
 
-/** The name's block on a roof in plane pixels: the longest line with ROOF_PAD around it, one ROOF_LINE_HEIGHT per line. */
-export function roofBlock(lines: readonly string[], size = ROOF_FONT): { w: number; d: number } {
-  return {
-    w: Math.max(...lines.map(line => textWidth(line, size))) + 2 * textPadding(size),
-    d: 2 * textPadding(size) + lines.length * textLineHeight(size),
-  }
+/**
+ * The name's block on a roof in plane pixels: the longest line with ROOF_PAD around it, one ROOF_LINE_HEIGHT per line.
+ * With an icon the block also holds the icon's box: before the first line, or above the name when `above` is set.
+ */
+export function roofBlock(lines: readonly string[], size = ROOF_FONT, icon = false, above = false): { w: number; d: number } {
+  const padding = textPadding(size)
+  const text = { w: Math.max(...lines.map(line => textWidth(line, size))), d: lines.length * textLineHeight(size) }
+  const slot = icon ? roofIconSlot(lines, size, above) : { lead: 0, drop: 0 }
+  return { w: slot.lead + text.w + 2 * padding, d: slot.drop + text.d + 2 * padding }
 }
 
 /** The roof holds its name and every wall has room for the building's connection ports. */
@@ -236,8 +287,9 @@ export function footprintOf(
   shape: Shape,
   degree: number,
   size = ROOF_FONT,
+  icon = false,
 ): { w: number; d: number } {
-  const block = roofBlock(lines, size)
+  const block = roofBlock(lines, size, icon, iconAbove(shape))
   const portSide = Math.ceil(portSideCells(degree))
   if (shape.kind === 'round') {
     const side = Math.max(MIN_SIDE, portSide, Math.ceil(Math.hypot(block.w, block.d) / PLANE))

@@ -30,10 +30,11 @@ export async function buildPackage(destination: string, go = 'go'): Promise<void
   const license = path.join(goRoot, 'LICENSE')
   const licensePath = await access(license).then(() => license, () => path.join(goRoot, '../LICENSE'))
   await cp(licensePath, path.join(destination, 'GO-LICENSE'))
-  const moduleCache = (await run(go, ['env', 'GOMODCACHE'], pluginRoot)).trim()
-  await cp(path.join(moduleCache, 'golang.org/x/tools@v0.52.0/LICENSE'), path.join(destination, 'GO-TOOLS-LICENSE'))
-  await cp(path.join(moduleCache, 'golang.org/x/sync@v0.24.0/LICENSE'), path.join(destination, 'GO-SYNC-LICENSE'))
-  await cp(path.join(moduleCache, 'golang.org/x/mod@v0.42.0/LICENSE'), path.join(destination, 'GO-MOD-LICENSE'))
+  for (const name of ['tools', 'sync', 'mod']) {
+    const args = ['list', '-mod=readonly', '-m', '-f', '{{.Dir}}', `golang.org/x/${name}`]
+    const directory = await run(go, args, path.join(pluginRoot, 'worker'))
+    await cp(path.join(directory.trim(), 'LICENSE'), path.join(destination, `GO-${name.toUpperCase()}-LICENSE`))
+  }
 }
 
 if (import.meta.main) {

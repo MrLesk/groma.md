@@ -3,6 +3,7 @@ import type { ScannerSettings } from '@groma/scanner'
 import { backlogPlugin } from '@groma/work-source-backlog'
 import ignore from 'ignore'
 import { GromaFileSystem } from './groma-filesystem.ts'
+import { AUTO_THEME } from './themes/definition.ts'
 
 export interface ConfiguredScanner {
   id: string
@@ -22,6 +23,13 @@ export interface ConfiguredWorkSource {
   version: string
 }
 
+/** A UI theme the project enables: a bundled theme by its id, or a theme file by its repository-relative source. */
+export interface ConfiguredTheme {
+  id: string
+  /** The theme's JSON file, relative to the repository root; absent for a theme that ships inside groma.md. */
+  source?: string
+}
+
 /**
  * config.json as the application holds it: the project's one groma.md configuration. Every plugin section is present,
  * empty when the project uses nothing of that kind.
@@ -30,15 +38,32 @@ export interface GromaConfig {
   scanners: ConfiguredScanner[]
   /** At most one in this revision. */
   workSources: ConfiguredWorkSource[]
+  /** Child Groma project directories, as relative paths from this repository root. */
+  projects?: string[]
+  /** The UI themes the picker offers, in order; absent means every bundled theme. */
+  themes?: ConfiguredTheme[]
   /** Git ignore patterns every scanner leaves out; Groma never writes them. */
   exclude?: string[]
   /** Whether files Git ignores stay out of every scan; true unless set to false. */
   useGitignore?: boolean
   /** Check for npm scanner updates in the background; true unless set to false. */
   automaticUpdates?: boolean
+  /** The host name or address `groma web` listens on; `defaultWebHost` unless set. */
+  webHost?: string
 }
 
+/** Where `groma web` listens when config.json sets no `webHost`: this computer only. */
+export const defaultWebHost = '127.0.0.1'
+
+/** The port `groma web` listens on unless `--port` names another. */
+export const defaultWebPort = 4747
+
 const pluginId = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/** Whether text can be a plugin id: lowercase kebab-case. */
+export function isPluginId(value: string): boolean {
+  return pluginId.test(value)
+}
 
 /** An exact semantic version, as config.json records every plugin version. */
 export const exactVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
@@ -131,6 +156,25 @@ function configuredWorkSources(value: unknown, filename: string): ConfiguredWork
   })
 }
 
+function configuredThemes(value: unknown, filename: string): ConfiguredTheme[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length === 0) throw new Error(`${filename} themes must be an array with at least one theme`)
+  return value.map(entry => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+      || Object.keys(entry).some(key => !['id', 'source'].includes(key))) {
+      throw new Error(`${filename} themes entries must contain id, and source for a theme file`)
+    }
+    if (typeof entry.id !== 'string' || !pluginId.test(entry.id)) {
+      throw new Error(`${filename} themes id must be lowercase kebab-case`)
+    }
+    if (entry.id === AUTO_THEME) throw new Error(`${filename} themes id ${AUTO_THEME} is reserved for following the system appearance`)
+    if (entry.source !== undefined && (typeof entry.source !== 'string' || entry.source.trim() === '')) {
+      throw new Error(`${filename} themes source must be non-empty`)
+    }
+    return { id: entry.id, ...(entry.source === undefined ? {} : { source: entry.source }) }
+  })
+}
+
 function configuredScanners(values: unknown[], sourceFilename: string): ConfiguredScanner[] {
   const scanners = values.map((scanner, index) => {
     return configuredScanner(scanner, index, sourceFilename)
@@ -160,51 +204,106 @@ function configuredBoolean(value: unknown, filename: string, field: string): boo
   return value
 }
 
-function parseGromaConfig(
-  source: string,
-  sourceFilename: string,
-): GromaConfig {
-  const value: unknown = JSON.parse(source)
+/** An empty host would make the server listen on every address of this computer, so it is not accepted. */
+function configuredWebHost(value: unknown, filename: string): string | undefined {
+  if (value !== undefined && (typeof value !== 'string' || value.trim() === '')) {
+    throw new Error(`${filename} webHost must be a host name or address`)
+  }
+  return value
+}
+
+/** Child project paths stay relative to the repository so config.json works across checkouts, and each folder is listed once. */
+function configuredProjects(value: unknown, filename: string, repositoryRoot: string): string[] | undefined {
+  if (value === undefined) return undefined
+  if (!stringArray(value)) throw new Error(`${filename} projects must be an array of relative folder paths`)
+  const seen = new Set<string>()
+  const entries: string[] = []
+  for (const raw of value) {
+    const trimmed = raw.trim()
+    if (trimmed === '' || path.isAbsolute(trimmed)) {
+      throw new Error(`${filename} projects entries must be non-empty relative paths, got ${JSON.stringify(raw)}`)
+    }
+    const resolved = path.resolve(repositoryRoot, trimmed)
+    if (resolved === path.resolve(repositoryRoot)) {
+      throw new Error(`${filename} projects cannot list its own folder (${raw})`)
+    }
+    if (seen.has(resolved)) {
+      throw new Error(`${filename} lists the folder ${raw} more than once`)
+    }
+    seen.add(resolved)
+    entries.push(trimmed)
+  }
+  return entries.length === 0 ? undefined : entries
+}
+
+const allowedConfigKeys = new Set([
+  'scanners',
+  'workSources',
+  'projects',
+  'themes',
+  'exclude',
+  'useGitignore',
+  'automaticUpdates',
+  'webHost',
+])
+
+function requireConfigShape(value: unknown, sourceFilename: string): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error(`${sourceFilename} must be an object`)
   }
   const config = value as Record<string, unknown>
-  if (Object.keys(config).some(key => !['scanners', 'workSources', 'exclude', 'useGitignore', 'automaticUpdates'].includes(key)) || !Array.isArray(config.scanners)) {
-    throw new Error(`${sourceFilename} must contain a scanners array, and optionally a workSources array, an exclude array, useGitignore and automaticUpdates`)
+  const invalidKey = Object.keys(config).some(key => !allowedConfigKeys.has(key))
+  const invalidScanners = config.scanners !== undefined && !Array.isArray(config.scanners)
+  const missingBoth = config.scanners === undefined && config.projects === undefined
+  if (invalidKey || invalidScanners || missingBoth) {
+    throw new Error(`${sourceFilename} must contain a scanners or projects array, and optionally workSources, themes, exclude, useGitignore, automaticUpdates and webHost`)
   }
   if (config.exclude !== undefined && !stringArray(config.exclude)) {
     throw new Error(`${sourceFilename} exclude must be an array of strings`)
   }
+  return config
+}
+
+function parseGromaConfig(
+  source: string,
+  sourceFilename: string,
+  repositoryRoot: string,
+): GromaConfig {
+  const config = requireConfigShape(JSON.parse(source), sourceFilename)
   const useGitignore = configuredBoolean(config.useGitignore, sourceFilename, 'useGitignore')
   const automaticUpdates = configuredBoolean(config.automaticUpdates, sourceFilename, 'automaticUpdates')
+  const webHost = configuredWebHost(config.webHost, sourceFilename)
   const workSources = configuredWorkSources(config.workSources, sourceFilename)
-  const scanners = configuredScanners(config.scanners, sourceFilename)
-  requireUniqueIds([...scanners, ...workSources], sourceFilename)
+  const projects = configuredProjects(config.projects, sourceFilename, repositoryRoot)
+  const scanners = configuredScanners((config.scanners as unknown[] | undefined) ?? [], sourceFilename)
+  const themes = configuredThemes(config.themes, sourceFilename)
+  requireUniqueIds([...scanners, ...workSources, ...themes ?? []], sourceFilename)
   return {
     scanners,
     workSources,
+    ...(projects === undefined ? {} : { projects }),
+    ...(themes === undefined ? {} : { themes }),
     ...(config.exclude === undefined ? {} : { exclude: config.exclude as string[] }),
     ...(useGitignore === undefined ? {} : { useGitignore }),
     ...(automaticUpdates === undefined ? {} : { automaticUpdates }),
+    ...(webHost === undefined ? {} : { webHost }),
   }
 }
 
 export async function readGromaConfig(repositoryRoot: string): Promise<GromaConfig> {
   const filesystem = GromaFileSystem.open(repositoryRoot)
-  return filesystem.withAccess(async () => {
+  return filesystem.withRead(async () => {
     if (filesystem.exists('config.json')) {
-      return parseGromaConfig(await filesystem.read('config.json'), filesystem.sourceFilename('config.json'))
+      return parseGromaConfig(await filesystem.read('config.json'), filesystem.sourceFilename('config.json'), filesystem.repositoryRoot)
     }
     if (!filesystem.exists('scanners.json')) return { scanners: [], workSources: [] }
 
     // Before config.json, an installed Backlog CLI enabled tasks without a recorded selection.
-    const config = parseGromaConfig(await filesystem.read('scanners.json'), filesystem.sourceFilename('scanners.json'))
+    const config = parseGromaConfig(await filesystem.read('scanners.json'), filesystem.sourceFilename('scanners.json'), filesystem.repositoryRoot)
     if (!config.scanners.some(scanner => scanner.id === 'backlog')) {
       const backlog = await backlogPlugin.readiness()
       config.workSources = backlog.status === 'found' ? [{ id: 'backlog', version: backlog.version }] : []
     }
-    await writeGromaConfig(repositoryRoot, config)
-    await filesystem.removeSource(filesystem.sourceFilename('scanners.json'))
     return config
   })
 }
@@ -218,11 +317,14 @@ export async function writeGromaConfig(
   const text = `${JSON.stringify({
     scanners: [...config.scanners].sort((left, right) => left.id.localeCompare(right.id)),
     workSources: config.workSources,
+    ...(config.projects === undefined || config.projects.length === 0 ? {} : { projects: config.projects }),
+    ...(config.themes === undefined ? {} : { themes: config.themes }),
     ...(config.exclude === undefined ? {} : { exclude: config.exclude }),
     ...(config.useGitignore === undefined ? {} : { useGitignore: config.useGitignore }),
     ...(config.automaticUpdates === undefined ? {} : { automaticUpdates: config.automaticUpdates }),
+    ...(config.webHost === undefined ? {} : { webHost: config.webHost }),
   }, null, 2)}\n`
-  parseGromaConfig(text, filesystem.sourceFilename('config.json'))
+  parseGromaConfig(text, filesystem.sourceFilename('config.json'), filesystem.repositoryRoot)
   await filesystem.write('config.json', text)
 }
 
@@ -231,10 +333,21 @@ export async function updateGromaConfig(
   repositoryRoot: string,
   change: (config: GromaConfig) => GromaConfig | undefined,
 ): Promise<boolean> {
-  return GromaFileSystem.open(repositoryRoot).withAccess(async () => {
+  const filesystem = GromaFileSystem.open(repositoryRoot)
+  return filesystem.withAccess(async () => {
+    const upgradesLegacy = !filesystem.exists('config.json') && filesystem.exists('scanners.json')
     const next = change(await readGromaConfig(repositoryRoot))
     if (next === undefined) return false
     await writeGromaConfig(repositoryRoot, next)
+    if (upgradesLegacy) await filesystem.removeSource(filesystem.sourceFilename('scanners.json'))
     return true
   })
+}
+
+/**
+ * Writes the default `webHost` into config.json so that the setting is visible there. A value the file already sets
+ * is kept.
+ */
+export async function recordDefaultWebHost(repositoryRoot: string): Promise<void> {
+  await updateGromaConfig(repositoryRoot, config => ({ webHost: defaultWebHost, ...config }))
 }

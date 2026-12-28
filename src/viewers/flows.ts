@@ -1,20 +1,10 @@
 import { ancestorIds, parentOfElements } from './relationship-text.ts'
-import type { AnnotatedRelationship, ArchitectureFlow, ArchitectureGraph } from '../types.ts'
+import type { ArchitectureFlow, ArchitectureGraph } from '../types.ts'
 
 /** One authored scenario, optionally focused on its zero-based step. */
 export interface FlowRef {
   id: string
   step?: number
-}
-
-/** Ordered steps share existing routes; each action explains this scenario. */
-export function flowLegs(id: string | undefined, world: ArchitectureGraph): AnnotatedRelationship[] {
-  const flow = world.flows.find(item => item.id === id)
-  const relationships = new Map(world.relationships.map(item => [item.id, item]))
-  return flow?.steps.map(step => ({
-    ...relationships.get(step.relationshipId)!,
-    description: step.action,
-  })) ?? []
 }
 
 export function flowRouteIds(flow: FlowRef | undefined, world: ArchitectureGraph): Set<string> {

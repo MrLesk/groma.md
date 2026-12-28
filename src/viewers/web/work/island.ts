@@ -3,7 +3,7 @@ import type { WorkSnapshot } from '../../../types.ts'
 import type { Tip } from '../organisms/tip.ts'
 import { BACKLOG_MARK } from './backlog-mark.ts'
 import { fillWorkBadge, finishingWorkKeys, WORK_BADGE, WORK_BADGE_FINISH_MS } from './badge.ts'
-import { preservedWorkStatuses, toggleWorkStatus, workStatusFilters } from '../../../work/status-filter.ts'
+import { preservedWorkStatuses, shownWorkStatuses, toggleWorkStatus, workStatusFilters } from '../../../work/status-filter.ts'
 import type { WorkStatusFilterState } from '../../../work/status-filter.ts'
 import { createWorkSummary, workSummaryCss } from './summary.ts'
 
@@ -26,15 +26,27 @@ export const workCss = `
   }
   #work[hidden] { display: none; }
   #work .content { display: contents; }
+  /* Leave the fold button outside both scrollers. When the chips would be squeezed out, give them a row. */
+  #work.open .content { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; }
+  #work .filters { display: flex; align-items: center; gap: 8px; max-width: 100%; overflow-x: auto; }
+  #work .strip:not(:empty) { flex: 1 1 11rem; }
+  #work .strip:empty { display: none; }
   #work svg { width: 18px; height: 18px; flex: none; }
   #work .label .backlog-mark { filter: grayscale(1); }
   #work .divider { width: 1px; height: 24px; background: var(--hairline); flex: none; }
   #work button { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 4px; border-radius: 14px; }
-  #work .label { display: flex; align-items: center; gap: 8px; margin-right: 4px; padding-left: 8px; font-weight: 600; }
+  #work .label { display: flex; align-items: center; gap: 8px; padding-left: 4px; font-weight: 600; }
   #work .label .backlog-mark { width: 29px; height: 36px; }
   #work .toggle, #work .chip { height: 38px; border-radius: 20px; }
-  #work .toggle { padding: 4px 10px; border: 1px solid var(--hairline); color: var(--muted); }
+  #work .toggle { padding: 4px 8px; border: 1px solid var(--hairline); color: var(--muted); }
   #work .toggle[aria-pressed="true"] { color: var(--highlight-text); border-color: var(--highlight); }
+  #work .toggle:disabled { opacity: 0.5; cursor: default; }
+  /*
+   * The tasks switch is the Backlog mark as a button. While tasks are on the mark is lit: its image
+   * only gives the shape, and the theme's highlight colour fills it. While they are off it is the grey image.
+   */
+  #work .tasks-switch { padding: 0; border-radius: 6px; }
+  #work .tasks-switch[aria-pressed="true"] .backlog-mark { background: var(--highlight); mask: var(--backlog-mark-image) center / contain no-repeat; filter: none; }
   #work .strip { display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: hidden; box-sizing: border-box; height: 54px; padding: 5px 0 0; min-width: 0; }
   #work .chip {
     flex: none; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid var(--hairline);
@@ -62,6 +74,23 @@ export interface WorkIsland {
   paint(pins: readonly WorkPin[], work: WorkSnapshot): void
   /** Colours the chips of the active tasks, greyscale otherwise, marks those of the selected task (always one of the active ones) and scrolls the first into view. */
   activate(active: readonly string[], selected: string | undefined): void
+  /** False while the tasks switch is off: the map then draws no pin and no task highlight. */
+  readonly tasksShown: boolean
+  /** Top edge of the task bar in viewport pixels. */
+  readonly top: number
+}
+
+/** What the task island asks of the map it floats over. */
+export interface WorkIslandMap {
+  /** Activates the task of a clicked chip, or deactivates it. */
+  toggleTask(pin: WorkPin): void
+  /**
+   * Shows the pins in these statuses and hides the rest. While the tasks switch is off there is no status and
+   * `tasksShown` is false, which also takes off a pin that is still finishing.
+   */
+  showStatuses(statuses: readonly string[], tasksShown: boolean): void
+  /** Paints the task highlights again after the tasks switch turned them off or on. */
+  paintTaskHighlights(): void
 }
 
 function button(className: string, html: string, onClick: () => void): HTMLButtonElement {
@@ -73,8 +102,8 @@ function button(className: string, html: string, onClick: () => void): HTMLButto
   return node
 }
 
-function chip(pin: WorkPin, finishingAt: number | undefined, onToggle: (id: string) => void, tip: Tip): HTMLButtonElement {
-  const node = button('chip', `${WORK_BADGE}<span>${pin.taskId}</span>`, () => onToggle(pin.taskId))
+function chip(pin: WorkPin, finishingAt: number | undefined, onToggle: (pin: WorkPin) => void, tip: Tip): HTMLButtonElement {
+  const node = button('chip', `${WORK_BADGE}<span>${pin.taskLabel}</span>`, () => onToggle(pin))
   node.dataset.task = pin.taskId
   node.style.setProperty('--pin', pin.colour)
   node.dataset.tip = `${pin.assignee ?? 'Unassigned'} · ${pin.title}`
@@ -88,15 +117,13 @@ function chip(pin: WorkPin, finishingAt: number | undefined, onToggle: (id: stri
  * the label, the configured statuses that have pins and the chip strip. It starts
  * folded with the workflow statuses other than the default and terminal ones
  * shown, and keeps its fold and filters across repaints;
- * clicking a chip toggles its task. The persistent fold control turns while
- * final-size content is clipped out and back in, so text is never scaled.
+ * clicking a chip toggles its task. The Backlog mark, in the pill and in the
+ * label, is the tasks switch: one click takes every task off the map and the
+ * next brings them back with the status filters as they were. The persistent
+ * fold control turns while final-size content is clipped out and back in, so
+ * text is never scaled.
  */
-export function createWorkIsland(
-  host: HTMLElement,
-  onToggle: (taskId: string) => void,
-  onShow: (statuses: readonly string[]) => void,
-  tip: Tip,
-): WorkIsland {
+export function createWorkIsland(host: HTMLElement, map: WorkIslandMap, tip: Tip): WorkIsland {
   const island = document.createElement('div')
   island.id = 'work'
   island.className = 'floating-map-bar'
@@ -107,6 +134,8 @@ export function createWorkIsland(
   let work: WorkSnapshot = { statuses: [], defaultStatus: '', items: [] }
   const summary = createWorkSummary(tip)
   let statusFilters: WorkStatusFilterState | undefined
+  /** The tasks switch. It stands beside the status filters and never changes them, so they are still there when tasks return. */
+  let tasksShown = true
   /** Completion start times keep the flip, hold and fade continuous across rebuilds. */
   const finishing = new Map<string, number>()
   let open = false
@@ -115,40 +144,77 @@ export function createWorkIsland(
   let foldRevision = 0
   let foldAnimation: Animation | undefined
 
+  /** The statuses whose pins and chips are shown now. */
+  const shownStatuses = (): readonly string[] => shownWorkStatuses(statusFilters?.enabled ?? [], tasksShown)
+  /** Tells the map which pins to show. A status filter click, a tasks switch click and a live work update all end here. */
+  const showOnMap = (): void => map.showStatuses(shownStatuses(), tasksShown)
+  /** Whether a pin has a chip: its status is shown, or it is finishing. While tasks are off no pin has one. */
+  const hasChip = (pin: WorkPin): boolean => tasksShown && (shownStatuses().includes(pin.status) || finishing.has(pin.key))
+
   const toggle = (status: string): HTMLButtonElement => {
     const pressed = statusFilters?.enabled.includes(status) ?? false
     const node = button('toggle', `${EYE_MARK}${status}`, () => {
       statusFilters = toggleWorkStatus(statusFilters!, status)
-      onShow(statusFilters.enabled)
+      showOnMap()
       rebuild()
     })
     node.setAttribute('aria-pressed', String(pressed))
+    // While tasks are off a status filter shows its saved choice and cannot change it.
+    node.disabled = !tasksShown
     return node
+  }
+  /** A click on the tasks switch: every task leaves the map, or returns to it. The status filters are not touched. */
+  const toggleTasksShown = (): void => {
+    tasksShown = !tasksShown
+    showOnMap()
+    rebuild()
+    map.paintTaskHighlights()
+  }
+  /** A tasks switch without its mark; foldedSwitch and openLabel put the Backlog mark in. */
+  const tasksSwitch = (): HTMLButtonElement => {
+    const node = button('tasks-switch', '', toggleTasksShown)
+    node.setAttribute('aria-pressed', String(tasksShown))
+    return node
+  }
+  /** The folded island's switch holds the mark with its count. */
+  const foldedSwitch = (): HTMLButtonElement => {
+    const node = tasksSwitch()
+    node.append(summary.element)
+    return node
+  }
+  /** The open island's label; its Backlog mark is the same switch. */
+  const openLabel = (): HTMLElement => {
+    const node = tasksSwitch()
+    node.innerHTML = BACKLOG_MARK
+    node.setAttribute('aria-label', 'Backlog.md Tasks')
+    const label = document.createElement('span')
+    label.className = 'label'
+    label.innerHTML = '<span>Backlog.md<br>Tasks</span>'
+    label.prepend(node)
+    return label
   }
   /** The island's changing content for the folded pill or open row. */
   const parts = (): Node[] => {
-    const divider = document.createElement('span')
-    divider.className = 'divider'
-    if (!open) return [summary.element, divider]
-    const label = document.createElement('span')
-    label.className = 'label'
-    label.innerHTML = `${BACKLOG_MARK}<span>Backlog.md<br>Tasks</span>`
+    if (!open) {
+      const divider = document.createElement('span')
+      divider.className = 'divider'
+      return [foldedSwitch(), divider]
+    }
     const strip = document.createElement('div')
     strip.className = 'strip'
     const order = new Map(work.statuses.map((status, index) => [status, index]))
-    const shown = pins.filter(pin => statusFilters!.enabled.includes(pin.status) || finishing.has(pin.key))
+    const statuses = shownStatuses()
+    const shown = pins.filter(hasChip)
     shown.sort((left, right) => order.get(left.status)! - order.get(right.status)!)
     strip.append(...shown.map(pin => {
-      const node = chip(pin, finishing.get(pin.key), onToggle, tip)
-      node.classList.toggle('work-disappearing', finishing.has(pin.key) && !statusFilters!.enabled.includes(pin.status))
+      const node = chip(pin, finishing.get(pin.key), map.toggleTask, tip)
+      node.classList.toggle('work-disappearing', finishing.has(pin.key) && !statuses.includes(pin.status))
       return node
     }))
-    return [
-      label,
-      ...statusFilters!.available.map(toggle),
-      divider,
-      strip,
-    ]
+    const filters = document.createElement('div')
+    filters.className = 'filters'
+    filters.append(openLabel(), ...statusFilters!.available.map(toggle))
+    return [filters, strip]
   }
   /** Colours the active tasks' chips, marks the selected task's and scrolls the strip to centre the first of those when it lies outside the visible part. */
   const mark = (): void => {
@@ -176,12 +242,12 @@ export function createWorkIsland(
     // the strip stays where it was, so a repaint moves it only to reveal a selected chip
     island.querySelector('.strip')?.scrollTo(scrolled, 0)
     mark()
-    summary.update(pins, work, statusFilters?.enabled ?? [], !open)
+    summary.update(pins, work, { enabled: statusFilters?.enabled ?? [], folded: !open, tasksShown })
   }
   const fold = button('fold', CHEVRON, () => {
     open = !open
     island.classList.toggle('open', open)
-    fold.setAttribute('aria-expanded', String(open))
+    updateFoldLabel()
     const revision = ++foldRevision
     foldAnimation?.cancel()
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -210,16 +276,16 @@ export function createWorkIsland(
       )
     }).catch(() => undefined)
   })
-  fold.setAttribute('aria-expanded', 'false')
+  function updateFoldLabel() {
+    fold.setAttribute('aria-expanded', String(open))
+    fold.setAttribute('aria-label', open ? 'Collapse task bar' : 'Expand task bar')
+  }
+  updateFoldLabel()
   island.append(content, fold)
   host.append(island)
   return {
     paint(nextPins, nextWork) {
-      const visible = new Set(open
-        ? pins
-          .filter(pin => statusFilters?.enabled.includes(pin.status) || finishing.has(pin.key))
-          .map(pin => pin.key)
-        : [])
+      const visible = new Set(open ? pins.filter(hasChip).map(pin => pin.key) : [])
       const started = finishingWorkKeys(pins, nextPins)
       for (const key of started) {
         if (visible.has(key)) {
@@ -235,7 +301,7 @@ export function createWorkIsland(
         pins.map(pin => pin.status),
         enabled,
       )
-      onShow(statusFilters.enabled)
+      showOnMap()
       rebuild()
       if (started.size > 0) setTimeout(() => {
         for (const key of started) finishing.delete(key)
@@ -247,5 +313,7 @@ export function createWorkIsland(
       selected = nextSelected
       mark()
     },
+    get tasksShown() { return tasksShown },
+    get top() { return island.getBoundingClientRect().top },
   }
 }

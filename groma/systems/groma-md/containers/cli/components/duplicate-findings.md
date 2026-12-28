@@ -1,0 +1,20 @@
+---
+type: C4 Component
+title: Duplicate review data
+status: stable
+tags:
+  - scanning
+groma:
+  id: duplicate-findings
+  parent: cli
+  code:
+    - scanner: typescript
+      file: src/architecture-findings.ts
+    - scanner: typescript
+      file: src/architecture-findings-worker.ts
+  color: violet
+  icon: copy
+description: Compares operation bodies and reports possible duplicated logic
+---
+
+Compares source operations and reports possible copies. Keeps these findings separate from architecture relationships.

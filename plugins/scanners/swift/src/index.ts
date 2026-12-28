@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createScanObservation, type CodeDeclaration, type CodeFile, type CodeVisibility, type ScannerPlugin,
   type ScanInvocation, type ScanOperation, type ScanSymbol, type SourceReference } from '@groma/scanner'
+import { bindAbortTeardown, terminateChildProcess } from '../../worker-process.ts'
 
 interface FileEvidence {
   file: string
@@ -27,14 +28,18 @@ function sources(files: readonly string[]): string[] {
   return files.filter(file => !manifest.test(path.posix.basename(file)) && !catalog.match(file))
 }
 
-function readEvidence(root: string, files: string[]): Promise<FileEvidence[]> {
+function readEvidence(root: string, files: string[], signal?: AbortSignal): Promise<FileEvidence[]> {
   return new Promise((resolve, reject) => {
     // Evidence grows with the source, so its output has no fixed limit.
     const child = execFile(worker, [], { cwd: root, maxBuffer: Infinity }, (error, stdout, stderr) => {
+      unbindAbort()
       if (error) reject(new Error(stderr.trim() || (error.signal ? `Swift worker stopped by ${error.signal}` : error.message)))
       else {
         try { resolve(JSON.parse(stdout)) } catch (error) { reject(error) }
       }
+    })
+    const unbindAbort = bindAbortTeardown(signal, () => {
+      void terminateChildProcess(child, 0)
     })
     child.stdin!.on('error', () => { /* execFile reports worker exit. */ })
     child.stdin!.end(JSON.stringify({ root, files }))
@@ -70,10 +75,10 @@ export default {
     if (!sources(files).length) throw new Error('swift: No Swift source files were found in the Git repository.')
     await access(worker)
   },
-  async scan(root, _settings, files) {
+  async scan(root, _settings, files, context = {}) {
     const inventory = sources(files)
     if (!inventory.length) return undefined
-    const evidence = await readEvidence(root, inventory)
+    const evidence = await readEvidence(root, inventory, context.signal)
     const engine = JSON.parse(await readFile(path.join(assets, `${process.platform}-${process.arch}`, 'engine.json'), 'utf8'))
     return createScanObservation({
       scanner: { id: 'swift', technology: 'swift', engine: 'SwiftParser/SwiftSyntax', engineVersion: engine.version },

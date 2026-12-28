@@ -1,7 +1,8 @@
 import type { AnnotatedElement, ArchitectureFinding, ArchitectureFindingInstance, ArchitectureGraph } from '../../../types.ts'
 import type { SourcePayload } from '../../source/read.ts'
 import { compareOperations, comparisonReader, duplicateGroups, operationSource } from './model.ts'
-import { choice, node, sourceColumn } from './view.ts'
+import { node } from '../atoms/text.ts'
+import { choice, sourceColumn } from './view.ts'
 
 interface Options {
   host: HTMLElement

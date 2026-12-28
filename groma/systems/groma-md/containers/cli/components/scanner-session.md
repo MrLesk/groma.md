@@ -2,13 +2,16 @@
 type: C4 Component
 title: Live scanner session
 status: stable
+tags:
+  - scanning
 groma:
   id: scanner-session
   parent: cli
   code:
     - scanner: typescript
       file: src/scanner/session.ts
-  group: Source scanning
+  color: violet
+  icon: sync
 description: Owns live scanner state for an open terminal or browser viewer
 ---
 
@@ -27,3 +30,4 @@ Owns the scanner state for an open viewer. Applies settings changes and connects
 | --- | --- | --- | --- |
 | [src/scanner/session.ts](../../../../../../src/scanner/session.ts) | [src/view-host.ts](../../../../../../src/view-host.ts) | Invokes supplied callbacks: onFold, onPluginsChanged, onSettings | typescript |
 | [src/scanner/session.ts](../../../../../../src/scanner/session.ts) | [src/viewers/web/map-session.ts](../../../../../../src/viewers/web/map-session.ts) | Invokes supplied callbacks: onFold, onPluginsChanged, onSettings, watchesFile | typescript |
+| [src/scanner/session.ts](../../../../../../src/scanner/session.ts) | [src/viewers/web/project-site.ts](../../../../../../src/viewers/web/project-site.ts) | Invokes supplied callback: onProgress | typescript |

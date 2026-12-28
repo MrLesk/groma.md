@@ -35,9 +35,9 @@ function restoreRow(row: RestoreRow): string {
 
 /** The missing plugins and the two ways forward: restore them, or open the map read-only without them. */
 export function restoreContent(rows: readonly RestoreRow[], error = ''): string {
-  return `<h1>Restore plugins</h1>${error}<form method="post" action="/restore" id="plugin-restore">`
+  return `<h1>Restore plugins</h1>${error}<form method="post" action="restore" id="plugin-restore">`
     + `<ul class="restore-list">${rows.map(restoreRow).join('')}</ul><div class="restore-actions">`
-    + '<button type="submit">Restore</button><button type="submit" class="secondary" formaction="/proceed">Proceed without them</button></div></form>'
+    + '<button type="submit">Restore</button><button type="submit" class="secondary" formaction="proceed">Proceed without them</button></div></form>'
 }
 
 export const restoreCss = `

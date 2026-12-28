@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test'
 import { loadAnnotatedArchitecture } from '../src/core.ts'
-import { sheetScene } from '../src/sheet/scene.ts'
 import { bindC4Filter, type MapFilter } from '../src/viewers/web/chrome/c4-filter.ts'
 import { readMapControls, readSavedMapControls, saveMapControls } from '../src/viewers/web/chrome/map-view.ts'
 import { createMapMotion, presentScene } from '../src/viewers/web/iso/view-motion/presentation.ts'
 import { readView, writeView } from '../src/viewers/web/url.ts'
-import { viewerFixtureRoot } from './helpers.ts'
+import { sheetScene, viewerFixtureRoot } from './helpers.ts'
 
 function storage() {
   const values = new Map<string, string>()
@@ -20,17 +19,6 @@ test.concurrent('saved controls restore the last projection and filters when the
     saveMapControls(controls, saved)
     expect(readMapControls(new URLSearchParams(), readSavedMapControls(saved))).toEqual(controls)
   }
-})
-
-test.concurrent('explicit URL controls override saved choices independently, including all-visible filters', () => {
-  const saved = { mapView: 'layers' as const, hiddenFilters: new Set<MapFilter>(['component']) }
-  expect(readMapControls(new URLSearchParams('view=2d'), saved)).toEqual({ ...saved, mapView: '2d' })
-  expect(readMapControls(new URLSearchParams('hide=container,relationship'), saved)).toEqual({
-    mapView: 'layers', hiddenFilters: new Set(['container', 'relationship']),
-  })
-  expect(readMapControls(new URLSearchParams('view=iso&hide='), saved)).toEqual({
-    mapView: 'iso', hiddenFilters: new Set(),
-  })
 })
 
 test.concurrent('shared projections and filters override different browser preferences without changing the selected content', async () => {

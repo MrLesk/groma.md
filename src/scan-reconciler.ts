@@ -3,16 +3,16 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
 import { prepareArchitectureFindings, rememberArchitectureFindings } from './architecture-findings.ts'
-import { buildArchitectureModel } from './architecture-model.ts'
-import { storedConnections } from './relationship-markdown.ts'
-import { loadArchitecture } from './architecture-reader.ts'
 import { architectureElementPath, isExternalPath } from './architecture-path.ts'
+import { buildPlannedSystem } from './drafts/accept.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import { renderArchitectureDocument, upsertCode, writeDocument } from './markdown-emitter.ts'
 import { isReservedId, kebabCase } from './naming.ts'
-import { componentNames, sourceStem } from './scan-component-naming.ts'
+import { takenIds } from './record-ids.ts'
+import { componentNames } from './scan-component-naming.ts'
 import { entryPointPlacements } from './scan-entrypoints.ts'
 import { completeContainerPlacement } from './curate.ts'
+import { prepareScanArchitecture } from './scan-renames.ts'
 import { sourceUnitGroups } from './scan-source-units.ts'
 import { loadProjectProfile } from './project-profile.ts'
 import { c4Kind, requireGromaMapping } from './okf-profile.ts'
@@ -20,10 +20,8 @@ import { refreshDerivedRelationships } from './relationship-inference.ts'
 import type { ScanFile, ScanObservation, ScanRoot } from '@groma/scanner'
 import type {
   ArchitectureDocument,
-  ArchitectureRecords,
   C4Kind,
   CodeReference,
-  ElementStatus,
   ScanSummary,
 } from './types.ts'
 
@@ -48,7 +46,6 @@ export interface WorldRecord {
   title: string
   kind: C4Kind
   parent?: string | null
-  status: ElementStatus
   sourceFilename: string
   code: CodeReference[]
 }
@@ -56,6 +53,8 @@ export interface WorldRecord {
 export interface World {
   byId: Map<string, WorldRecord>
   byCodeFile: Map<string, WorldRecord>
+  /** Every id in use when the scan starts, also the ones of flows, groups, drafts and the parts that drafts plan. */
+  takenIds: ReadonlySet<string>
 }
 
 function worldRecord(document: ArchitectureDocument): WorldRecord | undefined {
@@ -70,15 +69,14 @@ function worldRecord(document: ArchitectureDocument): WorldRecord | undefined {
     title: String(document.frontmatter.title),
     kind,
     parent,
-    status: document.frontmatter.status === 'draft' ? 'draft' : 'stable',
     sourceFilename: document.sourceFilename,
     code: readCode(groma.code),
   }
 }
 
-function indexWorld(records: ArchitectureRecords): World {
-  const world: World = { byId: new Map(), byCodeFile: new Map() }
-  for (const document of records.documents) {
+function indexWorld(documents: readonly ArchitectureDocument[], takenIds: ReadonlySet<string>): World {
+  const world: World = { byId: new Map(), byCodeFile: new Map(), takenIds }
+  for (const document of documents) {
     const record = worldRecord(document)
     if (record === undefined) continue
     world.byId.set(record.id, record)
@@ -98,7 +96,7 @@ function candidateId(name: string, parent: WorldRecord | undefined, index: numbe
 }
 
 function isFree(world: World, id: string): boolean {
-  return !world.byId.has(id) && !isReservedId(id)
+  return !world.byId.has(id) && !world.takenIds.has(id) && !isReservedId(id)
 }
 
 /** The first candidate ID no record holds. */
@@ -129,7 +127,6 @@ function reserveRecord(
     title: name,
     kind: input.kind,
     parent: input.parent?.id,
-    status: 'stable',
     sourceFilename: architectureElementPath({
       root: GromaFileSystem.open(repositoryRoot).sourceFilename(),
       kind: input.kind,
@@ -146,19 +143,9 @@ function reserveRecord(
 }
 
 async function writeRecord(repositoryRoot: string, record: WorldRecord): Promise<void> {
-  await writeDocument(
-    repositoryRoot,
-    record.sourceFilename,
-    renderArchitectureDocument({
-      id: record.id,
-      kind: record.kind,
-      parent: record.parent,
-      name: record.title,
-      overview: '',
-      status: 'stable',
-      code: record.code,
-    }),
-  )
+  await writeDocument(repositoryRoot, record.sourceFilename, renderArchitectureDocument({
+    id: record.id, kind: record.kind, parent: record.parent, name: record.title, overview: '', code: record.code,
+  }))
 }
 
 async function createRecord(repositoryRoot: string, world: World, input: RecordInput): Promise<WorldRecord> {
@@ -171,9 +158,7 @@ function refreshedReference(
   reference: CodeReference,
   evidence: ScanFile,
 ): CodeReference {
-  const exact = evidence.symbols.find(symbol => {
-    return symbol.id === reference.symbol || symbol.name === reference.symbol
-  })
+  const exact = evidence.symbols.find(symbol => symbol.id === reference.symbol || symbol.name === reference.symbol)
   const symbol = exact ?? (evidence.symbols.length === 1 ? evidence.symbols[0] : undefined)
   return {
     scanner: reference.scanner,
@@ -215,8 +200,7 @@ async function refreshCuratedCode(
     const changed = !isDeepStrictEqual(record.code, code)
     record.code = code
     if (changed) await upsertCode(repositoryRoot, record.sourceFilename, record.code)
-    if (record.status === 'draft') summary.matched += 1
-    else summary.refreshed += 1
+    summary.refreshed += 1
   }
 }
 
@@ -275,9 +259,7 @@ async function attachReference(
   record: WorldRecord,
   reference: CodeReference,
 ): Promise<void> {
-  record.code = [...record.code, reference].sort((left, right) => {
-    return `${left.file}\0${left.scanner}`.localeCompare(`${right.file}\0${right.scanner}`)
-  })
+  record.code = [...record.code, reference].sort((left, right) => `${left.file}\0${left.scanner}`.localeCompare(`${right.file}\0${right.scanner}`))
   world.byCodeFile.set(reference.file, record)
   await upsertCode(repositoryRoot, record.sourceFilename, record.code)
 }
@@ -289,10 +271,16 @@ async function createInitialSystem(
   summary: ScanSummary,
 ): Promise<void> {
   if (internalSystems(world).length > 0 || !observations.some(observation => observation.files.length > 0)) return
+  summary.created += 1
+  const planned = await buildPlannedSystem(repositoryRoot)
+  if (planned !== undefined) {
+    const { id, title, sourceFilename } = planned
+    world.byId.set(id, { id, title, kind: 'system', sourceFilename, code: [] })
+    return
+  }
   // loadArchitecture has already validated the required project profile.
   const project = (await loadProjectProfile(repositoryRoot))!
   await createRecord(repositoryRoot, world, { kind: 'system', name: project.title })
-  summary.created += 1
 }
 
 function scanReference(
@@ -355,14 +343,11 @@ async function reconcileFiles(
   world: World,
   candidates: Map<string, FileCandidate>,
   entryMemberFiles: ReadonlySet<string>,
-  summary: ScanSummary,
 ): Promise<WorldRecord[]> {
   const unowned: Array<FileCandidate & { parent: WorldRecord }> = []
   for (const candidate of [...candidates.values()].sort((a, b) => a.file.localeCompare(b.file))) {
     const parent = commonParent(world, candidate.parents)
-    const named = existingChild(world, 'component', sourceStem(candidate.file), parent)
-    const draft = named?.status === 'draft' && named.code.length === 0 ? named : undefined
-    const owner = candidate.owner ?? world.byCodeFile.get(candidate.file) ?? draft
+    const owner = candidate.owner ?? world.byCodeFile.get(candidate.file)
     if (owner === undefined) {
       // New execution members need entry inference, not a helper's inherited container.
       const initialParent = candidate.references.some(reference => entryMemberFiles.has(reference.file))
@@ -370,12 +355,11 @@ async function reconcileFiles(
       unowned.push({ ...candidate, parent: requirePlacement(candidate.file, initialParent) })
       continue
     }
-    if (owner === draft) summary.matched += 1
     await attachMissingReferences(repositoryRoot, world, owner, candidate.references)
   }
   const names = componentNames(unowned.map(candidate => ({
     file: candidate.file, parent: candidate.parent.id,
-  })), new Set([...world.byId.values()].flatMap(record => [record.id, kebabCase(record.title)])))
+  })), new Set([...world.takenIds, ...[...world.byId.values()].flatMap(record => [record.id, kebabCase(record.title)])]))
   return unowned.map(candidate => reserveRecord(repositoryRoot, world, {
     kind: 'component', ...names.get(candidate.file)!, parent: candidate.parent,
     code: candidate.references.sort((a, b) => a.scanner.localeCompare(b.scanner)),
@@ -454,19 +438,10 @@ export async function reconcileScanObservations(
   observations: ScanObservation[],
 ): Promise<ScanSummary> {
   return GromaFileSystem.open(repositoryRoot).withAccess(async () => {
-    const summary: ScanSummary = { created: 0, refreshed: 0, matched: 0 }
+    const summary: ScanSummary = { created: 0, refreshed: 0 }
     if (!observations.length) return summary
-    const records = await loadArchitecture(repositoryRoot)
-    const model = buildArchitectureModel(records.documents)
-    const connections = storedConnections(records.documents, model.elements, (_code, file, message) => {
-      throw new Error(`${file}: ${message}`)
-    })
-    const active = new Set(observations.map(observation => observation.scanner.id))
-    // Derived technology lists the contributing scanner IDs. Incomplete evidence cannot replace that pair.
-    const retained = connections.filter(row => !row.authored && row.technology.split(', ').some(id => !active.has(id)))
-    const protectedFiles = new Set([...retained, ...connections.filter(row => row.authored)]
-      .flatMap(row => [row.source, row.target]))
-    const world = indexWorld(records)
+    const { records, model, protectedFiles } = await prepareScanArchitecture(repositoryRoot, observations)
+    const world = indexWorld(records.documents, new Set(takenIds(records, model).keys()))
     const findingsJob = prepareArchitectureFindings(observations)
     try {
       const diagnostics = observations.flatMap(observation => observation.diagnostics.map(diagnostic => ({
@@ -482,7 +457,7 @@ export async function reconcileScanObservations(
       }
       const unitConflicts = associateCandidates(candidates, observations, world)
       const entryMemberFiles = new Set(observations.flatMap(observation => observation.entryPoints?.flatMap(entry => entry.files) ?? []))
-      const pending = await reconcileFiles(repositoryRoot, world, candidates, entryMemberFiles, summary)
+      const pending = await reconcileFiles(repositoryRoot, world, candidates, entryMemberFiles)
       await placeEntries(repositoryRoot, world, observations, summary, pending)
       const owners = new Map([...world.byId.values()].flatMap(record => record.code.map(reference => [reference.file, record.id] as const)))
       const conflicts = [...unitConflicts, ...await refreshDerivedRelationships(repositoryRoot, observations)]

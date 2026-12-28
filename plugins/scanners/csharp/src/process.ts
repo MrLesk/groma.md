@@ -38,7 +38,9 @@ export function run(command: string, args: readonly string[], options: RunOption
       failure = error
       stopTree(child)
     }
-    const timer = setTimeout(() => fail(new Error(`C# command exceeded ${options.timeoutSeconds ?? 120} seconds`)), (options.timeoutSeconds ?? 120) * 1000)
+    const timer = options.timeoutSeconds === undefined
+      ? undefined
+      : setTimeout(() => fail(new Error(`C# command exceeded ${options.timeoutSeconds} seconds`)), options.timeoutSeconds * 1000)
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')
     child.stdout.on('data', (chunk: string) => {

@@ -1,10 +1,9 @@
-import path from 'node:path'
-import { parseFrontmatter } from 'comark'
+import { parseFrontmatter } from 'comark/plugins/frontmatter'
 
-import { relationshipTargetFilename } from './architecture-markdown.ts'
-import { freeId } from './architecture-model.ts'
+import { inlineLinkTarget, markdownHref, relationshipTargetFilename } from './architecture-markdown.ts'
 import { architectureElementPath } from './architecture-path.ts'
 import { readDocument, withGromaField } from './markdown-emitter.ts'
+import { freeId } from './record-ids.ts'
 import { requireElement } from './curate-rewrites.ts'
 import type { CurationContext, DocumentWrite } from './curate-rewrites.ts'
 import type { ArchitectureElement } from './types.ts'
@@ -15,7 +14,7 @@ import type { ArchitectureElement } from './types.ts'
  * forms the reader accepts, such as a definition in a block quote or list item or an angle-bracketed
  * target with spaces, are not rewritten; requireLoadableResult in curate.ts then refuses the rename.
  */
-const inlineLink = /\]\(\s*<?((?:[^()\s<>]|\([^()\s<>]*\))+)>?((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?)\s*\)/g
+const inlineLink = new RegExp(String.raw`\]${inlineLinkTarget}`, 'g')
 const linkDefinition = /^( {0,3}\[(?:\\.|[^\\\]])+\]:[ \t]*(?:\r?\n[ \t]*)?)<?([^\s<>]+)>?/gm
 const codeLiteral = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*(?:\n|$)|(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\2(?!`)/gm
 
@@ -48,16 +47,16 @@ export function withMovedLinks(
   moves: ReadonlyMap<string, string>,
   destinationFilename = sourceFilename,
 ): string {
-  const from = path.posix.dirname(destinationFilename)
   const moved = (href: string): string | undefined => {
+    if (href.startsWith('assets/') || href.startsWith('./assets/')) return undefined
     const resolved = relationshipTargetFilename(sourceFilename, href)
     if (resolved === null) return undefined
-    const destination = moves.get(resolved) ?? (sourceFilename !== destinationFilename ? resolved : undefined)
+    // A link from the bundle root still leads to the same place after its own document moves.
+    const movesWithDocument = sourceFilename !== destinationFilename && !href.startsWith('/')
+    const destination = moves.get(resolved) ?? (movesWithDocument ? resolved : undefined)
     const fragment = href.includes('#') ? href.slice(href.indexOf('#')) : ''
     if (destination === undefined) return undefined
-    const relative = path.posix.relative(from, destination).split('/').map(encodeURIComponent).join('/')
-      .replaceAll('(', '%28').replaceAll(')', '%29')
-    return `${relative}${fragment}`
+    return `${markdownHref(destinationFilename, destination)}${fragment}`
   }
   return rewriteProse(source, prose => prose
     .replace(inlineLink, (match, href: string, title: string) => {
@@ -70,28 +69,56 @@ export function withMovedLinks(
     }))
 }
 
-/** Rebase outgoing links and repoint incoming links, preserving the same Markdown destinations. */
+/** Each document that changes path, from its current path to its new one. */
+function movesOf(rewrites: readonly DocumentWrite[]): Map<string, string> {
+  return new Map(rewrites
+    .filter(rewrite => rewrite.destinationFilename !== rewrite.sourceFilename)
+    .map(rewrite => [rewrite.sourceFilename, rewrite.destinationFilename]))
+}
+
+/** The stored documents among these whose links name a moved document, rewritten to its new path. */
+async function repointed(
+  context: CurationContext,
+  sourceFilenames: readonly string[],
+  moves: ReadonlyMap<string, string>,
+): Promise<DocumentWrite[]> {
+  const writes: DocumentWrite[] = []
+  for (const sourceFilename of sourceFilenames) {
+    const stored = await readDocument(context.repositoryRoot, sourceFilename)
+    const source = withMovedLinks(stored, sourceFilename, moves)
+    if (source !== stored) writes.push({ sourceFilename, destinationFilename: sourceFilename, source })
+  }
+  return writes
+}
+
+/**
+ * Rebase outgoing links and repoint incoming links, preserving the same Markdown destinations. A link to an absorbed
+ * record leads to the record that took its place, by the paths of both.
+ */
 export async function linkWrites(
   context: CurationContext,
   rewrites: readonly DocumentWrite[],
+  absorbed: ReadonlyMap<string, string> = new Map(),
 ): Promise<DocumentWrite[]> {
-  const moves = new Map(rewrites
-    .filter(rewrite => rewrite.destinationFilename !== rewrite.sourceFilename)
-    .map(rewrite => [rewrite.sourceFilename, rewrite.destinationFilename]))
-  const linked = [...context.records.documents, ...context.records.flows, ...context.records.drafts]
-    .map(document => document.sourceFilename)
+  const moves = new Map([...movesOf(rewrites), ...absorbed])
+  const { documents, flows, drafts, groups } = context.records
+  const linked = [...documents, ...flows, ...drafts, ...groups].map(document => document.sourceFilename)
   linked.push(context.filesystem.sourceFilename('project.md'))
   const written = new Set(rewrites.map(rewrite => rewrite.sourceFilename))
-  const writes: DocumentWrite[] = rewrites.map(rewrite => ({ ...rewrite,
-    source: withMovedLinks(rewrite.source, rewrite.sourceFilename, moves, rewrite.destinationFilename) }))
-  for (const sourceFilename of linked) {
-    if (written.has(sourceFilename)) continue
-    const stored = await readDocument(context.repositoryRoot, sourceFilename)
-    const source = withMovedLinks(stored, sourceFilename, moves)
-    if (source === stored) continue
-    writes.push({ sourceFilename, destinationFilename: sourceFilename, source })
-  }
-  return writes
+  return [
+    ...rewrites.map(rewrite => ({ ...rewrite,
+      source: withMovedLinks(rewrite.source, rewrite.sourceFilename, moves, rewrite.destinationFilename) })),
+    ...await repointed(context, linked.filter(sourceFilename => !written.has(sourceFilename)), moves),
+  ]
+}
+
+/** These records again, wherever they link a document that moves. Groups link their members, and drafts the parts they name. */
+export function movedLinkWrites(
+  context: CurationContext,
+  linking: readonly { sourceFilename: string }[],
+  rewrites: readonly DocumentWrite[],
+): Promise<DocumentWrite[]> {
+  return repointed(context, linking.map(record => record.sourceFilename), movesOf(rewrites))
 }
 
 /** A renamed record keeps its meaning, Code and children, and its document moves to the path of the new id. */
