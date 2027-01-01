@@ -1,7 +1,21 @@
 import type { StoreDrawingInput } from '../../drafts/store.ts'
-import type { AnnotatedArchitectureModel } from '../../types.ts'
+import type { AnnotatedArchitectureModel, RelationshipConnection } from '../../types.ts'
 import type { WebDataSource } from './data.ts'
 import type { DraftWrites, FlowWrites, GroupWrites, PaneWrites, RelationWrites, SelectionWrites } from './organisms/writes.ts'
+
+/** The stored row that a pane edits or removes: its ends as the connection shows them, and the document that stores it. */
+export function relationRowInput(connection: RelationshipConnection): {
+  id: string
+  relation: string
+  relationProject?: string
+  relationSuperproject?: string
+} {
+  const row = { id: connection.source, relation: connection.target }
+  const owner = connection.storedIn
+  if (owner === undefined) return row
+  if ('project' in owner) return { ...row, relationProject: owner.project }
+  return { ...row, relationSuperproject: owner.superproject }
+}
 
 export interface AuthoringDependencies {
   /** True on the current revision of a live map, the only place writes are offered. */
@@ -110,14 +124,15 @@ export function createAuthoring(data: WebDataSource, deps: AuthoringDependencies
     return { onRead: deps.repaint, onApprove: plan => approve({ id, plan }) }
   }
 
-  function relationWrites(source: string, target: string): RelationWrites {
+  function relationWrites(connection: RelationshipConnection): RelationWrites {
     if (!deps.live()) return {}
+    const row = relationRowInput(connection)
     return {
       onRead: deps.repaint,
-      ...(edit === undefined ? {} : { onEdit: (input, original) => edit({ id: source, relation: target, ...input, original }) }),
+      ...(edit === undefined ? {} : { onEdit: (input, original) => edit({ ...row, ...input, original }) }),
       // A relationship's id is its position among the relationships. Once one is removed that id names
       // another relationship, so the selection is emptied instead of following it.
-      ...(remove === undefined ? {} : { onRemove: () => remove({ id: source, relation: target }).then(deps.deselect) }),
+      ...(remove === undefined ? {} : { onRemove: () => remove(row).then(deps.deselect) }),
     }
   }
 

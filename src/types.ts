@@ -133,6 +133,9 @@ export interface ArchitectureElement {
   sourceFilename: string
 }
 
+/** The document that stores a relationship row: a project's own documents, or a superproject's relationships.md. */
+export type RelationshipOwner = { project: string } | { superproject: string }
+
 /** One interaction addressed by exact source files or declared element IDs. */
 export interface RelationshipConnection {
   source: string
@@ -140,6 +143,8 @@ export interface RelationshipConnection {
   description: string
   technology: string
   authored: boolean
+  /** On a combined map, the copy's document: an edit or removal writes that document. */
+  storedIn?: RelationshipOwner
 }
 
 export interface ArchitectureRelationship {

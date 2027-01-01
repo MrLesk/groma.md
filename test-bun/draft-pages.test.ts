@@ -258,6 +258,49 @@ test.concurrent('the map of a superproject approves its own draft and one of a m
   })
 })
 
+test.concurrent('the combined map omits a whole draft flow when sharing a system collapses a step', async () => {
+  await withFixture(path.join(repositoryRoot, 'test/fixtures/empty-project'), async root => {
+    const billing = path.join(root, 'billing')
+    const orders = path.join(root, 'orders')
+    for (const project of [billing, orders]) await cp(path.join(repositoryRoot, 'test/fixtures/flows'), project, { recursive: true })
+    await mountProjects(root, ['./billing', './orders'])
+    await writes.add(orders, { thing: 'external', name: 'Payment gateway', overview: 'Takes payments.' })
+    await writes.add(billing, { thing: 'external', name: 'Card gateway', overview: 'Takes cards.', project: '../orders#payment-gateway' })
+    const { id } = await store(root, `---
+title: Plan handover
+---
+
+## Connections
+
+- [Worker](billing::worker) → [Card](billing::card-gateway) (HTTPS): Sends request
+- [Card](billing::card-gateway) → [Payment](orders::payment-gateway) (HTTPS): Hands request over
+
+## Flow: Hand over a request
+
+1. [Worker](billing::worker) → [Card](billing::card-gateway): Sends request
+2. [Card](billing::card-gateway) → [Payment](orders::payment-gateway): Hands request over
+
+## Flow: Switch gateways
+
+1. [Card](billing::card-gateway) → [Payment](orders::payment-gateway): Hands request over
+
+## Flow: Send a request
+
+1. [Worker](billing::worker) → [Card](billing::card-gateway): Sends request
+`)
+    const stored = await draftPage(root, id)
+    const world = await loadAnnotatedArchitecture(root)
+    const connections = world.relationships.filter(row => row.draft === id)
+    const flows = world.flows.filter(flow => flow.draft === id)
+    const survivingPair = ['billing::worker', 'orders::payment-gateway']
+    expect(connections.map(row => [row.source, row.target])).toEqual([survivingPair])
+    expect(flows.map(flow => [flow.id, flow.steps.map(step => [step.source, step.target])]))
+      .toEqual([['send-a-request', [survivingPair]]])
+    expect(world.drafts.find(draft => draft.id === id)?.flows).toHaveLength(1)
+    expect(await draftPage(root, id)).toBe(stored)
+  })
+})
+
 test.concurrent('a page that no longer fits says so and plans nothing, while the map and the other drafts stay', async () => {
   await withFixture(okfFixtureRoot, async root => {
     const { id } = await store(root, reviews)

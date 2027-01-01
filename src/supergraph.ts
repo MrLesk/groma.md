@@ -13,9 +13,14 @@ import { reviewSuperprojectLinks } from './lint-drift.ts'
 import { gromaInitialization } from './project-state.ts'
 import { directoryIdentity, resolveProjectTree, type MountedProject, type ProjectTree } from './project-discovery.ts'
 import { loadProjectProfile } from './project-profile.ts'
-import { sliceDrafts, superprojectDrafts, superprojectRecords, superprojectStoredDrafts } from './supergraph-drafts.ts'
+import { sliceDrafts, superprojectDrafts, superprojectRecords, superprojectStoredDrafts, withShownEnds } from './supergraph-drafts.ts'
 import { loadSuperprojectFlows, qualifyFlow } from './supergraph-flows.ts'
-import { readSuperprojectRows, type LoadedSuperproject, type ResolvedSuperprojectConnection } from './supergraph-links.ts'
+import {
+  readSuperprojectRows,
+  type ExternalVisibility,
+  type LoadedSuperproject,
+  type ResolvedSuperprojectConnection,
+} from './supergraph-links.ts'
 import type {
   AnnotatedArchitectureModel,
   AnnotatedElement,
@@ -30,7 +35,9 @@ import type {
   UnresolvedFlowStep,
 } from './types.ts'
 
-import { qualifySupergraphId, sliceQualifiedFile, sliceQualifiedId, splitSupergraphId, SUPERGRAPH_SEPARATOR } from './supergraph-id.ts'
+import {
+  mapSliceElementId, qualifySupergraphId, shownId, sliceQualifiedFile, sliceQualifiedId, splitSupergraphId, SUPERGRAPH_SEPARATOR,
+} from './supergraph-id.ts'
 export { qualifySupergraphId, sliceQualifiedId, splitSupergraphId, SUPERGRAPH_SEPARATOR }
 
 export function parseExternalProjectTarget(value: string): { folderPath: string; targetSystemId?: string } {
@@ -119,11 +126,21 @@ async function loadSlice(
   }
 }
 
+/**
+ * The external system that `groma.project: <folder>#<id>` names in a mounted project, when the system is itself
+ * external and has no `groma.project` of its own. A reference to a reference stays on the map as it is.
+ */
+function sharedSystemOf(targetSlice: LoadedSlice, targetSystemId: string | undefined): AnnotatedElement | undefined {
+  if (targetSystemId === undefined) return undefined
+  return targetSlice.model.elements.find(item =>
+    item.id === targetSystemId && item.kind === 'system' && item.external && item.project === undefined)
+}
+
 async function inspectExternalElement(
   slice: LoadedSlice,
   element: AnnotatedElement,
   byIdentity: ReadonlyMap<string, LoadedSlice>,
-): Promise<{ qualifiedId: string; mounted: boolean; linked?: LinkedGromaProject } | undefined> {
+): Promise<{ qualifiedId: string; mounted: boolean; replacedWith?: string; linked?: LinkedGromaProject } | undefined> {
   if (!element.external || element.project === undefined) return undefined
   const qualifiedId = sliceQualifiedId(slice.key, element.id)
   const { folderPath, targetSystemId } = parseExternalProjectTarget(element.project)
@@ -132,38 +149,33 @@ async function inspectExternalElement(
   if (mountedTarget !== undefined && targetSystemExists(mountedTarget, targetSystemId)) {
     return { qualifiedId, mounted: true }
   }
+  // A project's own external system is never its replacement: the reference then keeps both boxes.
+  if (mountedTarget !== undefined && mountedTarget !== slice) {
+    const shared = sharedSystemOf(mountedTarget, targetSystemId)
+    if (shared !== undefined) return { qualifiedId, mounted: false, replacedWith: sliceQualifiedId(mountedTarget.key, shared.id) }
+  }
   const diskLink = await resolveDiskLinkedProject(slice.root, element.project, qualifiedId)
   return { qualifiedId, mounted: false, ...(diskLink === undefined ? {} : { linked: diskLink }) }
 }
 
 /**
- * The external systems of the map that `slices` form which it hides, because it mounts their project, and those it
- * links to a project on disk.
+ * What the map that `slices` form hides: the external systems of its mounted projects that name a project it mounts,
+ * the ones a shared reference replaces by the shown system, and those it links to a project on disk.
  */
-export async function resolveExternalVisibility(
-  slices: readonly LoadedSlice[],
-): Promise<{ suppressed: Set<string>; linked: Map<string, LinkedGromaProject> }> {
+export async function resolveExternalVisibility(slices: readonly LoadedSlice[]): Promise<ExternalVisibility> {
   const byIdentity = new Map(slices.flatMap(slice => slice.identity === undefined ? [] : [[slice.identity, slice] as const]))
   const suppressed = new Set<string>()
+  const replacedBy = new Map<string, string>()
   const linked = new Map<string, LinkedGromaProject>()
   const checks = await Promise.all(
     slices.flatMap(slice => slice.model.elements.map(element => inspectExternalElement(slice, element, byIdentity))),
   )
   for (const result of checks) {
     if (result?.mounted) suppressed.add(result.qualifiedId)
+    else if (result?.replacedWith !== undefined) replacedBy.set(result.qualifiedId, result.replacedWith)
     else if (result?.linked !== undefined) linked.set(result.qualifiedId, result.linked)
   }
-  return { suppressed, linked }
-}
-
-function mapSliceElementId(
-  sliceKey: string,
-  elementByLocalId: ReadonlyMap<string, AnnotatedElement>,
-  localId: string,
-): string {
-  const element = elementByLocalId.get(localId)
-  if (element?.kind === 'actor') return element.id
-  return sliceQualifiedId(sliceKey, localId)
+  return { suppressed, replacedBy, linked }
 }
 
 function mergeActor(actors: Map<string, AnnotatedElement>, element: AnnotatedElement): void {
@@ -180,12 +192,11 @@ function qualifySliceElement(
   slice: LoadedSlice,
   element: AnnotatedElement,
   byLocal: ReadonlyMap<string, AnnotatedElement>,
-  suppressed: ReadonlySet<string>,
-  linked: ReadonlyMap<string, LinkedGromaProject>,
+  visibility: ExternalVisibility,
 ): AnnotatedElement | undefined {
   const qualifiedId = sliceQualifiedId(slice.key, element.id)
-  if (suppressed.has(qualifiedId)) return undefined
-  const linkedProject = linked.get(qualifiedId)
+  if (visibility.suppressed.has(qualifiedId) || visibility.replacedBy.has(qualifiedId)) return undefined
+  const linkedProject = visibility.linked.get(qualifiedId)
   return {
     ...element,
     id: qualifiedId,
@@ -201,11 +212,7 @@ function qualifySliceElement(
   }
 }
 
-function composeSupergraphElements(
-  slices: readonly LoadedSlice[],
-  suppressed: ReadonlySet<string>,
-  linked: ReadonlyMap<string, LinkedGromaProject>,
-): AnnotatedElement[] {
+function composeSupergraphElements(slices: readonly LoadedSlice[], visibility: ExternalVisibility): AnnotatedElement[] {
   const actors = new Map<string, AnnotatedElement>()
   const elements: AnnotatedElement[] = []
 
@@ -216,7 +223,7 @@ function composeSupergraphElements(
         mergeActor(actors, element)
         continue
       }
-      const qualified = qualifySliceElement(slice, element, byLocal, suppressed, linked)
+      const qualified = qualifySliceElement(slice, element, byLocal, visibility)
       if (qualified !== undefined) elements.push(qualified)
     }
   }
@@ -265,36 +272,40 @@ function qualifySliceConnectionEndpoint(
 
 export function composeSupergraphRelationships(
   slices: readonly LoadedSlice[],
-  suppressed: ReadonlySet<string>,
+  visibility: ExternalVisibility,
   superConnections: readonly ResolvedSuperprojectConnection[],
 ): AnnotatedRelationship[] {
   const merged = new Map<string, AnnotatedRelationship>()
   for (const slice of slices) {
     const byLocal = new Map(slice.model.elements.map(item => [item.id, item]))
     for (const rel of slice.model.relationships) {
-      const source = mapSliceElementId(slice.key, byLocal, rel.source)
-      const target = mapSliceElementId(slice.key, byLocal, rel.target)
-      if (source === target || suppressed.has(source) || suppressed.has(target)) continue
+      const source = shownId(visibility.replacedBy, mapSliceElementId(slice.key, byLocal, rel.source))
+      const target = shownId(visibility.replacedBy, mapSliceElementId(slice.key, byLocal, rel.target))
+      if (source === target || visibility.suppressed.has(source) || visibility.suppressed.has(target)) continue
       const qualifiedConnections = (rel.connections ?? []).map(conn => ({
         ...conn,
         source: qualifySliceConnectionEndpoint(slice.key, byLocal, conn.source),
         target: qualifySliceConnectionEndpoint(slice.key, byLocal, conn.target),
+        storedIn: { project: slice.key },
       }))
       upsertMergedRelationship(merged, source, target, qualifiedConnections)
     }
   }
   for (const extra of superConnections) {
-    upsertMergedRelationship(merged, extra.sourceId, extra.targetId, [extra.connection])
+    const source = shownId(visibility.replacedBy, extra.sourceId)
+    const target = shownId(visibility.replacedBy, extra.targetId)
+    if (source !== target) upsertMergedRelationship(merged, source, target, [extra.connection])
   }
   return [...merged.values()]
 }
 
 function composeSliceFlowsAndGroups(
   slices: readonly LoadedSlice[],
-  suppressed: ReadonlySet<string>,
+  visibility: ExternalVisibility,
   relationships: readonly AnnotatedRelationship[],
 ): { flows: ArchitectureFlow[]; groups: AnnotatedGroup[] } {
   const relByEnds = new Map(relationships.map(rel => [`${rel.source}\0${rel.target}`, rel.id]))
+  const suppressed = visibility.suppressed
   const flows: ArchitectureFlow[] = []
   const groups: AnnotatedGroup[] = []
 
@@ -303,8 +314,8 @@ function composeSliceFlowsAndGroups(
     for (const group of slice.model.groups) groups.push({ ...group, id: sliceQualifiedId(slice.key, group.id) })
     for (const flow of slice.model.flows) {
       const mappedSteps = flow.steps.map(step => {
-        const source = mapSliceElementId(slice.key, byLocal, step.source)
-        const target = mapSliceElementId(slice.key, byLocal, step.target)
+        const source = shownId(visibility.replacedBy, mapSliceElementId(slice.key, byLocal, step.source))
+        const target = shownId(visibility.replacedBy, mapSliceElementId(slice.key, byLocal, step.target))
         return { source, target, action: step.action, relationshipId: relByEnds.get(`${source}\0${target}`) }
       })
       if (mappedSteps.some(st => touchesHiddenElement(st, suppressed) || st.relationshipId === undefined)) continue
@@ -362,15 +373,15 @@ export async function composeSupergraph(
   }
   slices.push(...await Promise.all(tree.architectureProjects.map(project => loadSlice(project, options))))
 
-  const { suppressed, linked } = await resolveExternalVisibility(slices)
-  const openedRoot = await readSuperprojectRows('root', canonicalTreeRoot, slices, suppressed, onFilesystemAccess)
+  const visibility = await resolveExternalVisibility(slices)
+  const openedRoot = await readSuperprojectRows('root', canonicalTreeRoot, slices, visibility, onFilesystemAccess)
   // The opened root comes first: where it stores the same row too, its copy is the one shown and written.
   const superprojects = [openedRoot, ...await Promise.all(tree.recordProjects
     .filter(project => project.mountsProjects)
-    .map(project => readSuperprojectRows(project.key, project.root, slices, suppressed, onFilesystemAccess)))]
-  const elements = composeSupergraphElements(slices, suppressed, linked)
-  const relationships = composeSupergraphRelationships(slices, suppressed, distinctConnections(superprojects))
-  const { flows: sliceFlows, groups } = composeSliceFlowsAndGroups(slices, suppressed, relationships)
+    .map(project => readSuperprojectRows(project.key, project.root, slices, visibility, onFilesystemAccess)))]
+  const elements = composeSupergraphElements(slices, visibility)
+  const relationships = composeSupergraphRelationships(slices, visibility, distinctConnections(superprojects))
+  const { flows: sliceFlows, groups } = composeSliceFlowsAndGroups(slices, visibility, relationships)
   // Review lists the opened root's own rows: its repair writes only the opened root's relationships.md.
   const staleRelationships = reviewLinks ? [
     ...reviewSuperprojectLinks(canonicalTreeRoot, slices, openedRoot.linkIndex, openedRoot.rows),
@@ -384,7 +395,7 @@ export async function composeSupergraph(
   const drafts = [
     ...superprojects.flatMap((superproject, index) => superprojectDrafts(superproject, slices, stored[index]!)),
     ...slices.flatMap(sliceDrafts),
-  ]
+  ].map(draft => withShownEnds(draft, visibility.replacedBy))
   const flowsBySuperproject = await Promise.all(superprojects.map((superproject, index) =>
     loadSuperprojectFlows(superproject, records[index]!.flows, relationships, {
       planned: plannedForFlows(superproject, slices, drafts), skipBroken: options.skipBrokenFlows, review: reviewLinks,
@@ -402,7 +413,8 @@ export async function composeSupergraph(
     ...(unresolvedFlowSteps.length && { unresolvedFlowSteps }),
   }
   return {
-    slices, current, model: withPlannedParts(current), suppressed, openedRoot, superprojects, superprojectFlows,
+    slices, current, model: withPlannedParts(current), visibility, openedRoot, superprojects,
+    rootFlows: flowsBySuperproject[0]!.flows, records,
     rootDrafts: stored[0]!,
   }
 }

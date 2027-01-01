@@ -11,12 +11,12 @@ import { requireAllowedNamedElements, storedRelationships, type StoredRelationsh
 import { withStoredRelationships } from './relationship-storage.ts'
 import type { RelationInput } from './relation.ts'
 import { sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
-import { flowsNeedingRow, storedOwner, superRowRemovalBlocker } from './supergraph-row-blockers.ts'
+import { flowsNeedingRow, storedOwner, superRowRemovalBlocker, type SuperprojectFlowCheck } from './supergraph-row-blockers.ts'
 import type {
   ArchitectureDocument,
   ArchitectureElement,
-  ArchitectureFlow,
   FilesystemAccessHandler,
+  LinkedGromaProject,
   RelationshipConnection,
 } from './types.ts'
 
@@ -29,6 +29,15 @@ export interface SupergraphSliceElements {
   rawElements: readonly ArchitectureElement[]
 }
 
+/** What a map does with the external systems its mounted projects declare. */
+export interface ExternalVisibility {
+  /** External systems the map hides, with every edge that touches them. */
+  suppressed: Set<string>
+  /** Hidden external systems that a shared reference replaces, mapped to the system the map shows in their place. */
+  replacedBy: Map<string, string>
+  linked: Map<string, LinkedGromaProject>
+}
+
 export interface SuperprojectLinkIndex {
   elements: ArchitectureElement[]
   byId: Map<string, ArchitectureElement>
@@ -36,11 +45,9 @@ export interface SuperprojectLinkIndex {
   ownerByDiskFile: Map<string, ArchitectureElement>
   diskToDisplayFile: Map<string, string>
   displayToDiskFile: Map<string, string>
-  /**
-   * Elements this map hides, such as an external system replaced by the project the map mounts, addressed like the
-   * others. Only a nested superproject's flows resolve them, so that a flow stepping onto one is left out.
-   */
+  /** Elements this map hides, addressed like the others. Only a nested superproject's flows resolve them. */
   hiddenElements: Pick<ArchitectureElement, 'id' | 'sourceFilename'>[]
+  replacedBy: ReadonlyMap<string, string>
 }
 
 export interface ResolvedSuperprojectConnection {
@@ -103,6 +110,7 @@ export function buildSuperprojectLinkIndex(
   treeRoot: string,
   slices: readonly SupergraphSliceElements[],
   suppressedExternals: ReadonlySet<string>,
+  replacedBy: ReadonlyMap<string, string> = new Map(),
 ): SuperprojectLinkIndex {
   const acc: SuperprojectLinkIndex = {
     elements: [],
@@ -112,6 +120,7 @@ export function buildSuperprojectLinkIndex(
     diskToDisplayFile: new Map(),
     displayToDiskFile: new Map(),
     hiddenElements: [],
+    replacedBy,
   }
   for (const slice of slices) {
     for (const raw of slice.rawElements) indexSliceElement(treeRoot, slice, raw, suppressedExternals, acc)
@@ -162,6 +171,7 @@ export async function readSuperprojectRelationships(
 }
 
 function resolveSuperprojectRelationships(
+  key: string,
   rows: readonly StoredRelationship[],
   index: SuperprojectLinkIndex,
 ): ResolvedSuperprojectConnection[] {
@@ -180,6 +190,7 @@ function resolveSuperprojectRelationships(
         description: row.description,
         technology: row.technology,
         authored: row.authored,
+        storedIn: { superproject: key },
       },
     })
   }
@@ -220,12 +231,12 @@ export async function readSuperprojectRows(
   key: string,
   root: string,
   slices: readonly SupergraphSliceElements[],
-  suppressedExternals: ReadonlySet<string>,
+  visibility: ExternalVisibility,
   onFilesystemAccess?: FilesystemAccessHandler,
 ): Promise<LoadedSuperproject> {
-  const linkIndex = buildSuperprojectLinkIndex(root, slices, suppressedExternals)
+  const linkIndex = buildSuperprojectLinkIndex(root, slices, visibility.suppressed, visibility.replacedBy)
   const rows = await readingSuperproject(key, () => readSuperprojectRelationships(root, linkIndex, onFilesystemAccess))
-  return { key, root, linkIndex, rows, connections: resolveSuperprojectRelationships(rows, linkIndex) }
+  return { key, root, linkIndex, rows, connections: resolveSuperprojectRelationships(key, rows, linkIndex) }
 }
 
 /** An endpoint a person named, as relationships.md stores it, its owner, and the element it names instead of a file. */
@@ -367,14 +378,14 @@ function refuseEditOffOwnMap(
   target: SuperprojectWriteTarget,
   filename: string,
   input: RelationInput,
-  activeFlows: readonly ArchitectureFlow[],
+  flowChecks: readonly SuperprojectFlowCheck[],
 ): void {
   const newSource = input.newSource ?? input.source
   const newTarget = input.newTarget ?? input.target
   const outside = [newSource, newTarget].find(endpoint =>
     findEndpoint(endpoint, target.ownMap) === undefined && findEndpoint(endpoint, target.combinedMap) !== undefined)
   if (outside === undefined) return
-  const usingFlows = flowsNeedingRow(rows.filter(row => row !== current), current, target.ownMap, activeFlows)
+  const usingFlows = flowsNeedingRow(rows.filter(row => row !== current), current, target.ownMap, flowChecks)
   if (usingFlows.length > 0) throw new Error(`cannot change relationship: used by flows ${usingFlows.join(', ')}`)
   const stored = `${target.key} stores this relationship in ${sliceQualifiedFile(target.key, filename)}, and its map `
     + `shows only the projects it mounts, not ${outside}.`
@@ -394,10 +405,10 @@ function applyEditedSuperRows(
   target: SuperprojectWriteTarget,
   filename: string,
   input: RelationInput,
-  activeFlows: readonly ArchitectureFlow[],
+  flowChecks: readonly SuperprojectFlowCheck[],
 ): { next: StoredRelationship[]; ownerId: string } {
   if (!hasSuperEditField(input)) throw new Error('--description, --technology, --new-source or --new-target is required')
-  refuseEditOffOwnMap(rows, current, target, filename, input, activeFlows)
+  refuseEditOffOwnMap(rows, current, target, filename, input, flowChecks)
   const index = target.ownMap
   const newSourceInput = input.newSource ?? input.source
   const newTargetInput = input.newTarget ?? input.target
@@ -410,7 +421,7 @@ function applyEditedSuperRows(
   }
   checkEdit(input.original, current, { description: input.description?.trim(), technology: input.technology?.trim() })
   const next = [...rows.filter(r => r !== current), updatedSuperRow(current, nextSrc.stored, nextTgt.stored, filename, input)]
-  const broken = flowsNeedingRow(next, current, index, activeFlows)
+  const broken = flowsNeedingRow(next, current, index, flowChecks)
   if (broken.length > 0) throw new Error(`cannot change relationship: used by flows ${broken.join(', ')}`)
   return { next, ownerId: nextSrc.owner.id }
 }
@@ -419,9 +430,9 @@ function applyRemovedSuperRows(
   rows: readonly StoredRelationship[],
   current: StoredRelationship,
   target: SuperprojectWriteTarget,
-  activeFlows: readonly ArchitectureFlow[],
+  flowChecks: readonly SuperprojectFlowCheck[],
 ): { next: StoredRelationship[]; ownerId: string } {
-  const blocker = superRowRemovalBlocker(rows, current, target, activeFlows)
+  const blocker = superRowRemovalBlocker(rows, current, target, flowChecks)
   if (blocker !== undefined) throw new Error(blocker)
   return { next: rows.filter(r => r !== current), ownerId: storedOwner(target.ownMap, current.source)?.id ?? 'relationships' }
 }
@@ -435,16 +446,16 @@ function computeNextSuperRows(
   tree: ProjectTree,
   target: SuperprojectWriteTarget,
   filename: string,
-  activeFlows: readonly ArchitectureFlow[],
+  flowChecks: readonly SuperprojectFlowCheck[],
 ): { next: StoredRelationship[]; ownerId: string } {
   const index = target.ownMap
   if (action === 'edit') {
     const current = requireSuperRow(rows, input, tree, target)
-    return applyEditedSuperRows(rows, current, target, filename, input, activeFlows)
+    return applyEditedSuperRows(rows, current, target, filename, input, flowChecks)
   }
   if (action === 'remove') {
     const current = requireSuperRow(rows, input, tree, target)
-    return applyRemovedSuperRows(rows, current, target, activeFlows)
+    return applyRemovedSuperRows(rows, current, target, flowChecks)
   }
   const src = canonicalEndpoint(input.source, 'source', index)
   const tgt = canonicalEndpoint(input.target, 'target', index)
@@ -465,12 +476,12 @@ export async function writeSuperprojectRelation(
   target: SuperprojectWriteTarget,
   action: SuperRowAction,
   input: RelationInput,
-  activeFlows: readonly ArchitectureFlow[],
+  flowChecks: readonly SuperprojectFlowCheck[] = [],
 ): Promise<string> {
   const filesystem = GromaFileSystem.open(target.root)
   return filesystem.withAccess(async () => {
     const { filename, baseSource, rows } = await readOrInitSuperRows(filesystem, target.ownMap)
-    const { next, ownerId } = computeNextSuperRows(action, rows, input, tree, target, filename, activeFlows)
+    const { next, ownerId } = computeNextSuperRows(action, rows, input, tree, target, filename, flowChecks)
     await filesystem.writeSource(filename, withStoredRelationships(baseSource, filename, next, target.ownMap.byId))
     return ownerId
   })

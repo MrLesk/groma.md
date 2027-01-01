@@ -51,6 +51,7 @@ function buildFlowResolutionModel(
     elements: [...aliasedSuperElements(index), ...hidden],
     relationships: relationships.map(rel => ({ sourceId: rel.source, targetId: rel.target })),
     hidden: new Set(hidden.map(element => element.id)),
+    replacedBy: index.replacedBy,
   }
 }
 
@@ -92,13 +93,13 @@ export function loadSuperprojectFlows(
   superproject: LoadedSuperproject,
   documents: readonly ArchitectureDocument[],
   relationships: readonly AnnotatedRelationship[],
-  options: { planned: PlannedForFlows; skipBroken?: boolean; review?: boolean },
+  options: { planned?: PlannedForFlows; skipBroken?: boolean; review?: boolean },
 ): Promise<{ flows: ArchitectureFlow[]; unresolved: UnresolvedFlowStep[] }> {
   return readingSuperproject(superproject.key, async () => {
     // The opened root's flows are authored on this map. A nested superproject's own map still shows a flow
     // that steps onto an element hidden here, so this map leaves that flow out. A flow of groma 1.0.0 can also
     // lead over something that is only planned; it waits until that is built.
-    const { planned } = options
+    const planned = options.planned ?? { elements: [], connections: [] }
     const hidden = superproject.key === 'root' ? [] : superproject.linkIndex.hiddenElements
     const flowModel: FlowResolutionModel = {
       ...buildFlowResolutionModel(superproject.linkIndex, relationships, [...hidden, ...planned.elements]), planned: planned.connections,

@@ -6,7 +6,7 @@ import { resolveGroups } from './group-model.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import type { LoadedSlice } from './supergraph.ts'
 import { readSuperprojectFlowDocuments } from './supergraph-flows.ts'
-import { sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
+import { shownId, sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
 import { aliasedSuperElements, type LoadedSuperproject } from './supergraph-links.ts'
 import type { AnnotatedRelationship, ArchitectureDraft, ArchitectureRecords, FilesystemAccessHandler } from './types.ts'
 
@@ -16,6 +16,28 @@ import type { AnnotatedRelationship, ArchitectureDraft, ArchitectureRecords, Fil
  */
 
 type DraftProject = Pick<LoadedSlice, 'key' | 'title' | 'domainTitle'>
+
+/**
+ * Connections and flow steps of a draft name the shown system where a shared reference replaces a hidden one. Parts
+ * keep their own IDs, so crossing out a replaced system never marks the shared one as going away. An arrow whose
+ * stored ends differ but that the replacement joins into one system is left out. A flow that loses a step stays
+ * off the map in full.
+ */
+export function withShownEnds(draft: ArchitectureDraft, replacedBy: ReadonlyMap<string, string>): ArchitectureDraft {
+  const shownArrows = <Arrow extends { source: string; target: string }>(arrows: readonly Arrow[]): Arrow[] =>
+    arrows.flatMap(arrow => {
+      const shown = { ...arrow, source: shownId(replacedBy, arrow.source), target: shownId(replacedBy, arrow.target) }
+      return shown.source === shown.target && arrow.source !== arrow.target ? [] : [shown]
+    })
+  return {
+    ...draft,
+    connections: shownArrows(draft.connections),
+    flows: draft.flows.flatMap(flow => {
+      const steps = shownArrows(flow.steps)
+      return steps.length === flow.steps.length ? [{ ...flow, steps }] : []
+    }),
+  }
+}
 
 /** Names a draft on the combined map after the project that stores its page. `shown` gives the map's id of each part. */
 function qualifyDraft({ key, title, domainTitle }: DraftProject, draft: ArchitectureDraft, shown: (id: string) => string): ArchitectureDraft {

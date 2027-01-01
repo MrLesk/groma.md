@@ -28,9 +28,25 @@ export function sliceQualifiedId(sliceKey: string, localId: string): string {
   return sliceKey === 'root' ? localId : qualifySupergraphId(sliceKey, localId)
 }
 
+/** The combined-map ID of a project's element: an actor is shared under its own ID, every other element takes its key. */
+export function mapSliceElementId(
+  sliceKey: string,
+  elementByLocalId: ReadonlyMap<string, { readonly id: string; readonly kind: string }>,
+  localId: string,
+): string {
+  const element = elementByLocalId.get(localId)
+  if (element?.kind === 'actor') return element.id
+  return sliceQualifiedId(sliceKey, localId)
+}
+
 /** A file on the combined map: `<key>/<path>` in a mounted project, the path itself in the opened root. */
 export function sliceQualifiedFile(sliceKey: string, file: string): string {
   return sliceKey === 'root' ? file : `${sliceKey}/${file}`
+}
+
+/** The ID a map draws for `id`: the shared system that a shared reference puts in its place, else `id` itself. */
+export function shownId(replacedBy: ReadonlyMap<string, string>, id: string): string {
+  return replacedBy.get(id) ?? id
 }
 
 export function splitSupergraphId(id: string): { projectKey?: string; localId: string } {

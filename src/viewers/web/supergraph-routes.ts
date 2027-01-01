@@ -9,6 +9,7 @@ import {
 import { findRecordProject, type ProjectTree } from '../../project-discovery.ts'
 import { splitSupergraphId } from '../../supergraph.ts'
 import { hasSuperprojectFlow } from '../../supergraph-flows.ts'
+import { loadSuperprojectAuthoringContext } from '../../supergraph-authoring.ts'
 import type { ArchitectureGraph } from '../../types.ts'
 import type { WebPayload } from './payload.ts'
 import { readSource, type SourcePayload } from '../source/read.ts'
@@ -93,6 +94,11 @@ function stripEndpointSlice(sliceKey: string, value: string): string {
   return stripSlicePrefix(sliceKey, value)
 }
 
+function sameProjectOf(tree: ProjectTree, source: string, target: string): string | undefined {
+  const sourceSlice = endpointSliceKey(tree, source)
+  return sourceSlice !== undefined && sourceSlice === endpointSliceKey(tree, target) ? sourceSlice : undefined
+}
+
 function relationWriteSliceKey(tree: ProjectTree, candidate: Record<string, unknown>): string | undefined | 'superproject' {
   if (typeof candidate.relation !== 'string') return undefined
   // The combined map checks parent flows before routing a stored link to its owner.
@@ -101,10 +107,25 @@ function relationWriteSliceKey(tree: ProjectTree, candidate: Record<string, unkn
     ? candidate.name
     : candidate.id
   if (typeof rawSource !== 'string') return 'superproject'
-  const sourceSlice = endpointSliceKey(tree, rawSource)
-  const targetSlice = endpointSliceKey(tree, candidate.relation)
-  if (sourceSlice !== undefined && sourceSlice === targetSlice) return sourceSlice
-  return 'superproject'
+  return sameProjectOf(tree, rawSource, candidate.relation) ?? 'superproject'
+}
+
+/**
+ * The owner of an edited or removed relationship. A pane names the document that stores the row it shows, so that
+ * owner is used as sent. A request that names no owner falls back to its endpoints: `superproject` when a superproject
+ * stores the row, else the project that both endpoints name. Either way the write runs through the combined map, so
+ * parent flows are checked before the row changes.
+ */
+async function storedRelationOwner(tree: ProjectTree, candidate: Record<string, unknown>): Promise<string | undefined> {
+  if (typeof candidate.id !== 'string' || typeof candidate.relation !== 'string') return undefined
+  if (candidate.thing === 'relation' || candidate.kind === 'relation') return undefined
+  if (typeof candidate.relationProject === 'string') return candidate.relationProject
+  if (candidate.relationProject !== undefined || candidate.relationSuperproject !== undefined) return 'superproject'
+  const project = sameProjectOf(tree, candidate.id, candidate.relation)
+  if (project === undefined) return undefined
+  const context = await loadSuperprojectAuthoringContext(tree)
+  const storing = await context.storingSuperproject({ source: candidate.id, target: candidate.relation })
+  return storing === undefined ? project : 'superproject'
 }
 
 function primaryWriteSliceKey(
@@ -143,15 +164,24 @@ function localizeWriteInput(sliceKey: string, candidate: Record<string, unknown>
 }
 
 /** Routes a web write on a supergraph element or record to its owning repository root with local IDs. */
-export function resolveSupergraphWriteTarget<Input>(
+export async function resolveSupergraphWriteTarget<Input>(
   repositoryRoot: string,
   tree: ProjectTree | undefined,
   input: Input,
-): { targetRoot: string; localInput: Input; sliceKey?: string } {
+): Promise<{ targetRoot: string; localInput: Input; sliceKey?: string }> {
   if (tree === undefined || input === null || typeof input !== 'object') {
     return { targetRoot: repositoryRoot, localInput: input }
   }
   const candidate = input as Record<string, unknown>
+  const storedOwner = await storedRelationOwner(tree, candidate)
+  if (storedOwner === 'superproject') return { targetRoot: repositoryRoot, localInput: input }
+  if (storedOwner !== undefined) {
+    return {
+      targetRoot: repositoryRoot,
+      localInput: { ...localizeWriteInput(storedOwner, candidate), relationProject: storedOwner } as Input,
+      sliceKey: storedOwner,
+    }
+  }
   const sliceKey = primaryWriteSliceKey(repositoryRoot, tree, candidate)
   if (sliceKey === 'superproject') {
     return { targetRoot: repositoryRoot, localInput: input }

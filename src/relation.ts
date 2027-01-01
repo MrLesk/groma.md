@@ -10,7 +10,15 @@ import { placeRelationships, saveRelationships } from './relationship-storage.ts
 import { hasCheckedOutSourceTree, isStaleRelationshipEndpoint, relationshipRemovalBlocker } from './removable.ts'
 import { sourceIndex } from './source-index.ts'
 import { sourceRelationships } from './source-relationships.ts'
-import type { ArchitectureElement, ArchitectureFlow, RelationshipConnection } from './types.ts'
+import { mapSliceElementId, shownId } from './supergraph-id.ts'
+import type { SuperprojectFlowCheck } from './supergraph-row-blockers.ts'
+import type { ArchitectureElement, RelationshipConnection } from './types.ts'
+
+/** The flows of the superprojects that a project's relationships sit under, and the key the project has on the combined map. */
+export interface ParentFlowChecks {
+  key: string
+  checks: readonly SuperprojectFlowCheck[]
+}
 
 /** Exact source files or the element IDs a relationship names by document. */
 export interface RelationEnds {
@@ -90,17 +98,31 @@ function requireStoredRow(store: LoadedRelationStore, rawEnds: RelationEnds): St
 function brokenResolvingFlowIds(
   store: LoadedRelationStore,
   afterRows: readonly StoredRelationship[],
-  parentFlows: readonly ArchitectureFlow[],
+  parentChecks: ParentFlowChecks,
 ): string[] {
   const localFlows = store.records.flows.flatMap(flowDoc => {
     try { return resolveFlows([flowDoc], store.model) } catch { return [] }
   })
-  const resolving = [...localFlows, ...parentFlows]
-  if (resolving.length === 0) return []
-  const afterEdges = new Set(sourceRelationships(store.model.elements, afterRows).map(rel => `${rel.sourceId}\0${rel.targetId}`))
-  return resolving
-    .filter(flow => flow.steps.some(step => !afterEdges.has(`${step.source}\0${step.target}`)))
-    .map(flow => flow.id)
+  const edges = sourceRelationships(store.model.elements, afterRows)
+  const localEdges = new Set(edges.map(rel => `${rel.sourceId}\0${rel.targetId}`))
+  const broken = flowsMissingEdge(localFlows, localEdges).map(flow => flow.id)
+  const byLocal = new Map(store.model.elements.map(element => [element.id, element]))
+  for (const check of parentChecks.checks) {
+    const shownEdges = new Set(edges.map(rel => {
+      const source = shownId(check.replacedBy, mapSliceElementId(parentChecks.key, byLocal, rel.sourceId))
+      const target = shownId(check.replacedBy, mapSliceElementId(parentChecks.key, byLocal, rel.targetId))
+      return `${source}\0${target}`
+    }))
+    broken.push(...flowsMissingEdge(check.flows, shownEdges).map(flow => flow.id))
+  }
+  return broken
+}
+
+function flowsMissingEdge<Flow extends { steps: readonly { source: string; target: string }[] }>(
+  flows: readonly Flow[],
+  edges: ReadonlySet<string>,
+): Flow[] {
+  return flows.filter(flow => flow.steps.some(step => !edges.has(`${step.source}\0${step.target}`)))
 }
 
 async function commitRows(
@@ -144,7 +166,7 @@ function hasEditFields(input: RelationInput): boolean {
 export async function editRelation(
   repositoryRoot: string,
   input: RelationInput,
-  parentFlows: readonly ArchitectureFlow[] = [],
+  parentChecks: ParentFlowChecks = { key: 'root', checks: [] },
 ): Promise<string> {
   if (!hasEditFields(input)) {
     throw new Error('--description, --technology, --new-source or --new-target is required')
@@ -172,7 +194,7 @@ export async function editRelation(
     ...store.rows.filter(row => row !== current && row !== targetCollision),
     { ...nextEnds.input, ...nextSentence, authored: true, document: nextEnds.source.sourceFilename },
   ]
-  const brokenFlows = brokenResolvingFlowIds(store, nextRows, parentFlows)
+  const brokenFlows = brokenResolvingFlowIds(store, nextRows, parentChecks)
   if (brokenFlows.length > 0) {
     throw new Error(`cannot change relationship: used by flows ${brokenFlows.join(', ')}`)
   }
@@ -183,7 +205,7 @@ export async function editRelation(
 export async function removeRelation(
   repositoryRoot: string,
   input: RelationEnds,
-  parentFlows: readonly ArchitectureFlow[] = [],
+  parentChecks: ParentFlowChecks = { key: 'root', checks: [] },
 ): Promise<string> {
   const store = await loadRelationStore(repositoryRoot)
   const current = requireStoredRow(store, input)
@@ -192,7 +214,7 @@ export async function removeRelation(
   const elementIds = new Set(store.model.elements.map(element => element.id))
   const checkedOut = hasCheckedOutSourceTree(repositoryRoot, store.model.elements)
   const nextRows = store.rows.filter(row => row !== current)
-  const flowIds = brokenResolvingFlowIds(store, nextRows, parentFlows)
+  const flowIds = brokenResolvingFlowIds(store, nextRows, parentChecks)
   const hasVirtualEnd = (sourceOwner !== undefined && isVirtualComponent(sourceOwner))
     || (targetOwner !== undefined && isVirtualComponent(targetOwner))
   const hasStaleEnd = isStaleRelationshipEndpoint(repositoryRoot, checkedOut, elementIds.has(current.source), sourceOwner !== undefined, current.source)

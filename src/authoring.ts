@@ -26,6 +26,8 @@ export type { AddInput }
  * Other commands omit the selector and infer the destination from the endpoints. */
 interface StoredLinkSelection {
   relationProject?: string | null
+  /** The superproject whose relationships.md stores the row, as the combined map shows that row's owner. */
+  relationSuperproject?: string
 }
 
 export type EditArchitectureInput = EditInput & StoredLinkSelection
@@ -44,7 +46,7 @@ async function addInRepository(repositoryRoot: string, input: AddInput): Promise
       if (input.thing === 'relation') {
         return writeSuperprojectRelation(superCtx.tree, superCtx.openedRoot, 'add', {
           source: input.name, target: input.relation ?? '', description: input.description, technology: input.technology,
-        }, superCtx.current.flows)
+        })
       }
       return addSuperprojectFlow(superCtx.tree, superCtx.openedRoot.ownMap, superCtx.current.relationships, input.name, {
         overview: input.overview, steps: input.steps, description: input.description,
@@ -54,17 +56,26 @@ async function addInRepository(repositoryRoot: string, input: AddInput): Promise
   return addThing(repositoryRoot, input)
 }
 
-async function changeRelation(
-  root: string,
-  action: 'edit' | 'remove',
-  input: RelationInput,
-  projectKey?: string | null,
-) {
+async function changeSuperprojectRelation(root: string, action: 'edit' | 'remove', input: RelationInput, key: string) {
   const tree = await superprojectTreeIfConfigured(root)
+  const context = tree === undefined ? undefined : await loadSuperprojectAuthoringContext(tree)
+  const storing = await context?.superprojectNamed(key)
+  if (tree === undefined || context === undefined || storing === undefined) {
+    throw new Error(`Unknown relationship superproject: ${key}`)
+  }
+  return writeSuperprojectRelation(tree, storing, action, input, await context.flowsDependingOn({ superproject: storing.key }))
+}
+
+async function changeRelation(root: string, action: 'edit' | 'remove', input: RelationInput, selection: StoredLinkSelection) {
+  if (selection.relationSuperproject !== undefined) {
+    return changeSuperprojectRelation(root, action, input, selection.relationSuperproject)
+  }
+  const tree = await superprojectTreeIfConfigured(root)
+  const projectKey = selection.relationProject
   if (tree && projectKey == null) {
     const { superprojectStoringRow, flowsDependingOn } = await loadSuperprojectAuthoringContext(tree)
     const storing = await superprojectStoringRow(input)
-    return writeSuperprojectRelation(tree, storing, action, input, flowsDependingOn({ superproject: storing.key }))
+    return writeSuperprojectRelation(tree, storing, action, input, await flowsDependingOn({ superproject: storing.key }))
   }
 
   let owner = root
@@ -75,14 +86,15 @@ async function changeRelation(
   }
   return GromaFileSystem.open(owner).withAccess(async () => {
     const context = tree === undefined ? undefined : await loadSuperprojectAuthoringContext(tree)
-    const parentFlows = context?.flowsDependingOn({ project: projectKey ?? 'root' }) ?? []
-    return action === 'edit' ? editRelation(owner, input, parentFlows) : removeRelation(owner, input, parentFlows)
+    const key = projectKey ?? 'root'
+    const parentChecks = { key, checks: await context?.flowsDependingOn({ project: key }) ?? [] }
+    return action === 'edit' ? editRelation(owner, input, parentChecks) : removeRelation(owner, input, parentChecks)
   })
 }
 
 async function editInRepository(repositoryRoot: string, input: EditArchitectureInput): Promise<string | StructuralResult> {
   if (input.relation !== undefined) {
-    return changeRelation(repositoryRoot, 'edit', relationEdit(input, input.relation), input.relationProject)
+    return changeRelation(repositoryRoot, 'edit', relationEdit(input, input.relation), input)
   }
   if (input.alsoIds === undefined && hasSuperprojectFlow(repositoryRoot, input.id)) {
     const superCtx = await superprojectAuthoring(repositoryRoot)
@@ -96,7 +108,7 @@ async function editInRepository(repositoryRoot: string, input: EditArchitectureI
 
 async function removeInRepository(repositoryRoot: string, input: RemoveInput): Promise<string | StructuralResult> {
   if (input.relation !== undefined) {
-    return changeRelation(repositoryRoot, 'remove', { source: input.id, target: input.relation }, input.relationProject)
+    return changeRelation(repositoryRoot, 'remove', { source: input.id, target: input.relation }, input)
   }
   if (hasSuperprojectFlow(repositoryRoot, input.id)) {
     const tree = await superprojectTreeIfConfigured(repositoryRoot)

@@ -86,3 +86,24 @@ test.concurrent('an edit on the outer map changes the authored copy of a row tha
     expect(await readFile(outerRows, 'utf8')).not.toContain('Hands over paid work')
   })
 })
+
+test.concurrent('a nested flow keeps its row when the outer map repoints it, though the outer root stores a derived copy', async () => {
+  await withNestedSuperproject(async (root, commerce) => {
+    await writes.add(path.join(commerce, 'back'), { thing: 'component', name: 'Approval', parent: 'api', overview: 'A person approves.' })
+    await writes.add(commerce, handOver)
+    await writes.add(root, handOver)
+    const outerRows = path.join(root, 'groma/relationships.md')
+    await writeFile(outerRows, (await readFile(outerRows, 'utf8')).replace('## Relationships', '## Derived relationships'))
+    const steps = '| From | To | Action |\n| --- | --- | --- |\n| [Entry](front::entry) | [Worker](back::worker) | Hands over |'
+    await writes.add(commerce, { thing: 'flow', name: 'Hand over', overview: 'Hands work over.', steps })
+    const commerceRows = path.join(commerce, 'groma/relationships.md')
+    const before = await readFile(commerceRows, 'utf8')
+
+    await expect(writes.edit(root, { id: handOver.name, relation: handOver.relation, newTarget: 'back::approval' }))
+      .rejects.toThrow('cannot change relationship: used by flows commerce::hand-over')
+    expect(await readFile(commerceRows, 'utf8')).toBe(before)
+
+    await writes.edit(root, { id: handOver.name, relation: handOver.relation, description: 'Hands over paid work' })
+    expect(await readFile(commerceRows, 'utf8')).toContain('Hands over paid work')
+  })
+})
