@@ -40,6 +40,8 @@ groma:
     - scanner: typescript
       file: src/element-children.ts
       symbol: withDirectChildren
+    - scanner: typescript
+      file: src/system-mappings.ts
   color: blue
   icon: eye
 description: Prepares element details and display order for the viewers

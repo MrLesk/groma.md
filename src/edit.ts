@@ -86,7 +86,7 @@ function hasAppearance(input: EditArchitectureInput): boolean {
 
 /** The project record: its title, description and overview, merged into the current profile. */
 async function editProject(repositoryRoot: string, input: EditArchitectureInput): Promise<string> {
-  if (isStructural(input) || input.technology !== undefined || input.project !== undefined || hasTagChange(input) || hasAppearance(input)) {
+  if (isStructural(input) || input.technology !== undefined || hasTagChange(input) || hasAppearance(input)) {
     throw new Error('only --title, --description and --overview are valid on the project')
   }
   const overview = input.overview
@@ -120,7 +120,6 @@ export function assertValidFlowEdit(input: EditArchitectureInput): void {
     throw new Error('--new-source and --new-target are only valid on a relation')
   }
   if (input.newId !== undefined) throw new Error('--id renames systems, containers, and components')
-  if (input.project !== undefined) throw new Error('--project is only valid on an external system')
   if (hasAppearance(input)) throw new Error('--color and --icon are valid only on actors, systems, containers, components, and groups')
   if (isStructural(input)) {
     throw new Error('only --title, --description, --overview, --steps, --add-tags and --remove-tags are valid on a flow')
@@ -129,7 +128,7 @@ export function assertValidFlowEdit(input: EditArchitectureInput): void {
 
 /** A relation is a row between two elements, not an element; the flags of elements are refused there. */
 export function relationEdit(input: EditArchitectureInput, target: string): RelationInput {
-  const elementFields = [input.title, input.overview, input.steps, input.project]
+  const elementFields = [input.title, input.overview, input.steps]
   const hasElementField = elementFields.some(value => value !== undefined)
   if (hasElementField || hasTagChange(input) || hasAppearance(input) || isStructural(input)) {
     throw new Error('only --description, --technology, --new-source and --new-target are valid on a relation')
@@ -234,14 +233,11 @@ async function editSeveralElements(
   return { id: input.id, changed, affectedIds, created: [], removed: [], replacements: [] }
 }
 
-function validateElementMeaningFlags(element: ArchitectureElement, input: EditArchitectureInput): boolean {
-  if (input.project !== undefined && !element.external) {
-    throw new Error('--project is only valid on an external system')
-  }
-  const meaning = [input.title, input.overview, input.description, input.technology, input.project]
+function validateElementMeaningFlags(input: EditArchitectureInput): boolean {
+  const meaning = [input.title, input.overview, input.description, input.technology]
   const hasMeaning = hasTagChange(input) || hasAppearance(input) || meaning.some(value => value !== undefined)
   if (!hasMeaning && !isStructural(input)) {
-    throw new Error('--title, --overview, --description, --technology, --project, --add-tags, --remove-tags, --color or --icon is required')
+    throw new Error('--title, --overview, --description, --technology, --add-tags, --remove-tags, --color or --icon is required')
   }
   return hasMeaning
 }
@@ -254,8 +250,8 @@ async function editElement(
   element: ArchitectureElement,
   input: EditArchitectureInput,
 ): Promise<string | StructuralResult> {
-  checkEdit(input.original, { ...element, parent: element.parentId ?? '', project: element.project ?? '' }, input)
-  const hasMeaning = validateElementMeaningFlags(element, input)
+  checkEdit(input.original, { ...element, parent: element.parentId ?? '' }, input)
+  const hasMeaning = validateElementMeaningFlags(input)
   if (changesMembership(input)) {
     if (hasMeaning || movesOrReshapes(input)) throw new Error('--group and --ungroup must be a separate edit')
     return editMembership(repositoryRoot, records, model, input)

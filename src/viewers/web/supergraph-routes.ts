@@ -93,15 +93,6 @@ function stripEndpointSlice(sliceKey: string, value: string): string {
   return stripSlicePrefix(sliceKey, value)
 }
 
-/** For a request naming only the endpoints, use the stored row on the map already open in this session. */
-function ownerOfRow(world: ArchitectureGraph, source: string, target: string) {
-  for (const relationship of world.relationships) {
-    const row = relationship.connections?.find(item => item.source === source && item.target === target)
-    if (row) return row.storedIn
-  }
-  return undefined
-}
-
 function primaryWriteSliceKey(
   repositoryRoot: string,
   tree: ProjectTree,
@@ -144,7 +135,6 @@ function localizeWriteInput(sliceKey: string, candidate: Record<string, unknown>
 export function resolveSupergraphWriteTarget<Input>(
   repositoryRoot: string,
   tree: ProjectTree | undefined,
-  world: ArchitectureGraph,
   input: Input,
 ): { targetRoot: string; localInput: Input; sliceKey?: string } {
   if (tree === undefined || input === null || typeof input !== 'object') {
@@ -152,10 +142,10 @@ export function resolveSupergraphWriteTarget<Input>(
   }
   const candidate = input as Record<string, unknown> & Pick<RelationshipConnection, 'storedIn'>
   if (typeof candidate.id === 'string' && typeof candidate.relation === 'string') {
-    const storedIn = candidate.storedIn ?? ownerOfRow(world, candidate.id, candidate.relation)
+    const { storedIn } = candidate
     const sliceKey = storedIn && 'project' in storedIn ? storedIn.project : undefined
-    const row = sliceKey === undefined ? candidate : localizeWriteInput(sliceKey, candidate)
-    return { targetRoot: repositoryRoot, localInput: { ...row, storedIn } as Input, sliceKey }
+    const localInput = sliceKey === undefined ? input : localizeWriteInput(sliceKey, candidate) as Input
+    return { targetRoot: repositoryRoot, localInput, sliceKey }
   }
   const sliceKey = primaryWriteSliceKey(repositoryRoot, tree, candidate)
   if (sliceKey === 'superproject') {

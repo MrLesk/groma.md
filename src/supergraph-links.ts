@@ -10,8 +10,9 @@ import { findRecordProject, type ProjectTree } from './project-discovery.ts'
 import { requireAllowedNamedElements, storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
 import { withStoredRelationships } from './relationship-storage.ts'
 import type { RelationInput } from './relation.ts'
-import { ExternalVisibility, sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
+import { sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
 import { flowsNeedingRow, storedOwner, superRowRemovalBlocker, type SuperprojectFlowCheck } from './supergraph-row-blockers.ts'
+import { readSystemMappings, SystemMappings, withSystemMappings } from './system-mappings.ts'
 import type {
   ArchitectureDocument,
   ArchitectureElement,
@@ -20,7 +21,7 @@ import type {
 } from './types.ts'
 
 const RELATIONSHIPS_REL = 'relationships.md'
-const RELATIONSHIPS_HEADER = `---\ntype: Groma Relationships\ntitle: Relationships\n---\n\nCross-repository interactions between mounted projects.\n`
+const RELATIONSHIPS_HEADER = `---\ntype: Groma Relationships\ntitle: Relationships\n---\n`
 
 export interface SupergraphSliceElements {
   key: string
@@ -28,16 +29,18 @@ export interface SupergraphSliceElements {
   rawElements: readonly ArchitectureElement[]
 }
 
-export interface SuperprojectLinkIndex {
+/** Stored links always resolve against the original documents, even when a mapping hides an endpoint. */
+interface SuperprojectElements {
   elements: ArchitectureElement[]
   byId: Map<string, ArchitectureElement>
   byDocument: Map<string, ArchitectureElement>
   ownerByDiskFile: Map<string, ArchitectureElement>
   diskToDisplayFile: Map<string, string>
   displayToDiskFile: Map<string, string>
-  /** Elements this map hides, addressed like the others. Only a nested superproject's flows resolve them. */
-  hiddenElements: Pick<ArchitectureElement, 'id' | 'sourceFilename'>[]
-  visibility: ExternalVisibility
+}
+
+export interface SuperprojectLinkIndex extends SuperprojectElements {
+  mappings: SystemMappings
 }
 
 export interface ResolvedSuperprojectConnection {
@@ -55,7 +58,7 @@ function assertLeafEndpoint(element: ArchitectureElement | undefined, filename: 
     throw new ArchitectureModelError(
       'INVALID_RELATIONSHIP',
       filename,
-      `${element.id}: relationships must connect source files, components, actors, or unmounted external systems`,
+      `${element.id}: relationships must connect source files, components, actors, or external systems`,
     )
   }
 }
@@ -64,14 +67,10 @@ function indexSliceElement(
   treeRoot: string,
   slice: SupergraphSliceElements,
   raw: ArchitectureElement,
-  acc: SuperprojectLinkIndex,
+  acc: SuperprojectElements,
 ): void {
   const qualifiedId = raw.kind === 'actor' ? raw.id : sliceQualifiedId(slice.key, raw.id)
   const docDiskPath = toPosixRelative(treeRoot, path.join(slice.root, raw.sourceFilename))
-  if (acc.visibility.suppressed.has(qualifiedId)) {
-    acc.hiddenElements.push({ id: qualifiedId, sourceFilename: docDiskPath })
-    return
-  }
 
   const existingActor = raw.kind === 'actor' ? acc.byId.get(raw.id) : undefined
   if (existingActor !== undefined) {
@@ -95,20 +94,14 @@ function indexSliceElement(
   for (const codeRef of mappedCode) acc.ownerByDiskFile.set(codeRef.file, mapped)
 }
 
-export function buildSuperprojectLinkIndex(
-  treeRoot: string,
-  slices: readonly SupergraphSliceElements[],
-  visibility = new ExternalVisibility(),
-): SuperprojectLinkIndex {
-  const acc: SuperprojectLinkIndex = {
+function indexElements(treeRoot: string, slices: readonly SupergraphSliceElements[]): SuperprojectElements {
+  const acc: SuperprojectElements = {
     elements: [],
     byId: new Map(),
     byDocument: new Map(),
     ownerByDiskFile: new Map(),
     diskToDisplayFile: new Map(),
     displayToDiskFile: new Map(),
-    hiddenElements: [],
-    visibility,
   }
   for (const slice of slices) {
     for (const raw of slice.rawElements) indexSliceElement(treeRoot, slice, raw, acc)
@@ -147,15 +140,6 @@ export async function readRelationshipsFile(
   const filesystem = GromaFileSystem.find(root)
   if (filesystem === undefined || !filesystem.exists(RELATIONSHIPS_REL)) return undefined
   return readParsedSuperFile(filesystem, RELATIONSHIPS_REL, onFilesystemAccess)
-}
-
-export async function readSuperprojectRelationships(
-  treeRoot: string,
-  index: SuperprojectLinkIndex,
-  onFilesystemAccess?: FilesystemAccessHandler,
-): Promise<StoredRelationship[]> {
-  const document = await readRelationshipsFile(treeRoot, onFilesystemAccess)
-  return document === undefined ? [] : readStoredSuperRows(document, index)
 }
 
 function resolveSuperprojectRelationships(
@@ -219,12 +203,24 @@ export async function readSuperprojectRows(
   key: string,
   root: string,
   slices: readonly SupergraphSliceElements[],
-  visibility: ExternalVisibility,
   onFilesystemAccess?: FilesystemAccessHandler,
 ): Promise<LoadedSuperproject> {
-  const linkIndex = buildSuperprojectLinkIndex(root, slices, visibility)
-  const rows = await readingSuperproject(key, () => readSuperprojectRelationships(root, linkIndex, onFilesystemAccess))
-  return { key, root, linkIndex, rows, connections: resolveSuperprojectRelationships(key, rows, linkIndex) }
+  return readingSuperproject(key, async () => {
+    const elements = indexElements(root, slices)
+    const document = await readRelationshipsFile(root, onFilesystemAccess)
+    const mappings = new SystemMappings(elements.byId, readSystemMappings(document, elements.byDocument))
+    const linkIndex = { ...elements, mappings }
+    const rows = document ? readStoredSuperRows(document, linkIndex) : []
+    return { key, root, linkIndex, rows, connections: resolveSuperprojectRelationships(key, rows, linkIndex) }
+  })
+}
+
+/** Change only the declaring superproject's mapping table. */
+export async function writeSystemMappings(root: string, mappings: SystemMappings): Promise<void> {
+  const filesystem = GromaFileSystem.open(root)
+  const filename = filesystem.sourceFilename(RELATIONSHIPS_REL)
+  const source = filesystem.exists(RELATIONSHIPS_REL) ? await filesystem.read(RELATIONSHIPS_REL) : RELATIONSHIPS_HEADER
+  await filesystem.writeSource(filename, withSystemMappings(source, filename, mappings.targets))
 }
 
 /** An endpoint a person named, as relationships.md stores it, its owner, and the element it names instead of a file. */

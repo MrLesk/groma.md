@@ -1,22 +1,16 @@
 import { expect, test } from 'bun:test'
-import { EMPTY_WORK_SOURCE } from '@groma/work-source'
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { writes } from '../src/authoring.ts'
 import { loadAnnotatedArchitecture } from '../src/core.ts'
-import { createWebMapSession } from '../src/viewers/web/map-session.ts'
-import type { WebPayload } from '../src/viewers/web/payload.ts'
 import { mountProjects } from './helpers.ts'
 
 const fixture = path.resolve(import.meta.dir, '../test/fixtures/flows')
 const steps = (...rows: string[]) => ['| From | To | Action |', '| --- | --- | --- |', ...rows].join('\n')
 
-/**
- * A superproject that mounts orders and billing, each a copy of the flows fixture with its own local IDs. Orders
- * declares its gateway as `payment-gateway`. Billing names its gateway `card-gateway` and points it at orders' gateway.
- */
+/** Only the parent knows that billing's card gateway and the payment gateway in orders are one system. */
 async function withLandscape(run: (landscape: string, billing: string) => Promise<void>): Promise<void> {
   const landscape = await mkdtemp(path.join(tmpdir(), 'groma-shared-external-'))
   try {
@@ -27,8 +21,13 @@ async function withLandscape(run: (landscape: string, billing: string) => Promis
     await mountProjects(landscape, ['./orders', './billing'])
     await writes.add(orders, { thing: 'external', name: 'Payment gateway', overview: 'Takes card payments.' })
     await writes.add(orders, { thing: 'relation', name: 'src/entry.ts', relation: 'payment-gateway', description: 'Charges a card', technology: 'HTTPS' })
-    await writes.add(billing, { thing: 'external', name: 'Card gateway', project: '../orders#payment-gateway', overview: 'Refunds cards.' })
+    await writes.add(billing, { thing: 'external', name: 'Card gateway', overview: 'Refunds cards.' })
     await writes.add(billing, { thing: 'relation', name: 'src/worker.ts', relation: 'card-gateway', description: 'Refunds a payment', technology: 'HTTPS' })
+    await writeFile(path.join(landscape, 'groma/relationships.md'), [
+      '---', 'type: Groma Relationships', 'title: Relationships', '---', '',
+      '## System mappings', '', '| External ID | Represents |', '| --- | --- |',
+      '| `card-gateway` | [Payment gateway](../orders/groma/externals/payment-gateway.md) |', '',
+    ].join('\n'))
     await run(landscape, billing)
   } finally {
     await rm(landscape, { recursive: true, force: true })
@@ -79,36 +78,23 @@ test.concurrent('a superproject row and flow that name the replaced system load 
   })
 })
 
-test.concurrent('a web edit of a shared relationship writes the project that stores it, not the superproject', async () => {
-  await withLandscape(async (landscape, billing) => {
-    const map = await createWebMapSession(landscape, { scan: false, workSource: EMPTY_WORK_SOURCE })
-    try {
-      const world = await (await map.fetch(new Request('http://localhost/world.json'))).json() as WebPayload
-      const shared = world.world.relationships.find(rel => rel.source === 'billing::worker' && rel.target === 'orders::payment-gateway')
-      const connection = shared?.connections?.[0]
-      expect(connection?.target).toBe('billing::card-gateway')
-
-      const edited = await map.fetch(new Request('http://localhost/edit', {
-        method: 'POST',
-        body: JSON.stringify({ id: connection?.source, relation: connection?.target, description: 'Refunds a payment in EUR' }),
-      }))
-      expect(edited.status, await edited.clone().text()).toBe(200)
-      expect(await readFile(path.join(billing, 'groma/systems/service/containers/api/components/worker.md'), 'utf8')).toContain('Refunds a payment in EUR')
-      expect(await readFile(path.join(landscape, 'groma/relationships.md'), 'utf8').catch(() => '')).not.toContain('EUR')
-    } finally {
-      await map.close()
-    }
-  })
-})
-
 test.concurrent('a project edit from the combined map is checked against the flow over the shared relationship', async () => {
   await withLandscape(async (landscape, billing) => {
-    await writes.add(billing, { thing: 'external', name: 'Bank', project: '../orders#payment-gateway', overview: 'Settles transfers.' })
+    await writes.add(billing, { thing: 'external', name: 'Bank', overview: 'Settles transfers.' })
+    await writes.setSystemMapping(landscape, { externalId: 'bank', targetId: 'orders::payment-gateway' })
     await writes.add(billing, { thing: 'relation', name: 'src/worker.ts', relation: 'bank', description: 'Settles transfers', technology: 'HTTPS' })
     await writes.add(landscape, {
       thing: 'flow', name: 'Settle refunds', overview: 'Settles one refund.',
       steps: steps('| [Worker](billing::worker) | [Gateway](orders::payment-gateway) | Settles |'),
     })
+
+    // A second mapping can supply the same step. Removing the last one would leave the flow unreadable.
+    await writes.setSystemMapping(landscape, { externalId: 'card-gateway', targetId: null })
+    const file = path.join(landscape, 'groma/relationships.md')
+    const mapped = await readFile(file, 'utf8')
+    await expect(writes.setSystemMapping(landscape, { externalId: 'bank', targetId: null })).rejects.toThrow('settle-refunds')
+    expect(await readFile(file, 'utf8')).toBe(mapped)
+    await writes.setSystemMapping(landscape, { externalId: 'card-gateway', targetId: 'orders::payment-gateway' })
 
     // The bank row still supplies the flow's step, so the card row may move to another element.
     await writes.edit(landscape, { id: 'src/worker.ts', relation: 'card-gateway', storedIn: { project: 'billing' }, newTarget: 'requester' })
@@ -120,13 +106,31 @@ test.concurrent('a project edit from the combined map is checked against the flo
   })
 })
 
-test.concurrent('both boxes stay when the referenced external system has its own groma.project', async () => {
-  await withLandscape(async (landscape) => {
-    await writes.edit(path.join(landscape, 'orders'), { id: 'payment-gateway', project: '../billing#card-gateway' })
+test.concurrent('one mapping shares every matching external on this map and can be changed or removed', async () => {
+  await withLandscape(async landscape => {
+    for (const record of ['index.md', 'project.md', 'externals']) {
+      await cp(path.join(fixture, 'groma', record), path.join(landscape, 'groma', record), { recursive: true })
+    }
+    await writes.add(landscape, { thing: 'relation', name: 'orders/src/worker.ts', relation: 'billing::journal', description: 'Records work', technology: 'HTTPS' })
+    const journals = async () => {
+      const map = await loadAnnotatedArchitecture(landscape)
+      return map.elements.filter(element => element.id.endsWith('journal')).map(element => element.id).sort()
+    }
+
+    expect(await journals()).toEqual(['billing::journal', 'journal', 'orders::journal'])
+    await writes.setSystemMapping(landscape, { externalId: 'journal', targetId: 'journal' })
+    expect(await journals()).toEqual(['journal'])
     const combined = await loadAnnotatedArchitecture(landscape)
-    expect(combined.elements.some(element => element.id === 'orders::payment-gateway')).toBe(true)
-    expect(combined.elements.some(element => element.id === 'billing::card-gateway')).toBe(true)
-    expect(combined.relationships.some(rel => rel.source === 'billing::worker' && rel.target === 'billing::card-gateway')).toBe(true)
+    expect(combined.relationships.filter(rel => rel.target === 'journal').map(rel => rel.source).sort())
+      .toEqual(['billing::entry', 'orders::entry', 'orders::worker'])
+
+    await writes.setSystemMapping(landscape, { externalId: 'journal', targetId: 'orders::journal' })
+    expect(await journals()).toEqual(['orders::journal'])
+    await writes.setSystemMapping(landscape, { externalId: 'journal', targetId: null })
+    expect(await journals()).toEqual(['billing::journal', 'journal', 'orders::journal'])
+    const restored = await loadAnnotatedArchitecture(landscape)
+    expect(restored.relationships.some(rel => rel.source === 'orders::worker' && rel.target === 'billing::journal')).toBe(true)
+    expect(restored.relationships.some(rel => rel.source === 'billing::worker' && rel.target === 'orders::payment-gateway')).toBe(true)
   })
 })
 

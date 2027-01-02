@@ -6,8 +6,9 @@ import { resolveGroups } from './group-model.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import type { LoadedSlice } from './supergraph.ts'
 import { readSuperprojectFlowDocuments } from './supergraph-flows.ts'
-import { type ExternalVisibility, sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
+import { sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
 import { aliasedSuperElements, type LoadedSuperproject } from './supergraph-links.ts'
+import type { SystemMappings } from './system-mappings.ts'
 import type { ArchitectureDraft, ArchitectureRecords, FilesystemAccessHandler } from './types.ts'
 
 /*
@@ -18,10 +19,10 @@ import type { ArchitectureDraft, ArchitectureRecords, FilesystemAccessHandler } 
 type DraftProject = Pick<LoadedSlice, 'key' | 'title' | 'domainTitle'>
 
 /** A draft can cross out a local placeholder without crossing out the shared system. Only its arrows move. */
-export function withShownEnds(draft: ArchitectureDraft, visibility: ExternalVisibility): ArchitectureDraft {
+export function withShownEnds(draft: ArchitectureDraft, mappings: SystemMappings): ArchitectureDraft {
   const shownArrows = <Arrow extends { source: string; target: string }>(arrows: readonly Arrow[]): Arrow[] =>
     arrows.flatMap(arrow => {
-      const ends = visibility.connection(arrow.source, arrow.target)
+      const ends = mappings.connection(arrow.source, arrow.target)
       return ends === undefined ? [] : [{ ...arrow, ...ends }]
     })
   return {
@@ -95,7 +96,7 @@ export function superprojectStoredDrafts(
     current: {
       ...current,
       connects(source, target) {
-        const shown = linkIndex.visibility.connection(source, target)
+        const shown = linkIndex.mappings.connection(source, target)
         return shown ? current.connects(shown.source, shown.target) : current.connects(source, target)
       },
     },

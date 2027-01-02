@@ -1,5 +1,5 @@
 import type { WorkItem } from '@groma/work-source'
-import type { ArchitectureElement, LinkedGromaProject } from './types.ts'
+import type { ArchitectureElement } from './types.ts'
 
 export const SUPERGRAPH_SEPARATOR = '::'
 
@@ -42,25 +42,6 @@ export function sliceEndpoint(key: string, elements: readonly Pick<ArchitectureE
 /** A file on the combined map: `<key>/<path>` in a mounted project, the path itself in the opened root. */
 export function sliceQualifiedFile(sliceKey: string, file: string): string {
   return sliceKey === 'root' ? file : `${sliceKey}/${file}`
-}
-
-/** Each combined map interprets external references against the projects it mounts. */
-export class ExternalVisibility {
-  /** References to mounted internal systems hide the placeholder and its connections. */
-  readonly suppressed = new Set<string>()
-  /** Explicit references to a shared external system move the connections to that system. */
-  readonly shared = new Map<string, string>()
-  readonly linked = new Map<string, LinkedGromaProject>()
-
-  /** Only the arrow moves. Stored links and the IDs of parts a draft changes keep their original meaning. */
-  connection(source: string, target: string) {
-    if (this.suppressed.has(source) || this.suppressed.has(target)) return
-    const from = this.shared.get(source) ?? source
-    const to = this.shared.get(target) ?? target
-    // Sharing can collapse a step. An actual self-link in a document still goes through validation.
-    if (from === to && source !== target) return
-    return { source: from, target: to }
-  }
 }
 
 export function splitSupergraphId(id: string): { projectKey?: string; localId: string } {

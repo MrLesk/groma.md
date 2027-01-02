@@ -14,7 +14,6 @@ import { scanRepository } from './scanner.ts'
 
 /** The --steps help of add flow and edit <flow>: an endpoint links an element's document or its ID. */
 const STEPS_HELP = 'flow Steps table: From | To | Action; link each endpoint to its document or element ID, such as [Entry](entry)'
-const PROJECT_HELP = 'relative project folder for an external system. Add #system-id to name an internal system or share an external one'
 
 function printWriteResult(result: string | StructuralResult): void {
   console.log('ok')
@@ -126,7 +125,6 @@ export function registerWriteCommands(program: Command): void {
     .option('--steps <markdown>', STEPS_HELP)
     .option('--description <text>', 'optional short summary, or how the source uses the target')
     .option('--technology <text>', 'technology of an external system or virtual component, or the mechanism of a relation')
-    .option('--project <path>', PROJECT_HELP)
     .addHelpText('after', '\nAgent guides: groma agent-instructions')
     .action(async (thing: string, name: string, ids: string[], options) => {
       try {
@@ -142,7 +140,6 @@ export function registerWriteCommands(program: Command): void {
           steps: options.steps,
           description: options.description,
           technology: options.technology,
-          project: options.project,
         })
         printWriteResult(id)
       } catch (error) {
@@ -180,7 +177,6 @@ export function registerWriteCommands(program: Command): void {
     .option('--steps <markdown>', STEPS_HELP)
     .option('--description <text>', 'optional short summary (empty removes it), or how a relation works')
     .option('--technology <text>', 'technology of an element (empty removes it) or of a relation')
-    .option('--project <path>', `${PROJECT_HELP} (empty removes it)`)
     .option('--add-tags <tags>', 'comma-separated OKF tags to add to a group, a flow or one or more elements')
     .option('--remove-tags <tags>', 'comma-separated OKF tags to remove from a group, a flow or one or more elements')
     .option('--color <name>', `map color for a group or one or more elements, one of ${COLOR_NAMES.join(', ')} (empty removes it)`)
@@ -207,7 +203,6 @@ export function registerWriteCommands(program: Command): void {
           steps: options.steps,
           description: options.description,
           technology: options.technology,
-          project: options.project,
           addTags: options.addTags,
           removeTags: options.removeTags,
           color: options.color,

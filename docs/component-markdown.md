@@ -3,8 +3,9 @@
 groma.md stores its architecture as an application profile inside an Open
 Knowledge Format (OKF) v0.3 bundle. The bundle remains ordinary Markdown:
 standard OKF fields describe each concept, the nested `groma` mapping carries
-groma.md-only architecture metadata, and the body explains the concept. A supporting Markdown record holds authored
-relationships.
+groma.md-only architecture metadata, and the body explains the concept.
+A superproject can also store system mappings and cross-project relationships
+in a supporting Markdown record.
 
 groma.md supports this explicit architecture profile. It does not load an
 unmarked, generic OKF bundle as a groma.md project.
@@ -482,13 +483,67 @@ A hand-written link may also start with `/`. groma.md then resolves it from the
 bundle root, so `/actors/buyer.md` names `<groma-root>/actors/buyer.md` in every
 record. Any other target resolves from the folder of its record.
 
+## System mappings
+
+A superproject can say which system a local external ID represents on its
+combined map. Each child describes the external system it uses and can be
+opened on its own. Only the superproject needs to know where the other
+repositories are.
+
+For example, `landscape/` mounts `../payments` and several clients. The clients
+know Payments and Stripe as external systems. The superproject has its own
+description of Stripe. Its `landscape/groma/relationships.md` can contain
+
+```markdown
+---
+type: Groma Relationships
+title: Relationships
+---
+
+## System mappings
+
+| External ID | Represents |
+| --- | --- |
+| `payments` | [Payments](../../payments/groma/systems/payments/system.md "payments::payments") |
+| `stripe` | [Stripe](externals/stripe.md "stripe") |
+```
+
+A reader can follow each link to the system's description. Groma matches the
+**External ID** to every external system with that local `groma.id` on this
+map. Each ID has at most one row. Different IDs can link to the same system.
+Without a row, equal external IDs in different repositories stay separate.
+
+**Represents** links to an existing C4 system in the superproject or a mounted
+project. The mapping adds no C4 element or interaction.
+
+- **Internal system.** The map shows Payments and its contents. It omits the
+  clients' placeholders and their coarse arrows. Add the actual calls between
+  source files under `## Relationships` in the same record.
+- **External system.** The map shows the linked Stripe once. Incoming and
+  outgoing arrows use that system. If both ends become the same system, the
+  arrow disappears. A flow that loses a step stays off this map.
+
+Run these commands in `landscape/` to write the two rows. A new target for an
+existing ID replaces its row. `groma project unmap stripe` removes just that row.
+The children's documents and stored relationship endpoints stay unchanged.
+A flow can name a shared system directly. If removing or changing a mapping
+would leave such a step without a relationship, Groma names the flow and
+keeps the mapping. A parent map that lacks that shared relationship omits the
+flow. Opening the nested project still shows it.
+
+```sh
+groma project map payments payments::payments
+groma project map stripe stripe
+```
+
 ## Relationships
 
 Authored and automatically derived outgoing relationships live in the source
 C4 element document. A source file uses its owning component's document.
 A source named by ID uses its own document. The rows use ordinary Markdown tables and
-links inside the existing OKF concept. There is no separate relationship
-concept, C4 element, parent, or map level.
+links inside the existing OKF concept. A superproject stores its cross-project
+rows in `<groma-root>/relationships.md`, alongside any [system mappings](#system-mappings).
+The rows add no separate concept, C4 element, parent, or map level.
 
 For example, a component document may contain:
 

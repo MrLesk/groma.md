@@ -295,7 +295,7 @@ title: Plan handover
 2. [Worker](billing::worker) → [Card](billing::card-gateway): Sends request
 `)
     const stored = await draftPage(root, id)
-    await writes.edit(billing, { id: 'card-gateway', project: '../orders#payment-gateway' })
+    await writes.setSystemMapping(root, { externalId: 'card-gateway', targetId: 'orders::payment-gateway' })
     const world = await loadAnnotatedArchitecture(root)
     const connections = world.relationships.filter(row => row.draft === id)
     const flows = world.flows.filter(flow => flow.draft === id)

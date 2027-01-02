@@ -1,4 +1,4 @@
-import { markdownHref, sectionOfEachLine } from './architecture-markdown.ts'
+import { markdownHref, withoutSections } from './architecture-markdown.ts'
 import { buildArchitectureModel } from './architecture-model.ts'
 import { elementLink, type LinkedElement } from './element-links.ts'
 import { sourceIndex } from './source-index.ts'
@@ -25,10 +25,7 @@ export const relationshipSections: ReadonlySet<string> = new Set([AUTHORED, DERI
 
 /** These sections belong to relationship storage; all other prose and sections stay untouched. */
 export function withoutRelationshipSections(source: string): string {
-  const lines = source.replaceAll('\r\n', '\n').split('\n')
-  const sections = sectionOfEachLine(lines)
-  const remaining = lines.filter((_line, index) => !relationshipSections.has(sections[index] ?? '')).join('\n').trimEnd()
-  return `${remaining}\n`
+  return withoutSections(source, relationshipSections)
 }
 
 function rowKey({ document: _document, ...row }: StoredRelationship): string {

@@ -37,6 +37,12 @@ async function superprojectAuthoring(repositoryRoot: string) {
   return { tree, ...await loadSuperprojectAuthoringContext(tree) }
 }
 
+async function setSystemMapping(root: string, input: { externalId: string; targetId: string | null }): Promise<void> {
+  const context = await superprojectAuthoring(root)
+  if (!context) throw new Error('system mappings belong to a superproject')
+  await context.setMapping(input.externalId, input.targetId)
+}
+
 async function addInRepository(repositoryRoot: string, input: AddInput): Promise<string | StructuralResult> {
   if (input.thing === 'relation' || input.thing === 'flow') {
     const superCtx = await superprojectAuthoring(repositoryRoot)
@@ -107,6 +113,7 @@ function protectedWrite<Write extends (root: string, input: never) => Promise<un
 
 /** The writes the web shares with the CLI. Storage protects the complete operation, including its first read. */
 export const writes = {
+  setSystemMapping: protectedWrite(setSystemMapping),
   draft: protectedWrite(storeDraft),
   storeDrawing: protectedWrite(storeDrawing),
   approve: protectedWrite(approveDraft),

@@ -230,16 +230,20 @@ ID. `groma view <id>` resolves exactly one element.
 
 ## Several projects
 
-One project is one repository and one OKF bundle. A workspace file lists several
-projects so that one `groma web` serves them side by side (see
-[Several projects](viewers/web/index.md#several-projects)). A workspace is
-delivery only: it stores no architecture, adds no C4 element, and joins nothing
-across projects.
+A project's architecture stands on its own. A superproject lists relative
+paths in `<groma-root>/config.json` under `projects`. It can have its own
+architecture and mount other superprojects. Its
+[combined map](viewers/web/index.md#multi-repository-superprojects) shows
+the projects together. Mounting a repository adds no C4 level.
 
-An ID is unique inside its project. In a workspace, an address names an element
-by its project's key and its ID, as in `/projects/<key>/?system=<id>`, also when
-no other project uses that ID. Git history stays with each project, because a
-commit belongs to one repository.
+On the combined map, a mounted element's ID includes its project key, as in
+`orders::checkout`. The opened root keeps its local IDs. People with the
+same ID are shared. External systems stay separate unless the superproject
+[maps their local ID](component-markdown.md#system-mappings) to a system.
+The map uses that system's description. A shared external keeps the arrows
+to and from it. An internal system shows its own architecture, with actual
+cross-project calls recorded by the superproject. Opening a child uses only
+that child's records and any mappings it declares itself.
 
 ## The tree
 

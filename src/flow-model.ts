@@ -1,4 +1,6 @@
-import { collectNodes, elementOverview, nodeText, relationshipTargetFilename, tableHeaderNames } from './architecture-markdown.ts'
+import {
+  collectNodes, elementOverview, nodeText, relationshipTargetFilename, sectionTables, tableHeaderNames, tableRows,
+} from './architecture-markdown.ts'
 import { ArchitectureModelError, tagsOf } from './architecture-model.ts'
 import { requireGromaMapping } from './okf-profile.ts'
 import { isArchitectureId } from './naming.ts'
@@ -9,8 +11,8 @@ export interface FlowResolutionModel {
   relationships: readonly { sourceId: string; targetId: string }[]
   /** Resolve stored links on a combined map. A step that disappears takes its whole flow off that map. */
   connection?(source: string, target: string): { source: string; target: string } | undefined
-  /** Connections that a draft only plans. A flow of groma 1.0.0 that steps over one is left out until the connection exists. */
-  planned?: readonly { source: string; target: string }[]
+  /** A step over an arrow available only in a draft or on a nested map leaves the flow off this map. */
+  offMap?: readonly { source: string; target: string }[]
 }
 
 /** A change may leave several rows for one step. Any connection in the same direction still supplies it. */
@@ -35,15 +37,12 @@ function textField(document: ArchitectureDocument, value: unknown, field: string
 
 function stepRows(document: ArchitectureDocument): MarkdownElement[] {
   const rows: MarkdownElement[] = []
-  let inSteps = false
-  for (const node of document.nodes) {
-    if (!Array.isArray(node)) continue
-    if (node[0] === 'h2') inSteps = nodeText(node).trim() === 'Steps'
-    if (node[0] !== 'table' || !inSteps) continue
-    if (tableHeaderNames(node).join('|') !== 'From|To|Action') {
+  for (const { section, table } of sectionTables(document)) {
+    if (section !== 'Steps') continue
+    if (tableHeaderNames(table).join('|') !== 'From|To|Action') {
       invalid(document, 'Steps table must use columns "From | To | Action"')
     }
-    rows.push(...collectNodes(node, 'tbody').flatMap(body => collectNodes(body, 'tr')))
+    rows.push(...tableRows(table))
   }
   if (rows.length === 0) invalid(document, 'requires an ordered table under "## Steps"')
   return rows
@@ -76,10 +75,12 @@ function resolveStep(
     return relationship.sourceId === source && relationship.targetId === target ? [index] : []
   })
   const action = textField(document, nodeText(cells[2]).trim(), 'step action')
-  if (matches.length === 0 && model.planned?.some(connection => connection.source === source && connection.target === target)) return
-  if (matches.length === 0 && unresolved) {
-    unresolved.push({ flow, source, target })
-    return
+  if (matches.length === 0) {
+    if (model.offMap?.some(link => link.source === source && link.target === target)) return
+    if (unresolved) {
+      unresolved.push({ flow, source, target })
+      return
+    }
   }
   if (matches.length !== 1) {
     invalid(document, `${source} → ${target} must resolve exactly one directed relationship (found ${matches.length})`)

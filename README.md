@@ -61,7 +61,7 @@ groma.md scans your code into a first [C4](https://c4model.com) architecture map
 ## What you get
 
 - <img src=".github/assets/features/browser-map.svg" width="20" height="20" alt=""> **Isometric, 2D, and 3D Layers.** Explore systems, containers, and components in Isometric, 2D, or stacked 3D Layers (`F2`), set custom colors and 3D icons, and filter by tags. [Browser guide](docs/viewers/web/index.md)
-- <img src=".github/assets/features/superprojects.svg" width="20" height="20" alt=""> **Multi-repo projects.** Mount child repos in `groma/config.json` (or run `groma project add`) for one combined C4 map with cross-repo connections and submodule history. [Multi-repo guide](docs/viewers/web/index.md#multi-repository-superprojects-and-linked-external-systems)
+- <img src=".github/assets/features/superprojects.svg" width="20" height="20" alt=""> **Multi-repo projects.** Mount child repos in `groma/config.json` (or run `groma project add`) for one combined C4 map with cross-repo connections and submodule history. [Multi-repo guide](docs/viewers/web/index.md#multi-repository-superprojects)
 - <img src=".github/assets/features/relationships.svg" width="20" height="20" alt=""> **Cross-repo flows.** Link steps across components and repos into named flows you can step through on the map or print with `groma view <flow-id> --plain`. [Relationships and flows](docs/component-markdown.md)
 - <img src=".github/assets/features/work.svg" width="20" height="20" alt=""> **Live Backlog.md integration.** Pin active Backlog tasks onto the components they touch, read acceptance criteria and file diffs on the map, or embed Groma inside Backlog.md. [Task links](docs/agent-instructions/backlog.md)
 - <img src=".github/assets/features/drafts.svg" width="20" height="20" alt=""> **Drafts, virtual components, and browser editing.** See a plan on the map in dashed lines before anyone writes the code, or edit component descriptions directly in the browser. [Draft lifecycle](docs/product-model.md#drafts)
@@ -176,6 +176,7 @@ List relative child repo paths under `projects` in `groma/config.json`, or add t
 Opening `groma web` at the root combines nested repos into one interactive map:
 
 - **One combined map:** view systems, containers, components, and cross-repo connections side by side, or switch into any child repo from the top bar.
+- [**Shared systems**](docs/component-markdown.md#system-mappings) let one row in the superproject show a common dependency like Stripe once across all its clients.
 - **Cross-repo flows & Backlog pins:** trace end-to-end flows across repos and see live Backlog.md tasks pinned to each repo.
 - **Per-project CLI & export:** list mounted repos with `groma project list`, target one repo with `--in <project>`, and export combined working trees or `<project>=<commit>` comparisons with `groma export`.
 

@@ -242,11 +242,21 @@ test.concurrent('flows saved in nested superprojects read at the outer root unde
     expect(await record(root, `domain::${domainFlow}`, false)({})).toStartWith('---')
     expect(stepLines(await record(commerce, commerceFlow, true)({}))).toEqual(['1. front::entry -> back::worker | Hand over'])
 
-    // The outer root mounts identity, so it hides front's external for it and leaves out commerce's flow onto it.
-    await writes.add(front, { thing: 'external', name: 'Identity', project: '../../../identity', overview: 'Checks tokens.' })
+    // Only commerce shares the journals. Its flow names the shared target, which front does not call on the outer map.
+    await writes.setSystemMapping(commerce, { externalId: 'journal', targetId: 'back::journal' })
+    const recordFlow = await writes.add(commerce, {
+      thing: 'flow', name: 'Record activity', overview: 'Front logs activity.',
+      steps: '| From | To | Action |\n| --- | --- | --- |\n| [Entry](front::entry) | [Journal](back::journal) | Record |',
+    })
+    expect(await overview(commerce)({})).toContain(recordFlow)
+    expect(await overview(root)({})).not.toContain(recordFlow)
+
+    // Only the outer map maps identity to an internal system, so only that map drops the coarse flow.
+    await writes.add(front, { thing: 'external', name: 'Identity', overview: 'Checks tokens.' })
     await writes.add(front, { thing: 'relation', name: 'src/entry.ts', relation: 'identity', description: 'Checks tokens', technology: 'HTTPS' })
     const tokenSteps = '| From | To | Action |\n| --- | --- | --- |\n| [Entry](front::entry) | [Identity](front::identity) | Check token |'
     const tokenFlow = await writes.add(commerce, { thing: 'flow', name: 'Check token', overview: 'Front asks identity.', steps: tokenSteps })
+    await writes.setSystemMapping(root, { externalId: 'identity', targetId: 'identity::service' })
     expect(await overview(commerce)({})).toContain(tokenFlow)
     expect(await overview(root)({})).not.toContain(tokenFlow)
 

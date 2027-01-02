@@ -6,10 +6,10 @@ assignee:
   - '@dmytroDragan'
   - '@codex'
 created_date: '2027-01-01T22:33:00Z'
-updated_date: '2027-01-02T14:54:44Z'
+updated_date: '2027-01-02T16:39:08Z'
 field_updated_at:
   assignee: '2027-01-02T14:25:38.347Z'
-  content: '2027-01-02T14:54:44.690Z'
+  content: '2027-01-02T16:39:08.389Z'
 labels: []
 dependencies: []
 references:
@@ -20,6 +20,15 @@ references:
   - src/lint-drift.ts
   - src/viewers/web/review/repair.ts
   - test-bun/reconcile-drift.test.ts
+  - src/supergraph.ts
+  - src/supergraph-links.ts
+  - src/project-cli.ts
+  - src/architecture-model.ts
+  - src/viewers/web/workspace/server.ts
+  - test-bun/shared-external-systems.test.ts
+  - test-bun/web-workspace.test.ts
+  - test-bun/plain-view.test.ts
+  - docs/component-markdown.md
 modified_files:
   - test-bun/shared-external-systems.test.ts
   - test-bun/nested-superproject-writes.test.ts
@@ -46,28 +55,59 @@ modified_files:
   - src/viewers/web/review/repair.ts
   - test-bun/reconcile-drift.test.ts
   - groma/systems/groma-md/containers/cli/components/architecture-view-model.md
+  - test-bun/web-workspace.test.ts
+  - test-bun/plain-view.test.ts
+  - src/architecture-markdown.ts
+  - src/relationship-markdown.ts
+  - src/relationship-storage.ts
+  - src/system-mappings.ts
+  - src/core.ts
+  - src/project-cli.ts
+  - src/architecture-model.ts
+  - src/annotate.ts
+  - src/add.ts
+  - src/edit.ts
+  - src/markdown-emitter.ts
+  - src/authoring-conflict.ts
+  - src/viewers/web/organisms/details.ts
+  - src/viewers/web/organisms/record-rows.ts
+  - src/viewers/web/workspace/server.ts
+  - src/viewers/web/workspace/mount.ts
+  - src/viewers/web/payload.ts
+  - src/viewers/web/page.ts
+  - docs/component-markdown.md
+  - docs/product-model.md
+  - docs/agent-instructions/relationships.md
+  - README.md
+  - docs/index.md
+  - docs/config.md
+  - groma/systems/groma-md/components/system-mappings.md
+  - groma/systems/groma-md/containers/cli/components/system-mappings.md
 ordinal: 809000
 workflow_history:
   - at: '2027-01-02T14:54:44Z'
     checked: {ac: [7, 8], dod: [2]}
+  - at: '2027-01-02T16:11:38Z'
+    unchecked: {dod: [1, 2, 3, 4]}
+  - at: '2027-01-02T16:39:08Z'
+    checked: {ac: [1, 2, 3, 4, 5, 6, 7], dod: [1, 2, 3, 4]}
 ---
 
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Let a combined map show a single external system when one project explicitly references the system declared in another. Preserve local Markdown, connections and flows on each project's own map. See [#317](https://github.com/MrLesk/groma.md/issues/317) and [#318](https://github.com/MrLesk/groma.md/pull/318).
+A superproject author can make one external ID resolve to a system on that combined map without changing any child. Keep each project's architecture independent. See [#317](https://github.com/MrLesk/groma.md/issues/317) and [#318](https://github.com/MrLesk/groma.md/pull/318).
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [x] #1 A groma.project reference to an external system in another mounted project shows one box on the combined map, with both repositories' relationships and flow steps moved to the shown ID
-- [x] #2 Stored connection ends keep their own IDs so Edit and Remove still find the stored row; drafts keep their own part IDs
-- [x] #3 A relationship or flow step that would become a self-link is left out; a replaced system never goes into suppressed
-- [x] #4 Superproject rows and flows that name a replaced system load strictly and remain editable
-- [x] #5 An edit from an outer map is checked against each nested superproject's flows on that superproject's own map, and refuses with the flow named when it would break one
-- [x] #6 Docs for the web map and the --project help texts describe the optional #system-id reference
-- [x] #7 bun run check passes
-- [x] #8 A saved superproject draft can be submitted again after sharing an external system. A flow over an existing connection reaches the shared system on the map and its Markdown link keeps the original target.
+- [x] #1 One row per local external ID in the superproject's relationships.md maps all matching external declarations on that map to one linked C4 system. Equal IDs without a mapping stay separate.
+- [x] #2 An external target supplies one box and keeps incoming and outgoing arrows and flow steps. A mapped internal target hides the placeholders and coarse connections. Explicit component relationships remain.
+- [x] #3 Mappings only affect the declaring map. The target can belong to the superproject or a mounted project. Its own declaration stays visible. Creating, changing and removing a mapping leaves other rows and child repositories intact.
+- [x] #4 Project map and unmap commands maintain the Markdown through Groma. Remove groma.project, the --project option on add and edit, the path field and the standalone linked-checkout route.
+- [x] #5 Combined edits and repairs retain original endpoints and the stored row's owner. An edit that breaks a nested flow on its own map names the flow and leaves the row intact.
+- [x] #6 Drafts retain their original parts and links. Pages saved before sharing can be resubmitted. An arrow whose ends coincide after sharing and a flow that loses a step are omitted from the combined map.
+- [x] #7 The Markdown contract, project and web guides explain the mapping table and the two kinds of targets. bun run check passes.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -81,12 +121,14 @@ Let a combined map show a single external system when one project explicitly ref
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-1. Resolve an explicit folder#external-id against the mounted projects once per map. Keep each project's OKF links and C4 external system as stored. The referenced document supplies the shared system's details.
-2. Resolve both ends of a connection in one place for relationships, flow steps, draft display and validation, and edit checks. Keep the owner and original endpoints on live and stale rows so web edits and repairs address the same document. Check nested flows on the map that owns them.
-3. Exercise the Markdown contract and the draft guide's whole-page edit in test-bun/draft-pages.test.ts. Declaring every step in the draft masked a false refusal after sharing. Save a draft over an existing connection, share the target, then submit the same page. Check its displayed step and stored link. Criteria 3 and 8 also apply when sharing hides a step between the two gateways. A planned arrow alone hid this refusal in the test. Use a stored handover in one direction and a planned one in the other, then verify the saved page still works and neither collapsed step appears.
-4. Use the existing nested write example for criterion 5. A wording edit alone missed an invalid repoint that a second row on the parent map concealed. Check that the refused edit leaves the row intact and that a wording edit still reaches the right document.
-5. Verify the web guide's edit and Broken links flows. Use the selected row's owner when a project and superproject store the same pair. The old repair example used a local replacement, masking a lost folder prefix. Send the same qualified paths as the pane and also check a project named src with files under src/ through the web session.
-6. Verify both gateway owners from [#317](https://github.com/MrLesk/groma.md/issues/317), the CLI help and the web guide. Run bun run check and review the result.
+1. Give the superproject one System mappings table in relationships.md. The External ID is local to each declaration. Represents links to an existing C4 system with an ordinary Markdown link. The table describes identity in this composition, adds no C4 element or interaction, and requires no knowledge of the parent in any child.
+2. Resolve each table against the declaring map's existing document index. Apply it when projecting external systems, arrows, flows and drafts. Retain the original connections for edits and evaluate each nested flow on its own map. Use the existing protected write path for project map and unmap. Remove the child path option, storage, standalone navigation and obsolete UI.
+3. The 19 consumers example requires a single row to match many projects and to leave the representative intact. The old tests only linked one child. Exercise a repeated ID with and without a mapping, including removal and a target in the superproject. Verify the 19-consumer case through the CLI against snapshots of the child files.
+4. The Markdown contract requires links and interactions to coexist. A reader and writer using the same wrong format could agree, or one write could erase the other section. Load the approved two-column table in the combined map test and exercise both write orders. Check ordinary element links and directions rather than surrounding prose.
+5. The existing nested and web cases only cover child paths. Move their setup to the owning superproject and verify that an internal mapping hides coarse edges without leaking into a child map. Keep coverage of stored row ownership, nested edits, repairs and draft resubmission. Run focused checks, both simplicity reviews, bun run check, and inspect the architecture changes before pushing to #318.
+6. The pane must edit the original endpoint even when the map draws a shared gateway. The test with the same row in two repositories proves its owner but could miss a rewritten target. Move the endpoint assertion there and remove the duplicate request that omitted the owner the pane always sends.
+7. Reproduced a flow over a shared target that made the entire parent map fail when that parent had no mapping. The declaring map alone owns its mapping and an incomplete flow stays off other maps. Extend the nested flow example to cover a flow saved against the shared target, which the existing internal-only example misses.
+8. Removing the mapping behind a flow over the shared target left the project unreadable. The flow contract forbids removing a required interaction. Extend the existing shared-flow edit case to reject removal of its last mapping and keep the original file. A redundant mapping can still be removed.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -111,14 +153,24 @@ The final review identified a second failure in the draft example. I reproduced 
 The web session now removes the stale row in src/ and refuses removal when process-request needs it. The nested write test confirms that a parent copy cannot hide a broken child flow. The extended draft test failed before the correction and now passes. At the CLI, both a sibling-owned gateway and a parent-owned gateway preserved the original page. A stored handover that no longer draws an arrow still saves. The missing reverse link is rejected.
 
 All 42 focused tests passed. A temporary merge with main after #298 passed TypeScript and 31 integration tests. The full check passed with 26 Node and 1,118 Bun tests passing, 70 skipped and the same four lint warnings as the baseline. Code Hygiene flagged no changed lines. The architecture scan refreshed the CLI component's reference and added no components. It kept the saved C#, Go, Java and Rust data, with the same diagnostics as the unmodified branch.
+
+Alex approved replacing child project paths with one superproject mapping per distinct external ID. The example has 19 consumers of one local system. Match external declarations by their IDs only when the parent explicitly maps them. Keep the PR open for review together.
+
+The approved Markdown example produced a single Stripe with two incoming and two outgoing arrows. Opening Billing showed only its own Stripe. The 19-client CLI check used one mapping for both types of target and restored separate boxes on unmap. The 175 files under the 20 mounted projects had identical checksums afterwards. The updated focused tests first failed on the old branch, then passed here and on a temporary merge with #298. The cold review found a second row lookup, duplicate coverage and an unused parameter.
+
+The CLI Refund example on a nested landscape failed to load from its parent with a missing billing::entry to landscape::stripe relationship. Unmapping Stripe in the landscape broke its own Refund step. A flow naming a project's external directly already works. The affected step names the representative instead.
+
+The superproject stores each external ID once. Its link index resolves the system document and SystemMappings projects arrows, flow steps and draft connections without changing stored names. The map uses only its own choices. Opening a nested project restores its view. The approved two-row Payments and Stripe example round-tripped through the CLI. The web router showed four Stripe arrows in the parent and two in each client. The old project field and both --project options were rejected. The old linked routes served the same page as an unknown path and opened no checkout.
+
+Both new regression cases failed before the flow fix. A nested flow can now name a target shared on its own map without breaking an enclosing map. Repeating the CLI Refund example confirmed that removing the last mapping behind a required relationship names the affected flow and leaves relationships.md byte-for-byte unchanged. The pane supplies the row's owner to the write, so the redundant owner lookup and duplicate request test are gone. The focused set passed 62 tests including the ordinary flow reader, which uses the same Markdown section and table helpers. TypeScript and the 54 combined-map cases passed on a trial merge with #298.
+
+The specification and quality review traced project map and unmap through protected writes, record loading and projection, and followed a shared row through edit, repair and nested flow validation. The first full run passed. Code Hygiene identified one dense conditional in the changed flow reader. Split the missing-connection check and kept strict errors for invalid links. The architecture scan matched the unmodified branch after combining system-mappings with architecture-view-model. The scan used saved C#, Go, Java and Rust data and reported the pre-existing scanner session to settings link.
+
+The final complexity review found no blocking issue. Display and edit checks now use the same rule for duplicate rows, and authoring reads each project's flow documents with their owner. All 62 focused tests and the 19-consumer CLI example passed after these simplifications. The final bun run check passed with 26 Node and 1,117 Bun tests passing, 70 skipped and the same four warnings as before. Code Hygiene reported no issues on changed lines across 43 source and test files. The temporary standalone mapping component and its path after the move are recorded for traceability. The CLI combined them into architecture-view-model. Awaiting joint review of #318.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Billing can point its local gateway at `../orders#payment-gateway`. The combined map shows Orders’ gateway once, with charges and refunds reaching it. Matching IDs alone stay separate. Each standalone map and the original Markdown links stay intact.
-
-The map resolves the ends of each arrow. Edits and repairs use the owner and endpoints of the stored row. A nested flow can rely only on connections visible on its own map.
-
-The draft resubmission, nested edit and link repair examples pass, as does `bun run check`. See [#318](https://github.com/MrLesk/groma.md/pull/318) for review.
+The superproject maps a local external ID once in relationships.md. Every matching declaration can share a linked external or step aside for an internal system. Children retain their own architecture and stored links. This replaces groma.project and standalone jumps to sibling folders. The full check and both reviews passed. One mapping covered 19 clients without changing any of the 175 mounted files. See docs/component-markdown.md#system-mappings.
 <!-- SECTION:FINAL_SUMMARY:END -->

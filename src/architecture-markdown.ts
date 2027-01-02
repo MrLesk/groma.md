@@ -69,6 +69,20 @@ export function elementOverview(
   return leadingSectionSource(document.body)
 }
 
+/** Top-level tables and the level-two headings that determine what their rows mean. */
+export function* sectionTables(document: ArchitectureDocument) {
+  let section = ''
+  for (const node of document.nodes) {
+    if (!Array.isArray(node)) continue
+    if (node[0] === 'h2') section = nodeText(node).trim()
+    if (node[0] === 'table') yield { section, table: node }
+  }
+}
+
+export function tableRows(table: MarkdownElement): MarkdownElement[] {
+  return collectNodes(table, 'tbody').flatMap(body => collectNodes(body, 'tr'))
+}
+
 export function tableHeaderNames(table: MarkdownElement): string[] {
   const headerRow = collectNodes(table, 'tr')[0]
   const cells = headerRow?.slice(2).filter(child => {
@@ -125,6 +139,14 @@ export function sectionOfEachLine(lines: readonly string[]): (string | undefined
     }
     return section
   })
+}
+
+/** Rewrite just the sections a command owns, leaving the rest of the document in place. */
+export function withoutSections(source: string, headings: ReadonlySet<string>): string {
+  const lines = source.replaceAll('\r\n', '\n').split('\n')
+  const sections = sectionOfEachLine(lines)
+  const remaining = lines.filter((_line, index) => !headings.has(sections[index] ?? '')).join('\n').trimEnd()
+  return `${remaining}\n`
 }
 
 /** The relative link target that leads from one document to another, escaped for a Markdown link. */

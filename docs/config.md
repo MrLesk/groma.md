@@ -153,7 +153,7 @@ A specific address works only on the computer that has it.
 computer only, whatever `webHost` says. If the server cannot listen on that host,
 `groma web` stops with an error.
 
-A project that lists [other projects](viewers/web/index.md#multi-repository-superprojects-and-linked-external-systems)
+A project that lists [other projects](viewers/web/index.md#multi-repository-superprojects)
 serves all of them on its own host.
 
 `groma web` prints an address it listens on: `http://127.0.0.1:<port>` by

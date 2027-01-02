@@ -327,7 +327,7 @@ export async function createWebMapSession(
     try {
       const input = await request.json() as Input
       const run = worldChain.then(async () => {
-        const { targetRoot, localInput, sliceKey } = resolveSupergraphWriteTarget(repositoryRoot, superTree, map.world, input)
+        const { targetRoot, localInput, sliceKey } = resolveSupergraphWriteTarget(repositoryRoot, superTree, input)
         const result = qualifyWriteResult(sliceKey, superTree, await write(targetRoot, localInput))
         await reloadWorld()
         return Response.json(typeof result === 'string' ? { id: result } : result)
@@ -375,7 +375,6 @@ export async function createWebMapSession(
       hasPluginSettings: scannerSession !== undefined,
       isCombined: superTree !== undefined,
       workspaceUrl: options.mount?.workspaceUrl,
-      workspaceLabel: options.mount?.workspaceLabel,
       ...(workspaceProjects === undefined || workspaceProjects.length === 0 ? {} : { workspaceProjects }),
     }
     return new Response(renderPage({ ...selected, delivery, themes }, url), {

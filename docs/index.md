@@ -40,7 +40,7 @@ groma init "Shop" --directory groma
 shows the world. `groma view` opens the terminal map (text without a
 TTY). `groma web` serves the isometric web map in the browser and pins
 live Backlog work on the element each task touched last. In a superproject that lists
-[mounted projects](viewers/web/index.md#multi-repository-superprojects-and-linked-external-systems), it composes them on one map. `groma export
+[mounted projects](viewers/web/index.md#multi-repository-superprojects), it composes them on one map. `groma export
 <directory>` writes a read-only static working-tree snapshot without tasks.
 Use `--revision <commit>` (or `<project>=<commit>` tuples on a superproject) for one snapshot, add `--from <commit>` for comparison,
 or pass `--include-filter` and `--exclude-filter` to publish a tag-selected subset.

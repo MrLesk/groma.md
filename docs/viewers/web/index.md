@@ -61,7 +61,7 @@ to run `groma web --port 0` for an available port.
 
 The shared viewer rules live in [Viewers](../index.md).
 
-## Multi-repository superprojects and linked external systems
+## Multi-repository superprojects
 
 A superproject lists relative repository paths under `projects` in `<groma-root>/config.json`:
 
@@ -76,14 +76,20 @@ Superprojects compose recursively across nested levels:
 - Opening `groma web` in a superproject serves one combined C4 map across all mounted repositories at `/` without starting language compiler sessions on startup.
 - A combined map, at the root or at a nested superproject, runs no scanners, so it shows no scanning warning and no **Plugins** entry. Each project's scanner state and plugins are managed on its own map at `/projects/<key>/`. Set up the superproject root's own scanners with `groma scanner setup` in its folder.
 - The header project switcher navigates between `All projects` (`/`) and any mounted subproject or leaf repository (`/projects/<key>/`), where single-repository scanning and per-repository Git history live. A map embedded in Backlog (`?embed=backlog`) has no switcher: Backlog's project sidebar chooses the project it shows. When the superproject root is a Git repository and every mounted `projects` entry is tracked inside its Git tree (as subdirectories or submodule gitlinks), Time Machine is also enabled at `/` and expands submodule gitlinks automatically; for loose sibling checkouts, `/` stays live-only.
-- An external system can link to another project with `groma.project`. Its standalone map keeps the local system and offers a link to the project at `/linked/<id>/`. The combined map interprets the reference when both projects are mounted.
-  - A folder (`../shop-be`) or an internal system (`../shop-be#orders`) hides the placeholder and its connections. Internal systems and containers cannot be endpoints.
-  - An explicit external system (`../orders#payment-gateway`) shares one gateway. For example, Billing’s refunds and Orders’ charges both reach the gateway described by Orders. Its text, tags and icon come from Orders. Matching IDs alone never combine systems, and the target must have no `groma.project` of its own.
-  - The map leaves out an arrow whose ends become the same system. If any step disappears, the whole flow stays off that map. The original Markdown links stay intact, including those in drafts.
+- Only the opened superproject's [system mappings](../../component-markdown.md#system-mappings) apply. Each row matches an external ID across all mounted projects. Equal IDs without a row stay separate.
+  - `groma project map stripe shop-be::stripe` shows the Stripe record from `shop-be` once. Every project's Stripe arrows lead to or from that record. Opening `shop-fe` still shows its own Stripe.
+  - `groma project map orders shop-be::orders` shows the internal Orders system in place of the external placeholders. The map omits their coarse arrows. Record specific calls between the projects' files in the superproject.
+  - An arrow whose ends become the same system disappears. If any step disappears, the whole flow stays off that map. Stored links in flows and drafts stay intact. `groma project unmap stripe` restores each project's own Stripe on this map.
 - Cross-repository relationships live in the superproject’s `<groma-root>/relationships.md`. They can link exact source files, virtual components, actors and external systems. Flows in `<groma-root>/flows/<id>.md` link the corresponding architecture documents. The combined map includes nested superprojects and qualifies their flow IDs, such as `commerce::checkout`.
 - Editing a connection on the combined map writes the original row in its project document or its superproject’s `relationships.md`. A nested superproject can only link projects it mounts. Groma checks edits against each superproject’s own map and names any flow the edit would break.
 
-[`project-discovery.ts`](../../../src/project-discovery.ts) resolves recursive project trees and stops upward directory discovery at uninitialized `.git` boundaries. [`supergraph.ts`](../../../src/supergraph.ts), [`supergraph-links.ts`](../../../src/supergraph-links.ts), and [`supergraph-flows.ts`](../../../src/supergraph-flows.ts) compose the supergraph and the relationships and flows of its superprojects, [`supergraph-authoring.ts`](../../../src/supergraph-authoring.ts) finds the superproject an edit on it changes, and [`workspace/server.ts`](../../../src/viewers/web/workspace/server.ts) routes `/`, `/projects/<key>/`, and `/linked/<id>/`.
+[`project-discovery.ts`](../../../src/project-discovery.ts) resolves the project tree.
+[`supergraph.ts`](../../../src/supergraph.ts) composes the map using
+[`system-mappings.ts`](../../../src/system-mappings.ts) for the systems and
+connections it shows. [`supergraph-authoring.ts`](../../../src/supergraph-authoring.ts)
+finds the owner of an edited row.
+[`workspace/server.ts`](../../../src/viewers/web/workspace/server.ts) serves
+the combined map at `/` and each project at `/projects/<key>/`.
 
 ## Static publication
 
@@ -435,9 +441,9 @@ ends a drawing and connects its parts:
 
 ### Header, search, and controls
 
-The top header groups the groma.md lockup (on a project
-[opened from another project's map](#multi-repository-superprojects-and-linked-external-systems),
-the lockup and the other project's name link back to it), the project title from `project.md`,
+The top header groups the groma.md lockup, the
+[project switcher](#multi-repository-superprojects) on a combined map,
+the project title from `project.md`,
 the counts of the systems, containers, and components that exist, the revision
 picker, **Search**, and the view controls (**Fit**, `-`, zoom readout, `+`,
 **Settings**, **Help**, and **Info**):

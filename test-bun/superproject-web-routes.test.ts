@@ -41,7 +41,8 @@ async function withLandscape(run: (root: string, billing: string) => Promise<voi
     await cp(fixture, orders, { recursive: true })
     await mountProjects(root, ['./billing', './orders'])
     await writes.add(orders, { thing: 'external', name: 'Payment gateway', overview: 'Takes payment.' })
-    await writes.add(billing, { thing: 'external', name: 'Card gateway', overview: 'Takes cards.', project: '../orders#payment-gateway' })
+    await writes.add(billing, { thing: 'external', name: 'Card gateway', overview: 'Takes cards.' })
+    await writes.setSystemMapping(root, { externalId: 'card-gateway', targetId: 'orders::payment-gateway' })
     await run(root, billing)
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -91,6 +92,7 @@ test.concurrent('a row that a project and the superproject both author is edited
     try {
       const row = (await shownRelationship(map, 'billing::worker', 'orders::payment-gateway')).connections![0]!
       expect(row.storedIn).toEqual({ project: 'billing' })
+      expect(row.target).toBe('billing::card-gateway')
       const response = await post(map, '/edit', { ...relationRowInput(row), description: 'Billing wording', technology: 'HTTPS' })
       expect(response.status).toBe(200)
     } finally {

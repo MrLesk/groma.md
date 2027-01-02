@@ -3,24 +3,24 @@ import { resolveProjectTree, type ProjectTree } from './project-discovery.ts'
 import {
   composeSupergraph,
   composeSupergraphRelationships,
-  resolveExternalVisibility,
   type LoadedSlice,
 } from './supergraph.ts'
 import { loadSuperprojectFlows } from './supergraph-flows.ts'
-import type { ExternalVisibility } from './supergraph-id.ts'
 import {
   readSuperprojectRows,
   superRowStoredBy,
+  writeSystemMappings,
   type LoadedSuperproject,
   type SuperprojectWriteTarget,
 } from './supergraph-links.ts'
 import type { SuperprojectFlowCheck } from './supergraph-row-blockers.ts'
+import type { SystemMappings } from './system-mappings.ts'
 import type { ArchitectureDocument, ArchitectureFlow, RelationshipOwner } from './types.ts'
 
-/** A map as one superproject opens it: its slices, its visibility, and the superprojects it shows, read on that map. */
+/** A map as one superproject opens it: its slices, its mappings, and the superprojects it shows, read on that map. */
 interface SuperprojectMap {
   slices: LoadedSlice[]
-  visibility: ExternalVisibility
+  mappings: SystemMappings
   /** The superproject whose map this is. */
   self: LoadedSuperproject
   /** `self` and the superprojects it mounts at any depth. */
@@ -40,19 +40,18 @@ async function mapOfSuperproject(
   const mounted = new Set(ownTree.architectureProjects.map(project => project.identity))
   const ownSlices = slices.filter(slice =>
     slice.root === superproject.root || (slice.identity !== undefined && mounted.has(slice.identity)))
-  const visibility = await resolveExternalVisibility(ownSlices)
   const mountedRoots = new Set(ownTree.recordProjects.map(project => project.root))
-  const self = await readSuperprojectRows(superproject.key, superproject.root, ownSlices, visibility)
+  const self = await readSuperprojectRows(superproject.key, superproject.root, ownSlices)
+  const { mappings } = self.linkIndex
   const mountedSuperprojects = await Promise.all(allSuperprojects
     .filter(candidate => mountedRoots.has(candidate.root))
-    .map(candidate => readSuperprojectRows(candidate.key, candidate.root, ownSlices, visibility)))
-  return { slices: ownSlices, visibility, self, superprojects: [self, ...mountedSuperprojects] }
+    .map(candidate => readSuperprojectRows(candidate.key, candidate.root, ownSlices)))
+  return { slices: ownSlices, mappings, self, superprojects: [self, ...mountedSuperprojects] }
 }
 
 /** The flows that a nested superproject stores, resolved on its own map. */
 async function flowsOnMap(map: SuperprojectMap, documents: readonly ArchitectureDocument[]): Promise<ArchitectureFlow[]> {
-  const connections = map.superprojects.flatMap(superproject => superproject.connections)
-  const { relationships } = composeSupergraphRelationships(map.slices, map.visibility, connections)
+  const { relationships } = composeSupergraphRelationships(map.slices, map.mappings, map.superprojects)
   const { flows } = await loadSuperprojectFlows(map.self, documents, relationships, { skipBroken: true })
   return flows
 }
@@ -63,15 +62,15 @@ function checkOnMap(map: SuperprojectMap, flows: readonly ArchitectureFlow[], ed
   const superproject = 'superproject' in edited ? edited.superproject : undefined
   const { relationships: others } = composeSupergraphRelationships(
     map.slices.filter(slice => slice.key !== project),
-    map.visibility,
-    map.superprojects.filter(item => item.key !== superproject).flatMap(item => item.connections),
+    map.mappings,
+    map.superprojects.filter(item => item.key !== superproject),
   )
   // Element documents name their own parts locally. A superproject's rows already use qualified IDs.
   const owner = map.slices.find(slice => slice.key === project)
   const qualify = owner?.qualify ?? ((id: string) => id)
   return remaining => {
     const changed = remaining.flatMap(({ sourceId, targetId }) =>
-      map.visibility.connection(qualify(sourceId), qualify(targetId)) ?? [])
+      map.mappings.connection(qualify(sourceId), qualify(targetId)) ?? [])
     return flowsMissingConnection(flows, [...others, ...changed])
   }
 }
@@ -81,9 +80,10 @@ function checkOnMap(map: SuperprojectMap, flows: readonly ArchitectureFlow[], ed
  * the elements of its own map, and the flow checks an edit must pass.
  */
 export async function loadSuperprojectAuthoringContext(tree: ProjectTree) {
-  const { current, slices, visibility, openedRoot: loadedRoot, superprojects, rootFlows, records } =
+  const { current, slices, mappings, superprojects, rootFlows } =
     await composeSupergraph(tree, { reviewLinks: true, skipBrokenFlows: true })
-  const combined: SuperprojectMap = { slices, visibility, self: loadedRoot, superprojects }
+  const loadedRoot = superprojects[0]!
+  const combined: SuperprojectMap = { slices, mappings, self: loadedRoot, superprojects }
 
   // Built at most once per write, and only when the write needs a nested superproject's map.
   const mapsBySuperproject = new Map<LoadedSuperproject, Promise<SuperprojectMap>>([[loadedRoot, Promise.resolve(combined)]])
@@ -123,8 +123,8 @@ export async function loadSuperprojectAuthoringContext(tree: ProjectTree) {
    */
   async function flowChecksFor(edited: RelationshipOwner): Promise<SuperprojectFlowCheck[]> {
     const checks: SuperprojectFlowCheck[] = []
-    for (const [index, superproject] of superprojects.entries()) {
-      const storedFlows = records[index]!.flows
+    for (const superproject of superprojects) {
+      const storedFlows = superproject.records.flows
       if (storedFlows.length === 0) continue
       const map = await mapOf(superproject)
       const flows = superproject === loadedRoot ? rootFlows : await flowsOnMap(map, storedFlows)
@@ -133,5 +133,19 @@ export async function loadSuperprojectAuthoringContext(tree: ProjectTree) {
     return checks
   }
 
-  return { openedRoot, current, flowChecksFor, superprojectStoringRow }
+  /** A flow can name a shared target directly. Removing its last supporting mapping would break that step. */
+  async function setMapping(externalId: string, targetId: string | null): Promise<void> {
+    const next = mappings.withTarget(externalId, targetId)
+    if (rootFlows.length) {
+      const { relationships } = composeSupergraphRelationships(slices, next, superprojects)
+      const { unresolved } = await loadSuperprojectFlows(loadedRoot, loadedRoot.records.flows, relationships, {
+        mappings: next, review: true,
+      })
+      const broken = rootFlows.filter(flow => unresolved.some(step => step.flow === flow.id))
+      if (broken.length) throw new Error(`cannot change system mapping: used by flows ${broken.map(flow => flow.id).join(', ')}`)
+    }
+    await writeSystemMappings(tree.root, next)
+  }
+
+  return { openedRoot, current, flowChecksFor, superprojectStoringRow, setMapping }
 }
