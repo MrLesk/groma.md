@@ -2,7 +2,7 @@
 
 The experimental `@groma/scanner-ruby` plugin uses
 [tree-sitter-ruby 0.23.1](https://github.com/tree-sitter/tree-sitter-ruby/tree/v0.23.1)
-with web-tree-sitter 0.27.1. The package carries its WebAssembly parser and
+with web-tree-sitter 0.27.3. The package carries its WebAssembly parser and
 `inflection` 3.0.2. Scanning needs no Ruby installation, Bundler, installed gems,
 application build or network access. It never evaluates application or package code.
 
@@ -28,7 +28,7 @@ as Python. Both leave ordinary dynamic call targets unresolved.
 
 ## Inputs and project membership
 
-The manifest selects `**/*.rb`, `**/*.ru`, `**/bin/*`, `**/exe/*`,
+The manifest selects `**/*.rb`, `**/*.ru`, `**/*.erb`, `**/bin/*`, `**/exe/*`,
 `**/Gemfile` and `**/*.gemspec`. Extensionless commands are Ruby source only
 when their first line is a Ruby shebang. Listing reads that marker without
 parsing or running the command. Other selected bin scripts contribute no Code.
@@ -49,6 +49,28 @@ Projects are transient source groups, not C4 systems or containers. Ordinary
 Markdown and OKF readers retain existing architecture records and Code links.
 Core owns identity, curated source ownership, placement and derived relationships;
 this scanner introduces no new stored metadata or architecture level.
+
+### ERB templates
+
+ERB embeds Ruby in text. The scanner reads `.erb` files, including
+`.html.erb`, `.js.erb` and `.yml.erb`. It reads execution tags (`<% ... %>`),
+output tags (`<%= ... %>`) and whitespace trimming (`<%- ... -%>`). Ruby
+blocks can span tags. Comments (`<%# ... %>`) and escapes (`<%% ... %>`)
+contribute no declarations.
+
+`src/erb.ts` replaces markup and delimiters with spaces and statement
+separators. The Ruby parser can then report declarations, calls and
+outlines at their original UTF-16 offsets and lines. Markup affects output,
+so methods in templates are excluded from duplicate comparisons.
+
+A template remains a source file even if it contains only markup. It belongs
+to its nearest project and can join a Rails application's `app/` sources.
+It supplies no launch point. The scanner does not execute templates or
+resolve partials, helpers or links in the surrounding text.
+
+Invalid embedded Ruby and unclosed tags stop the scan. The percent-line
+shorthand requires a special trim mode and is unsupported.
+See the [Ruby ERB documentation](https://docs.ruby-lang.org/en/master/ERB.html).
 
 ## Execution entries
 

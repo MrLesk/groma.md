@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -8,16 +9,16 @@ namespace Groma.CSharpScanner;
 public sealed record SourceReference(string File, IReadOnlyList<string> Symbols);
 public sealed record OutlineRequest(string Root, IReadOnlyList<SourceReference> References);
 public sealed record CodeSymbol(string Name, int Line, string Visibility, bool Entry);
-public sealed record CodeType(string Name, int Line, string Visibility, bool Entry, IReadOnlyList<CodeSymbol> Members)
+public sealed record CodeDeclaration(string Name, int Line, string Visibility, bool Entry,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CodeSymbol>? Members = null)
 {
-    public string Kind => "type";
+    public string Kind => Members is null ? "function" : "type";
 }
-public sealed record CodeFile(string File, IReadOnlyList<CodeType> Declarations);
+public sealed record CodeFile(string File, IReadOnlyList<CodeDeclaration> Declarations);
 
 /// <summary>
-/// The source outline of Code reference files, read from C# syntax alone. Types and delegates declared directly in a
-/// file or in its namespaces are listed, each type with the methods, constructors, finalizers and operators that file
-/// declares on it.
+/// The source outline of Code references. Ordinary C# files list their types and delegates with their members.
+/// Razor templates first compile to C# in memory. Only the methods written in the template enter its outline.
 /// </summary>
 public static class SourceOutline
 {
@@ -31,13 +32,26 @@ public static class SourceOutline
     }
 
     public static CodeFile[] Read(OutlineRequest request, CancellationToken cancellationToken = default) => request.References
-        .Select(reference => new CodeFile(reference.File, Types(request.Root, reference, cancellationToken)))
+        .Select(reference => new CodeFile(reference.File, Declarations(request.Root, reference, cancellationToken)))
         .Where(file => file.Declarations.Count > 0)
         .ToArray();
 
-    private static CodeType[] Types(string root, SourceReference reference, CancellationToken cancellationToken)
+    private static CodeDeclaration[] Declarations(string root, SourceReference reference, CancellationToken cancellationToken)
     {
-        SyntaxTree tree = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, reference.File)), cancellationToken: cancellationToken);
+        string path = Path.Combine(root, reference.File);
+        string text = File.ReadAllText(path);
+        if (RazorTemplate.IsTemplate(path))
+        {
+            var code = RazorTemplate.Compile(path, text, root, "Templates", cancellationToken);
+            var view = CSharpSyntaxTree.ParseText(code, cancellationToken: cancellationToken).GetRoot(cancellationToken);
+            return RazorTemplate.Methods(view).Select(method =>
+            {
+                string name = method.Identifier.ValueText;
+                int line = method.Identifier.GetLocation().GetMappedLineSpan().StartLinePosition.Line + 1;
+                return new CodeDeclaration(name, line, Visibility(method.Modifiers, "private"), reference.Symbols.Contains(name));
+            }).ToArray();
+        }
+        SyntaxTree tree = CSharpSyntaxTree.ParseText(text, cancellationToken: cancellationToken);
         return TopLevel(tree.GetCompilationUnitRoot(cancellationToken).Members).Select(declaration => TypeOf(declaration, reference)).ToArray();
     }
 
@@ -53,11 +67,11 @@ public static class SourceOutline
     }
 
     /// <summary>Enums and delegates are types without members.</summary>
-    private static CodeType TypeOf(MemberDeclarationSyntax declaration, SourceReference reference)
+    private static CodeDeclaration TypeOf(MemberDeclarationSyntax declaration, SourceReference reference)
     {
         SyntaxToken name = declaration is DelegateDeclarationSyntax callable ? callable.Identifier : ((BaseTypeDeclarationSyntax)declaration).Identifier;
         CodeSymbol[] members = declaration is TypeDeclarationSyntax type ? Members(type, reference) : [];
-        return new CodeType(name.ValueText, Line(name), Visibility(declaration.Modifiers, "internal"), reference.Symbols.Contains(name.ValueText), members);
+        return new CodeDeclaration(name.ValueText, Line(name), Visibility(declaration.Modifiers, "internal"), reference.Symbols.Contains(name.ValueText), members);
     }
 
     /// <summary>Every declared method, constructor, finalizer and operator. A Code link names a member as <c>Type.Member</c>.</summary>

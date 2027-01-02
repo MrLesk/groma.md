@@ -15,8 +15,8 @@ The keys may differ. Use each tool's selector on every command for that child.
 ```bash
 groma --in <groma-key> agent-instructions
 backlog --project <backlog-key> agent-instructions
-groma --in <groma-key> view <element-id> --plain
-backlog --project <backlog-key> task view <task-id> --plain
+groma --in <groma-key> view <element-id>
+backlog --project <backlog-key> task view <task-id>
 backlog --project <backlog-key> task edit <task-id> --add-ref <element-id>
 ```
 
@@ -29,15 +29,15 @@ map prefixes such as `storefront::` belong only to the viewer.
 | Command | Target |
 | --- | --- |
 | `backlog task create "<title>" --ref <reference>` | link planned work to an element ID, a flow ID or an exact source path |
-| `backlog task view <task-id> --plain` | read the current modified files and references |
-| `groma view <element-id> --plain` | inspect the saved element and its relationships without scanning |
+| `backlog task view <task-id>` | read the current modified files and references |
+| `groma view <element-id>` | inspect the saved element and its relationships without scanning |
 | `backlog task edit <task-id> --modified-file <path>` | repository-relative paths; the flags replace the complete list |
 | `backlog task edit <task-id> --add-ref <reference>` or `--remove-ref <reference>` | exact element IDs, flow IDs or repository-relative source files for architecture links; other values remain context |
 | `groma view <source-file>` | an exact repository-relative source file; prints its owning component's ID and the file's relationships |
 
 When planning, reference the intended elements or their exact source files.
 Element IDs also link actors, systems, drafted parts, and architecture-only work.
-A flow ID, listed under Flows by `groma view --plain`, links work on a whole
+A flow ID, listed under Flows by `groma view`, links work on a whole
 scenario: the task opens that flow's walkthrough and places no pin.
 Titles, group IDs, and issue URLs remain context. A file only maps once
 the loaded architecture records its owner. A task reference cannot assign an owner.
@@ -46,12 +46,16 @@ Keep the paths the task actually changed. When Git confirms a rename, the live m
 follows the file to its current owner within that project. Deleted or ambiguous
 paths do not create new links. The task and its change history keep the original paths.
 
+The diff for a completed task compares its latest matching commit with
+its parent. Use `<task-id> - <task title>` as the commit subject or pull
+request title. Groma accepts the `(#123)` suffix GitHub adds on squash merge.
+
 To check the link, select the element and open Tasks on the map in
 `backlog browser` or in `groma web --no-scan` with the Backlog plugin enabled.
 
 ## After each file change
 
-1. Read the task with `backlog task view <task-id> --plain` before changing
+1. Read the task with `backlog task view <task-id>` before changing
    code.
 2. Immediately after changing a repository file, and before changing another
    file, record its path. Preserve every existing entry and append each newly

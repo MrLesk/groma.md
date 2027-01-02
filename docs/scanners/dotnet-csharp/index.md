@@ -48,7 +48,7 @@ removes. A value may use `$(Name)` for a property read before it. In a property
 value an unset property is empty, as in MSBuild, while an item or import path
 that names one stays unknown. Conditions, targets, property functions and SDK
 files are not evaluated. The scanner's runtime supplies base .NET declarations.
-It does not run MSBuild, restore packages, or execute source generators.
+It does not run MSBuild, restore packages, or execute project source generators.
 
 Every SDK-style project is read, whatever its SDK: .NET, Web, Worker, Razor,
 Blazor WebAssembly, Aspire AppHost or an explicit `Sdk` import. Projects in
@@ -57,7 +57,8 @@ a `CSHARP_UNSUPPORTED_PROJECT` warning. Project references follow the SDK: they
 are transitive.
 
 The package declares default [include and exclude lists](../index.md#selecting-source-files).
-The include list names C# sources (`**/*.cs`), projects (`**/*.csproj`),
+The include list names C# sources (`**/*.cs`), Razor templates (`**/*.cshtml`
+and `**/*.razor`), projects (`**/*.csproj`),
 solutions (`**/*.sln` and `**/*.slnx`) and MSBuild files (`**/*.props` and
 `**/*.targets`), each extension in any letter case. MSBuild files are only a
 project's build context; the list names them so that a change to one triggers a
@@ -84,6 +85,30 @@ A source file that several projects compile belongs to each of them. It is
 analyzed once, in the context of the first project by path. Invalid syntax fails
 a scan. Missing external types produce warnings located by file and line, while
 local declarations and supported operations remain available.
+If Roslyn supplies no symbol for a named type, the scanner reports
+`CSHARP_UNBOUND_TYPE` at its declaration. It keeps the file and other evidence
+and omits the type whose full identity it cannot establish.
+
+### Razor views and Blazor components
+
+Web, Razor and Blazor WebAssembly projects contribute `.cshtml` views and
+`.razor` components through the Razor SDK's default Content items and the
+project's unconditional Content includes, excludes and removes. A markup-only
+template still belongs to the project. Its application can include the file,
+but the template supplies no launch point.
+
+The worker uses the Razor compiler bundled at packaging time. It translates
+each template into C# in memory. Roslyn uses the compiler's line mappings to
+locate authored methods and local calls in the original file. The Code outline
+lists methods written in `@functions` or `@code` as functions. A call in
+the view body belongs to `<template>`. Compiler-generated helpers stay out of
+the result. The worker never builds or renders the application.
+
+Templates are read individually. The scanner does not load shared view imports,
+resolve tag helpers, infer render relationships or join templates to code-behind
+files as partial-class units. A missing type can leave a call unresolved.
+See the [Razor SDK](https://learn.microsoft.com/en-us/aspnet/core/razor-pages/sdk?view=aspnetcore-10.0)
+for the difference between Content items and C# Compile items.
 
 ## Evidence
 
@@ -93,12 +118,12 @@ declare only that type, apart from the types nested in it, and every declaration
 must qualify. The primary is the file named after the class, else the file with
 the shortest name. Same-name classes in other namespaces or projects are
 independent. Files containing additional types remain separate source evidence.
-This does not associate Razor, XAML, or generated source.
+This rule excludes Razor templates, XAML and generated source.
 
 Core creates one component with all member Code references, attaches newly
 discovered unowned partial files, and retains curated ownership on repeat scans.
 Conflicting owners produce review diagnostics. No project restore, build, or
-source-generator execution is needed.
+project source-generator execution is needed.
 
 Roslyn resolves local overloads, generic methods, extensions, partial
 implementations and direct calls. Virtual dispatch and interface calls retain
@@ -137,8 +162,8 @@ removes language tools from PATH; see
 
 Components list the declarations of their C# files under the
 [shared outline contract](../creating-a-plugin.md#source-outline). The worker
-parses each requested file with Roslyn syntax alone, without loading its
-project, restoring packages or building.
+parses C# with Roslyn and [templates with Razor](#razor-views-and-blazor-components),
+without loading the project, restoring packages or building.
 
 - Classes, structs, records, interfaces, enums and delegates declared directly
   in the file or inside its namespaces are types. Enums and delegates have no
@@ -182,6 +207,7 @@ are not compared.
 
 These named operations are not compared:
 
+- methods in Razor and Blazor templates, because the markup also affects their output
 - lambdas and anonymous methods assigned to a variable, field or property, or
   written in an object initializer.
 

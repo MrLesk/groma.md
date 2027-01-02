@@ -1,6 +1,6 @@
 {
   "name": "@groma/scanner-python",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": false,
   "type": "module",
   "license": "MIT",
@@ -70,6 +70,6 @@
   },
   "dependencies": {
     "@groma/scanner": "workspace:*",
-    "pyodide": "314.0.8"
+    "pyodide": "315.0.0-alpha.3"
   }
 }

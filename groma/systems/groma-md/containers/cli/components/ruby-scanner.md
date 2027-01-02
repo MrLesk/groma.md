@@ -31,6 +31,9 @@ groma:
     - scanner: typescript
       file: plugins/scanners/ruby/src/tokens.ts
       symbol: comparedMethod
+    - scanner: typescript
+      file: plugins/scanners/ruby/src/erb.ts
+      symbol: embeddedRuby
   technology: TypeScript, tree-sitter-ruby, WebAssembly
   color: violet
   icon: sandbox

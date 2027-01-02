@@ -9,6 +9,10 @@ groma.md stores this repository's architecture as Markdown in the selected
 `groma/` or `.groma/` directory, written `<groma-root>` in these guides. Change
 that architecture only through the `groma` CLI.
 
+Outside an interactive terminal, `groma view` prints the map as plain text.
+Use `groma view <id>` for parts and connections or numbered flow steps.
+Use `groma view <id> --markdown` for the full saved record.
+
 In a superproject, find the child in `groma project list`. Run
 `groma --in <key> agent-instructions` to check that child's first scan.
 Keep `--in <key>` on each command for that child.

@@ -42,36 +42,49 @@ block opts that file out until the next setup.
 
 1. Open a viewer: see the world. `groma web` scans the repository and starts
    the browser map; started from an interactive terminal, it also opens the map
-   in the default browser unless `--no-open` is given. On a TTY, `groma view`
-   scans and starts the terminal map.
+   in the default browser unless `--no-open` is given. When both input and
+   output are terminals, `groma view` opens the terminal map and starts a scan.
    Each live process then starts the same watch as `groma scan --watch`, so a
    later source change folds and the map updates. An architecture Markdown
-   change reloads the world without scanning. `groma view --plain`, or `groma
-   view` when stdout is not a TTY, prints the C4 context level as plain text
-   without scanning and does not start the TUI: actors, systems, external
-   systems, the relationships between them, and indexes of flows and drafts.
-   `groma view <element-id> --plain` goes one level down: the element, its
-   direct children, and the relationships crossing its boundary, split into
-   incoming and outgoing. `groma view <flow-id> --plain` prints the flow's
-   title, description, and overview, then its steps numbered in order, each
-   naming the source and target element IDs and the action.
-   Every command whose plain output lists items prints one page of 50 items and
-   ends with the printed range, the total, and the command for the following
-   items; `--max-count <n>` and `--skip <n>` choose the window as in `git log`,
-   and `--count` prints only the number of items as in `grep -c`. A complete
-   list has no footer, and one `groma view` page spans its sections in order.
-   `groma view <element-id|group-id|flow-id>` returns the exact complete authored
-   Markdown, including metadata, every Code reference, and named sections.
+   change reloads the world without scanning.
+
+   When either input or output is redirected, `groma view` defaults to plain
+   text. Use `--plain` for the same result in an interactive terminal. These
+   reads use the saved map without scanning. With no target, the overview
+   shows the parts, actors, external systems, relationships, flows and drafts.
+   `groma view <id>` shows the parts and connections of an element or group.
+   An element lists the relationships that cross its boundary by direction.
+   `groma view <flow-id>` prints the flow's title, description and overview,
+   then its numbered steps with the source ID, target ID and action.
+
+   Plain lists normally show 50 items per page. Map and element views fit
+   whole levels within the page size when possible. A partial page ends with
+   the printed range, total and command for the next page if one exists.
+   `--max-count <n>` and `--skip <n>` choose the window as in `git log`.
+   `--count` prints only the number of items as in `grep -c`. A complete
+   list has no footer. A `groma view` page spans its sections in order.
+
+   `groma view <id> --markdown` returns the complete saved Markdown, including
+   metadata, every Code reference and named sections. This is also the default
+   for a record ID in an interactive terminal.
    A group record includes its Members list, and a flow record includes its ordered Steps table. An exact
    repository-relative source file resolves the element whose `groma.code`
-   names it and returns that owner's ID, kind, title, and parent, the file
-   connections of map relationships, split into incoming and outgoing, and the
-   command that prints the owner's complete record. Rows between files of one
-   component are not listed. A draft ID returns the whole page of the draft, and
-   so does the ID of a part, group, or flow that only a draft plans, because it
-   has no record of its own. Unknown targets fail with a clear message, and loading
+   names it. It shows the owner's ID, kind, title and parent, plus its
+   technology and description when set. It lists the file's incoming and
+   outgoing connections and the command for the owner's complete record. Rows between files of one
+   component are not listed. A draft ID always returns its whole page. For
+   a part, group or flow that exists only in a draft, the plain view shows
+   the plan on the map and `--markdown` returns the draft page.
+   Unknown targets fail with a clear message, and loading
    fails when several elements share a file. These reads do not scan or change
    architecture.
+   `groma view --changed` asks core for the components and files that
+   changed between HEAD and the working tree. One commit selects a different
+   starting point. Two commits select both endpoints in the given order.
+   A component's saved description or other record change also counts.
+   A working-tree comparison includes untracked files unless Git ignores them
+   and explains unowned files as a file lookup does. A committed comparison
+   reports ownership from the two saved maps, independent of local settings.
    If the architecture directory, index, or project record is missing, `groma web`
    serves browser setup for the project name and architecture folder. Submitting
    setup initializes the project, scans automatically, and opens the map at the

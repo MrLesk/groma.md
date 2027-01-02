@@ -61,6 +61,13 @@ from any other unresolved name, so the count includes every unresolved name,
 such as a typo. Other compiler errors are reported as warnings with their javac
 code.
 
+With missing types, a generic cast can trigger a null pointer error inside
+javac after it has reported compiler errors. The worker keeps the bindings
+already established, continues with later classes and reports
+`JAVA_ATTRIBUTION_CRASHED`. Identical warnings appear once. Recovery is
+bounded by the number of top-level declarations. Syntax errors, other compiler
+failures and crashes without a reported error still stop the scan.
+
 The worker places the selected project root on javac's source path. This lets
 named modules with `module-info.java` keep local source bindings without
 loading a project build or dependency JARs.
@@ -300,7 +307,10 @@ body, including the methods of a local class.
 
 Lambdas and the methods of an anonymous class body, including an enum constant
 body, are anonymous callbacks. Static and instance initializer blocks and field
-initializers are initializer code. Neither carries tokens.
+initializers are initializer code. Neither carries tokens. If javac cannot
+bind a method to a symbol, the scanner keeps its declared name as the caller
+of its body. It omits comparison tokens and does not resolve calls to that
+method.
 
 Parameters and the variables declared in the body, such as locals, loop, catch
 and pattern variables and a local class's fields, become slots in declaration

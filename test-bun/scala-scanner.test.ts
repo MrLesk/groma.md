@@ -132,3 +132,18 @@ test.concurrent('packaged Scala scanner reads selected source, bounded calls and
     expect((await scanner.scan!(project, {}, selected))!.files.map(file => file.file)).toEqual(selected)
   } finally { await rm(temporary, { recursive: true, force: true }) }
 }, 120000)
+
+test.concurrent('Scala build rejects a modified launcher before executing it', async () => {
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'groma-sbt-checksum-'))
+  try {
+    const destination = path.join(temporary, 'worker.jar')
+    const script = `globalThis.fetch = async () => new Response('modified launcher');
+      const { buildWorker } = await import(${JSON.stringify(path.resolve(import.meta.dir, '../plugins/scanners/scala/build.ts'))});
+      await buildWorker(${JSON.stringify(destination)});`
+    const child = Bun.spawn([process.execPath, '--eval', script], { stdout: 'pipe', stderr: 'pipe' })
+    const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+    expect(exitCode).not.toBe(0)
+    expect(stderr).toContain('Unexpected sbt launcher checksum')
+    await expect(readFile(destination)).rejects.toThrow()
+  } finally { await rm(temporary, { recursive: true, force: true }) }
+}, 10000)

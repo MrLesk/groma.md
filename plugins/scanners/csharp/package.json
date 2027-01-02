@@ -1,6 +1,6 @@
 {
   "name": "@groma/scanner-csharp",
-  "version": "0.2.5",
+  "version": "0.2.7",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -11,6 +11,8 @@
       "entry": "./src/index.ts",
       "include": [
         "**/*.[cC][sS]",
+        "**/*.[cC][sS][hH][tT][mM][lL]",
+        "**/*.[rR][aA][zZ][oO][rR]",
         "**/*.[cC][sS][pP][rR][oO][jJ]",
         "**/*.[sS][lL][nN]",
         "**/*.[sS][lL][nN][xX]",

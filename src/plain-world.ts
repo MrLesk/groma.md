@@ -12,8 +12,9 @@ import { draftToken, hierarchyPage, overviewHeading, pagedAnswer, plainBlock, sh
 import { loadEffectiveProjectProfile, type ProjectProfile } from './project-profile.ts'
 import { loadSupergraphFromTree, splitSupergraphId, superprojectTreeIfConfigured } from './supergraph.ts'
 import { readDocument, recordText } from './markdown-emitter.ts'
-import { missingOwnerReason } from './source-coverage.ts'
-import type { ListWindow } from './list-window.ts'
+import { missingOwnerReason, missingOwnerReasons } from './source-coverage.ts'
+import { readComponentChanges } from './history/snapshots.ts'
+import { listPage, listWindowFooter, type ListWindow } from './list-window.ts'
 import { requireGromaMapping } from './okf-profile.ts'
 import { formatTags } from './tags.ts'
 import { ancestorIds, parentOfElements, showsRelationshipText } from './viewers/relationship-text.ts'
@@ -50,7 +51,7 @@ function relationshipLine(relationship: PlainRelationship): string {
 
 /** One item per distinct printed relationship. Sorting the text orders by source and then target, because each line starts with `source -> ` and ids contain no spaces. */
 function plainRelationshipSection(title: string, relationships: readonly PlainRelationship[]): PlainSection {
-  return { title, items: [...new Set(relationships.map(relationshipLine))].sort() }
+  return { title, items: [...new Set(relationships.map(relationshipLine))].sort(), empty: 'none recorded' }
 }
 
 /** Every relationship with both ends lifted to their root elements; a relationship inside one root disappears. */
@@ -226,6 +227,33 @@ export async function renderPlainWorld(repositoryRoot: string, window: ListWindo
   })
 }
 
+/** Each changed owner and its files stay together on one page. Unowned files follow as separate items. */
+export async function renderPlainChanges(root: string, window: ListWindow, from?: string, to?: string): Promise<string> {
+  const { components, unowned } = await readComponentChanges(root, from, to)
+  const owners = Object.values(components)
+    .filter(change => change.status !== 'unchanged')
+    .map(change => ({ ...change, element: change.after ?? change.before! }))
+    .sort((a, b) => byId(a.element, b.element))
+  const page = listPage([...owners, ...unowned], window)
+  if (window.count) return String(page.items.length)
+  if (page.total === 0) return 'No changes.'
+
+  const rows = page.items.filter(item => 'element' in item).map(item => {
+    const { id, title, description } = item.element
+    const header = [item.status, id, title, description].filter(Boolean).join('  ')
+    const files = item.files.filter(file => file.status !== 'unchanged')
+    return [header, ...files.map(file => `  ${file.status}  ${file.file}`)].join('\n')
+  })
+  const files = page.items.filter(item => 'file' in item)
+  const reasons = to === undefined
+    ? await missingOwnerReasons(root, files.map(item => item.file))
+    : files.map(({ file }) => `no owner: ${file}; neither commit records an owner`)
+  rows.push(...reasons.map((reason, index) => `${files[index]!.status}  ${reason}`))
+  const footer = listWindowFooter(page, window.command)
+  if (footer) rows.push(footer)
+  return rows.join('\n')
+}
+
 export type PlainRecordResult =
   | { ok: true; text: string }
   | { ok: false; message: string }
@@ -259,13 +287,16 @@ async function fileAnswer(
   const owner = sourceIndex(world.elements).owner(file)
   if (owner === undefined) return { ok: false, message: await missingOwnerReason(repositoryRoot, file) }
   const { incoming, outgoing } = fileConnections(world, file)
+  const details = [`${owner.id}  ${owner.kind}  ${owner.title}`, `parent: ${owner.parent}`]
+  if (owner.technology !== undefined) details.push(`technology: ${owner.technology}`)
+  if (owner.description !== undefined) details.push(`description: ${owner.description}`)
   const text = pagedAnswer({
-    head: [plainBlock('Owner', [`${owner.id}  ${owner.kind}  ${owner.title}`, `parent: ${owner.parent}`])],
+    head: [plainBlock('Owner', details)],
     sections: [
       plainRelationshipSection('Incoming relationships', incoming),
       plainRelationshipSection('Outgoing relationships', outgoing),
     ],
-    tail: [`Complete owner record: groma view ${owner.id}`],
+    tail: [`Complete owner record: groma view ${owner.id} --markdown`],
   }, window)
   return { ok: true, text: `${text}\n` }
 }

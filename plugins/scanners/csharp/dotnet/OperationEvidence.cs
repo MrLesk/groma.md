@@ -26,10 +26,12 @@ internal sealed class OperationEvidence(string repositoryRoot)
     /// <summary>Extracts this file's operations and calls, and returns the operation each node belongs to.</summary>
     public IReadOnlyDictionary<SyntaxNode, string> Extract(SyntaxNode root, SemanticModel model, string file, CancellationToken cancellationToken)
     {
+        bool template = RazorTemplate.IsTemplate(file);
         Dictionary<SyntaxNode, string> callers = new();
         foreach (SyntaxNode node in root.DescendantNodesAndSelf())
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (template && !node.GetLocation().GetMappedLineSpan().HasMappedPath) continue;
             string id = OperationId.Of(file, node);
             if (node is AnonymousFunctionExpressionSyntax lambda)
             {
@@ -51,21 +53,44 @@ internal sealed class OperationEvidence(string repositoryRoot)
         foreach (SyntaxNode node in root.DescendantNodes().Where(IsExplicitCall))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            // A call with a type error binds to no certain target, so it is not reported.
-            if (Caller(node, callers) is not string caller
-                || model.GetDiagnostics(node.Span, cancellationToken).Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)) continue;
-            (IMethodSymbol? target, bool unresolved) = Target(model.GetOperation(node, cancellationToken));
-            // A target outside repository source, or declared without code, is an operation in no project.
-            if (OperationId.DeclarationOf(repositoryRoot, target) is not (string id, SyntaxNode declaration) || !IsExecutable(declaration)) continue;
-            invocations.Add(new PendingInvocation(Source: caller, Target: OperationId.Identity(id, declaration), Unresolved: unresolved,
-                Line: node.GetLocation().GetLineSpan().StartLinePosition.Line + 1, Member: target!.Name));
+            RecordCall(node, model, file, callers, cancellationToken);
         }
         return callers;
+    }
+
+    private void RecordCall(SyntaxNode node, SemanticModel model, string file, Dictionary<SyntaxNode, string> callers, CancellationToken token)
+    {
+        bool template = RazorTemplate.IsTemplate(file);
+        var location = node.GetLocation();
+        int? line = template ? RazorTemplate.WrittenLine(location) : location.GetLineSpan().StartLinePosition.Line + 1;
+        if (line is null) return;
+        // A call with a type error binds to no certain target.
+        var diagnostics = model.GetDiagnostics(node.Span, token);
+        if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)) return;
+        (IMethodSymbol? target, bool unresolved) = Target(model.GetOperation(node, token));
+        if (OperationId.DeclarationOf(repositoryRoot, target) is not (string id, SyntaxNode declaration) || !IsExecutable(declaration)) return;
+        string? caller = Caller(node, callers);
+        if (caller is null && template) caller = TemplateCaller(node, file);
+        if (caller is null) return;
+        invocations.Add(new PendingInvocation(Source: caller, Target: OperationId.Identity(id, declaration), Unresolved: unresolved,
+            Line: line.Value, Member: target!.Name));
+    }
+
+    /// <summary>Only a call written in the template body needs a caller for the view itself.</summary>
+    private string? TemplateCaller(SyntaxNode call, string file)
+    {
+        if (call.FirstAncestorOrSelf<MemberDeclarationSyntax>() is not MethodDeclarationSyntax body
+            || body.Identifier.GetLocation().GetMappedLineSpan().HasMappedPath) return null;
+        string id = OperationId.Of(file, body);
+        operations.TryAdd(OperationId.Identity(id, body), new ScanOperation(id, file, "<template>"));
+        return id;
     }
 
     /// <summary>Named operations carry their source range and body tokens; lambdas and anonymous methods do not.</summary>
     private static ScanOperation ScanOperationOf(string id, string file, SyntaxNode node, IMethodSymbol method, SemanticModel model, CancellationToken cancellationToken)
     {
+        // Markup contributes to a template's output, so its C# alone is not a comparable body.
+        if (RazorTemplate.IsTemplate(file)) return new ScanOperation(id, file, method.Name);
         string name = method.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
         FileLinePositionSpan lines = node.GetLocation().GetLineSpan();
         return new ScanOperation(id, file, name, lines.StartLinePosition.Line + 1, lines.EndLinePosition.Line + 1, OperationTokens.Of(node, method, model, cancellationToken));

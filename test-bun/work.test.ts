@@ -43,13 +43,17 @@ const item = (id: string, extra: Partial<WorkItem> = {}): WorkItem => ({
   ...extra,
 })
 
+function gitIn(root: string) {
+  return (...args: string[]) => execFileSync('git', [
+    '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args,
+  ], { cwd: root, encoding: 'utf8' }).trim()
+}
+
 test.concurrent('active and completed task diffs use the mounted project’s file in a shared checkout', async () => {
   await withFixture(path.join(repositoryRoot, 'test/fixtures/workspace'), async root => {
     await mountProjects(root, ['./first'])
     const tree = await resolveProjectTree(root)
-    const git = (...args: string[]) => execFileSync('git', [
-      '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args,
-    ], { cwd: root })
+    const git = gitIn(root)
     const child = path.join(root, 'first', 'orders.ts')
     await writeFile(path.join(root, 'orders.ts'), 'parent\n')
     await writeFile(child, 'pending\n')
@@ -65,6 +69,27 @@ test.concurrent('active and completed task diffs use the mounted project’s fil
       const lines = diff.files[0]!.hunks.flatMap(hunk => hunk.lines)
       assert.deepEqual(lines.map(line => [line.kind, line.text]), [['removed', 'pending'], ['added', 'paid']])
     }
+  })
+})
+
+test.concurrent('a task diff selects its squash commit and skips later changes with similar subjects', async () => {
+  await withFixture(path.join(repositoryRoot, 'test/fixtures/source-view'), async root => {
+    const git = gitIn(root)
+    const file = 'src/orders.ts'
+    const task = item('TASK-2', { title: 'Update orders', modifiedFiles: [file], status: 'Done' })
+    git('init', '--quiet')
+    git('add', file)
+    git('commit', '-qm', 'Initial orders')
+    git('commit', '--allow-empty', '-qm', 'TASK-2 - Update orders')
+    const base = git('rev-parse', 'HEAD')
+    await writeFile(path.join(root, file), 'paid\n')
+    git('commit', '-qam', 'TASK-2 - Update orders (#42)')
+    const revision = git('rev-parse', 'HEAD')
+    git('commit', '--allow-empty', '-qm', 'TASK-2 - Update orders again (#43)')
+    git('commit', '--allow-empty', '-qm', 'TASK-2 - Update orders (#later)')
+
+    const diff = await readTaskDiff(root, task, snapshot([task]))
+    assert.deepEqual(diff.source, { kind: 'commit', base, revision })
   })
 })
 

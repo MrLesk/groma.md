@@ -119,7 +119,7 @@ public final class Main {
             }
         };
         units.forEach(unit -> recorder.scan(unit, null));
-        task.analyze();
+        var crashes = attribute(task, units, diagnostics);
         var index = new Declarations(root, Trees.instance(task), authored);
         units.forEach(unit -> index.scan(unit, null));
         var uses = new Uses(index, diagnostics.getDiagnostics());
@@ -140,6 +140,7 @@ public final class Main {
         for (var item : diagnostics.getDiagnostics()) {
             messages.add(message(root, item, "warning", item.getCode(), item.getMessage(Locale.ROOT)));
         }
+        messages.addAll(crashes);
         messages.addAll(uses.diagnostics());
         return Json.object(
             "schemaVersion", 1,
@@ -148,6 +149,33 @@ public final class Main {
             "files", index.files(), "entryPoints", index.entryPoints(), "operations", index.operations,
             "invocations", uses.invocations, "httpEndpoints", http.endpoints,
             "httpRequests", requests, "diagnostics", messages);
+    }
+
+    /**
+     * With missing types javac can fail on a cast after it has reported a compiler error.
+     * It removes each class from the queue before analyzing it. Continue with the remaining
+     * classes, allowing at most one interruption per top-level declaration.
+     */
+    private static List<Object> attribute(
+        JavacTask task, List<CompilationUnitTree> units, DiagnosticCollector<JavaFileObject> diagnostics
+    ) throws java.io.IOException {
+        var warnings = new ArrayList<Object>();
+        long declarations = units.stream()
+            .mapToLong(unit -> unit.getTypeDecls().size())
+            .sum();
+        while (true) {
+            try {
+                task.analyze();
+                return warnings;
+            } catch (IllegalStateException failure) {
+                if (!(failure.getCause() instanceof NullPointerException)) throw failure;
+                boolean reported = diagnostics.getDiagnostics().stream()
+                    .anyMatch(item -> item.getKind() == Diagnostic.Kind.ERROR);
+                if (!reported || warnings.size() >= declarations) throw failure;
+                warnings.add(Json.object("severity", "warning", "code", "JAVA_ATTRIBUTION_CRASHED", "message",
+                    "javac stopped analyzing a class after reporting errors: " + failure.getMessage()));
+            }
+        }
     }
 
     private static String diagnostic(Path root, Diagnostic<? extends JavaFileObject> item) {

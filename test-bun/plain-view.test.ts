@@ -58,9 +58,11 @@ test.concurrent('a file lists only the rows whose endpoint is that file, not the
 })
 
 test.concurrent('a file without relationship rows still answers with its owner and the owner record command', async () => {
-  const answer = await renderPlainRecord(plainViewFixture, 'src/routes/orders.ts', false, parseListWindow({}, []))
-  expect(answer.ok).toBe(true)
-  expect(answer.ok ? answer.text.trimEnd() : '').toEndWith('groma view orders')
+  const file = record(plainViewFixture, 'src/routes/orders.ts', false)
+  const text = await file({})
+  expect(blocks(text).filter(block => block.endsWith('\nnone recorded'))).toHaveLength(2)
+  expect(await file({ count: true })).toBe('0')
+  expect(text).toEndWith('groma view orders --markdown')
 })
 
 type Render = (input: ListWindowInput) => Promise<string>
@@ -95,6 +97,16 @@ async function expectPagesRejoin(render: Render, size: number, headBlocks: numbe
   expect(second.slice(0, headBlocks)).toEqual(complete.slice(0, headBlocks))
   expect([...first, ...second.slice(headBlocks)]).toEqual(complete)
 }
+
+test.concurrent('a source file shows only the technology and description its owner declares', async () => {
+  const orders = await record(plainViewFixture, 'src/orders.ts', false)({})
+  expect(orders).toContain('technology: TypeScript')
+  expect(orders).toContain('description: Processes')
+
+  const stock = await record(plainViewFixture, 'src/stock.ts', true)({})
+  expect(stock).not.toContain('technology:')
+  expect(stock).not.toContain('description:')
+})
 
 test.concurrent('consecutive overview pages print the complete answer once, in order', async () => {
   await expectPagesRejoin(overview(viewerViewFixture), 10, 2)
@@ -151,10 +163,11 @@ function stepLines(text: string): string[] {
   return steps === undefined ? [] : steps.split('\n').slice(2)
 }
 
-test.concurrent('a plain flow numbers its resolved steps in order and keeps the numbers on a later page', async () => {
+test.concurrent('a non-interactive flow view numbers the steps unless the full Markdown is requested', async () => {
   await withFixture(fixture, async root => {
-    const flow = record(root, 'process-request', true)
-    const text = await flow({})
+    const cli = path.resolve(import.meta.dir, '../src/cli.ts')
+    const view = (...args: string[]) => Bun.$`${process.execPath} ${cli} view process-request ${args}`.cwd(root).quiet().text()
+    const text = (await view()).trimEnd()
     expect(text).not.toStartWith('---')
     expect(text).not.toContain('.md')
     expect(blocks(text)[0]).toContain('description: Complete two units of requested work.')
@@ -164,8 +177,9 @@ test.concurrent('a plain flow numbers its resolved steps in order and keeps the 
       '3. worker -> entry | Report progress',
       '4. entry -> worker | Run the second unit',
     ])
-    expect(stepLines(await flow({ skip: '2', maxCount: '1' }))).toEqual(['3. worker -> entry | Report progress'])
-    expect(await record(root, 'process-request', false)({})).toStartWith('---')
+    expect(stepLines(await view('--plain', '--skip', '2', '--max-count', '1'))).toEqual(['3. worker -> entry | Report progress'])
+    const markdown = await readFile(path.join(root, 'groma/flows/process-request.md'), 'utf8')
+    expect(await view('--markdown')).toBe(markdown)
   })
 })
 

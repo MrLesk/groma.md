@@ -54,10 +54,10 @@ export async function scanCSharpSource(repositoryRoot: string, settings: Scanner
  */
 export async function listCSharpSources(repositoryRoot: string, settings: ScannerSettings, candidates: readonly string[]): Promise<string[]> {
   const inventory = csharpInventory(path.resolve(repositoryRoot), parseCSharpSettings(settings), candidates)
-  return inventory?.files.filter(file => /\.cs$/i.test(file)) ?? []
+  return inventory?.files.filter(file => /\.(?:cs|cshtml|razor)$/i.test(file)) ?? []
 }
 
-/** Outlines Code reference files from C# syntax alone, without loading a project. */
+/** Outlines C# and Razor Code references in memory, without loading a project. */
 export async function readCSharpOutline(repositoryRoot: string, references: readonly SourceReference[], settings: ScannerSettings = {}): Promise<CodeFile[]> {
   const worker = await requireWorker()
   const root = path.resolve(repositoryRoot)

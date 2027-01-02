@@ -88,3 +88,29 @@ test.concurrent('COBOL keeps original program locations, declaration candidates 
     await expect(scanner.scan(root, {}, selected)).rejects.toThrow('caller.cbl:10')
   } finally { await rm(temporary, { recursive: true, force: true }) }
 }, 120000)
+
+test.concurrent('consecutive copybooks preserve the physical locations of calls and warnings', async () => {
+  const { temporary, root, scanner } = await setup()
+  try {
+    const caller = path.join(root, 'caller.cbl')
+    const original = await readFile(caller, 'utf8')
+    const source = original.replace('==NEXT-PROGRAM==.', '==NEXT-PROGRAM==. COPY AUX.').replace(/\r?\n/g, '\r\n')
+    await writeFile(caller, source)
+    await writeFile(path.join(root, 'AUX.cpy'), [
+      "       copy 'SIZE'. ++INCLUDE LABELS. *> COPY IGNORED.",
+      '       COPY MORE. EXEC SQL INCLUDE ABSENT END-EXEC.',
+    ].join('\n'))
+    await writeFile(path.join(root, 'SIZE.cpy'), '       01 SIZE-FIELD PIC X.\n')
+    await writeFile(path.join(root, 'LABELS.cpy'), "       01 INFO PIC X(16) VALUE 'COPY A. COPY B.'.\n")
+    await writeFile(path.join(root, 'MORE.cpy'), '       01 MORE-FIELD PIC X.\n')
+    const selected = ['caller.cbl', 'Fields.CPY', 'AUX.cpy', 'SIZE.cpy', 'LABELS.cpy', 'MORE.cpy']
+    const observation = (await scanner.scan(root, {}, selected))!
+    const warnings = observation.diagnostics.filter(item => item.severity === 'warning')
+    expect(warnings).toMatchObject([{ code: 'missing copybook', file: 'AUX.cpy', line: 2 }])
+    const call = observation.invocations!.find(item => item.member === 'WORKER')
+    expect(call).toMatchObject({ line: 10, position: source.indexOf("CALL 'WORKER'") })
+    expect(await readFile(caller, 'utf8')).toBe(source)
+    await writeFile(path.join(root, 'MORE.cpy'), '       01 BROKEN PIC ???.\n')
+    await expect(scanner.scan(root, {}, selected)).rejects.toThrow('MORE.cpy:1')
+  } finally { await rm(temporary, { recursive: true, force: true }) }
+}, 120000)

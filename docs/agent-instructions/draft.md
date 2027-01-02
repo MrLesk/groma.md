@@ -7,7 +7,7 @@ code. The records of existing parts stay as they are, and a scan never changes
 a draft.
 
 Write a draft when the user asks for a plan, also for a project without any
-code. Read the current architecture first with `groma view --plain`, and the
+code. Read the current architecture first with `groma view`, and the
 C4 meanings in `groma agent-instructions`.
 
 ## Commands

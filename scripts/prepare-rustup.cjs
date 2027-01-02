@@ -1,4 +1,4 @@
-// Bootstrap the patched Rustup before it performs any toolchain network requests.
+// Downloads the pinned Rustup release, verifies its published digest and installs it without a toolchain.
 const { createHash } = require('node:crypto');
 const { appendFileSync, chmodSync, mkdirSync, writeFileSync } = require('node:fs');
 const { homedir, tmpdir } = require('node:os');
@@ -16,10 +16,6 @@ const assets = {
 };
 
 async function main() {
-  const [major, minor, patch] = process.versions.node.split('.').map(Number);
-  if (major < 26 || (major === 26 && (minor < 12 || (minor === 12 && patch < 1)))) {
-    throw new Error('Use patched Node.js 26.12.1 or later');
-  }
   const asset = assets[`${process.platform}-${process.arch}`];
   if (!asset) throw new Error(`Unsupported Rustup host: ${process.platform}-${process.arch}`);
   const [target, checksum] = asset;

@@ -2,6 +2,14 @@
 
 Thank you for helping build groma.md. This guide takes you from a fresh checkout to a verified change.
 
+## Get approval before opening a pull request
+
+Find an existing [GitHub issue](https://github.com/MrLesk/groma.md/issues) or open one describing the problem,
+the change you propose and a small example of the expected result. **Wait for the maintainer to approve the
+change in the issue before opening a pull request.** Link to that approval in the PR.
+
+This applies to documentation too. A Backlog task records the work. It does not grant approval to open a PR.
+
 ## Start with the product
 
 Read the [groma.md manifesto](MANIFESTO.md) to understand the product principles, then use the
@@ -10,11 +18,11 @@ is the source of truth for what groma.md represents and shows. It follows groma.
 the [component Markdown contract](docs/component-markdown.md) defines its reserved files, metadata, body, and
 relationships.
 
-Keep each contribution focused on one approved outcome and one supported example. Pull requests that include code changes must be linked to one Backlog.md task: create or identify the task before opening the PR and include its ID in the PR title or description. Standalone documentation changes do not require a Backlog task.
+Keep each contribution focused on one approved outcome and one supported example.
 
 ## Set up the repository
 
-Developing groma.md requires Bun 1.4.4 or newer and Node.js 26.12.1 or newer. Published macOS binaries are Apple Silicon only; Intel Macs are not a supported architecture.
+Developing groma.md requires Bun 1.4.4 or newer and Node.js 24 or newer. Published macOS binaries are Apple Silicon only; Intel Macs are not a supported architecture.
 
 ```sh
 bun install
@@ -145,9 +153,11 @@ Confirm that the actor, entry point, observable result, and approved example are
 
 ## Open a pull request
 
-Before requesting review:
+Before opening a pull request:
 
-- Link exactly one Backlog task and keep the PR focused on that task. Split unrelated work into separate tasks and PRs.
+- Link the [maintainer's approval](#get-approval-before-opening-a-pull-request) in the GitHub issue.
+- For code changes, create or identify one Backlog task and link it in the PR. Include its ID in the title or
+  description. Standalone documentation changes do not require a Backlog task.
 - Describe the actor, entry point, and observable result. For a new supported product flow, add its Gherkin scenario
   before implementation.
 - Keep Backlog traceability current while working: record each changed repository file and add exact element IDs for

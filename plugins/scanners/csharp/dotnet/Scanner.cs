@@ -38,11 +38,17 @@ public sealed class RoslynScanner
                 SyntaxTree tree = await document.GetSyntaxTreeAsync(cancellationToken) ?? throw new InvalidDataException($"Roslyn could not parse '{file}'.");
                 SemanticModel model = compilation.GetSemanticModel(tree);
                 SyntaxNode root = await tree.GetRootAsync(cancellationToken);
-                files.Add(new ScanFile(file, [.. graph.CompilingProjects[document.FilePath!].Select(project => rootIds[project])], DeclaredSymbols(root, model, cancellationToken)));
-                http.Extract(root, model, file, evidence.Extract(root, model, file, cancellationToken), cancellationToken);
+                string[] projects = [.. graph.CompilingProjects[document.FilePath!].Select(project => rootIds[project])];
+                bool template = RazorTemplate.IsTemplate(file);
+                var symbols = template
+                    ? RazorTemplate.Symbols(file, root)
+                    : DeclaredSymbols(root, model, file, diagnostics, cancellationToken);
+                files.Add(new ScanFile(file, projects, symbols));
+                var callers = evidence.Extract(root, model, file, cancellationToken);
+                if (!template) http.Extract(root, model, file, callers, cancellationToken);
             }
         }
-        diagnostics.Add(new ScanDiagnostic("info", "CSHARP_CONTEXT", $"Declared C# source; configuration {request.Configuration}; {graph.Projects.Count} projects. External packages, MSBuild targets and conditions, and source generators are not evaluated."));
+        diagnostics.Add(new ScanDiagnostic("info", "CSHARP_CONTEXT", $"Declared C# source; configuration {request.Configuration}; {graph.Projects.Count} projects. External packages, MSBuild targets and conditions, and project source generators are not evaluated."));
         diagnostics.Add(new ScanDiagnostic("info", "CSHARP_OPERATION_SCOPE", "Explicit calls and constructions in implemented methods, accessors, local functions, lambdas and top-level statements. Implicit language calls, initializers, generated operations, receiver/delegate value flow, DI and protocol wiring are not resolved."));
         ScanOperation[] operations = [.. evidence.Operations, .. http.Operations];
         var (served, sent) = http.Facts(operations.Select(operation => operation.Id).ToHashSet(StringComparer.Ordinal));
@@ -65,10 +71,13 @@ public sealed class RoslynScanner
     /// <summary>The compiler's entry point when it is a scanned repository source, with the scanned files this project compiles.</summary>
     private static ScanEntryPoint? EntryPoint(Compilation compilation, ProjectNode node, ProjectGraph graph, CancellationToken cancellationToken)
     {
-        string? entry = compilation.GetEntryPoint(cancellationToken)?.Locations.FirstOrDefault(location => location.IsInSource)?.SourceTree?.FilePath;
-        bool Scanned(string? file) => file is not null && graph.CompilingProjects.ContainsKey(file);
-        if (!Scanned(entry)) return null;
-        return new ScanEntryPoint(SourcePath.Relative(graph.Root, entry!), SourcePath.Relative(graph.Root, node.File.Path), node.Name,
+        // A template's Main would compete with Program.Main. Only entry selection excludes templates.
+        var templates = compilation.SyntaxTrees.Where(tree => RazorTemplate.IsTemplate(tree.FilePath));
+        var program = compilation.RemoveSyntaxTrees(templates);
+        var entry = program.GetEntryPoint(cancellationToken)?.Locations.FirstOrDefault(location => location.IsInSource)?.SourceTree?.FilePath;
+        bool Scanned(string file) => graph.CompilingProjects.ContainsKey(file);
+        if (entry is null || !Scanned(entry)) return null;
+        return new ScanEntryPoint(SourcePath.Relative(graph.Root, entry), SourcePath.Relative(graph.Root, node.File.Path), node.Name,
             [.. node.Sources.Where(Scanned).Select(file => SourcePath.Relative(graph.Root, file)).Order(StringComparer.Ordinal)]);
     }
 
@@ -88,20 +97,36 @@ public sealed class RoslynScanner
             if (string.IsNullOrEmpty(path))
                 diagnostics.Add(new ScanDiagnostic("warning", error.Id, message, SourcePath.Relative(graph.Root, node.File.Path)));
             else if (graph.Analyzes(node, path))
-                diagnostics.Add(new ScanDiagnostic("warning", error.Id, message, SourcePath.Relative(graph.Root, path), error.Location.GetLineSpan().StartLinePosition.Line + 1));
+            {
+                int? line = RazorTemplate.IsTemplate(path)
+                    ? RazorTemplate.WrittenLine(error.Location)
+                    : error.Location.GetLineSpan().StartLinePosition.Line + 1;
+                if (line is null) continue;
+                string file = SourcePath.Relative(graph.Root, path);
+                diagnostics.Add(new ScanDiagnostic("warning", error.Id, message, file, line));
+            }
         }
     }
 
     /// <summary>Named types a file declares; a C# 14 extension block extends another type and names none.</summary>
-    private static ScanSymbol[] DeclaredSymbols(SyntaxNode root, SemanticModel model, CancellationToken token) =>
-        root.DescendantNodes().OfType<MemberDeclarationSyntax>()
-            .Where(declaration => declaration is (BaseTypeDeclarationSyntax and not ExtensionBlockDeclarationSyntax) or DelegateDeclarationSyntax)
-            .Select(declaration =>
+    private static ScanSymbol[] DeclaredSymbols(SyntaxNode root, SemanticModel model, string file, List<ScanDiagnostic> diagnostics, CancellationToken token)
+    {
+        List<ScanSymbol> symbols = [];
+        var declarations = root.DescendantNodes().OfType<MemberDeclarationSyntax>()
+            .Where(declaration => declaration is (BaseTypeDeclarationSyntax and not ExtensionBlockDeclarationSyntax) or DelegateDeclarationSyntax);
+        foreach (var declaration in declarations)
+        {
+            if (model.GetDeclaredSymbol(declaration, token) is not INamedTypeSymbol symbol)
             {
-                INamedTypeSymbol symbol = model.GetDeclaredSymbol(declaration, token) as INamedTypeSymbol
-                    ?? throw new InvalidDataException("Roslyn could not resolve a type declaration.");
-                return new ScanSymbol(symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), symbol.Name, DeclarationKind(declaration));
-            }).ToArray();
+                var name = declaration is DelegateDeclarationSyntax callable ? callable.Identifier : ((BaseTypeDeclarationSyntax)declaration).Identifier;
+                diagnostics.Add(new ScanDiagnostic("warning", "CSHARP_UNBOUND_TYPE", $"Roslyn could not identify the type '{name.ValueText}'.",
+                    file, name.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
+                continue;
+            }
+            symbols.Add(new ScanSymbol(symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), symbol.Name, DeclarationKind(declaration)));
+        }
+        return [.. symbols];
+    }
 
     private static string DeclarationKind(MemberDeclarationSyntax declaration) => declaration switch
     {

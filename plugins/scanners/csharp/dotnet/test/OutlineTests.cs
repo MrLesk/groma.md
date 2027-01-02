@@ -13,8 +13,8 @@ public sealed class OutlineTests
             new SourceReference("Orders/OrderService.Audit.cs", []),
         ]), TestContext.Current.CancellationToken);
         static string Entry(bool entry) => entry ? " entry" : "";
-        static string Summary(CodeType type) => $"{type.Name}:{type.Line} {type.Visibility}{Entry(type.Entry)} ["
-            + string.Join(", ", type.Members.Select(member => $"{member.Name}:{member.Line} {member.Visibility}{Entry(member.Entry)}")) + "]";
+        static string Summary(CodeDeclaration type) => $"{type.Name}:{type.Line} {type.Visibility}{Entry(type.Entry)} ["
+            + string.Join(", ", type.Members!.Select(member => $"{member.Name}:{member.Line} {member.Visibility}{Entry(member.Entry)}")) + "]";
 
         // Nested types, fields, events and properties are absent; namespaces are transparent. The type's own name
         // does not mark its constructors as entries; only a Type.Member link marks a member.
@@ -45,6 +45,6 @@ public sealed class OutlineTests
         ScanObservation scan = await fixture.ScanAsync();
         Assert.Contains(scan.Operations!, operation => operation.File == "App/Text.cs" && operation.Name.Contains("Twice", StringComparison.Ordinal));
         CodeFile file = Assert.Single(SourceOutline.Read(new OutlineRequest(fixture.Root, [new SourceReference("App/Text.cs", [])]), TestContext.Current.CancellationToken));
-        Assert.Equal(["Twice"], Assert.Single(file.Declarations).Members.Select(member => member.Name));
+        Assert.Equal(["Twice"], Assert.Single(file.Declarations).Members!.Select(member => member.Name));
     }
 }

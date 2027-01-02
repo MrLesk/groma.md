@@ -48,6 +48,9 @@ groma:
       file: plugins/scanners/elixir/src/source.ts
     - scanner: typescript
       file: plugins/scanners/elixir/src/syntax.ts
+    - scanner: typescript
+      file: plugins/scanners/elixir/src/tokens.ts
+      symbol: comparedFunction
   technology: TypeScript, tree-sitter-elixir, WebAssembly
   color: violet
   icon: sandbox
