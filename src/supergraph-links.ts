@@ -10,13 +10,12 @@ import { findRecordProject, type ProjectTree } from './project-discovery.ts'
 import { requireAllowedNamedElements, storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
 import { withStoredRelationships } from './relationship-storage.ts'
 import type { RelationInput } from './relation.ts'
-import { sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
+import { ExternalVisibility, sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
 import { flowsNeedingRow, storedOwner, superRowRemovalBlocker, type SuperprojectFlowCheck } from './supergraph-row-blockers.ts'
 import type {
   ArchitectureDocument,
   ArchitectureElement,
   FilesystemAccessHandler,
-  LinkedGromaProject,
   RelationshipConnection,
 } from './types.ts'
 
@@ -29,15 +28,6 @@ export interface SupergraphSliceElements {
   rawElements: readonly ArchitectureElement[]
 }
 
-/** What a map does with the external systems its mounted projects declare. */
-export interface ExternalVisibility {
-  /** External systems the map hides, with every edge that touches them. */
-  suppressed: Set<string>
-  /** Hidden external systems that a shared reference replaces, mapped to the system the map shows in their place. */
-  replacedBy: Map<string, string>
-  linked: Map<string, LinkedGromaProject>
-}
-
 export interface SuperprojectLinkIndex {
   elements: ArchitectureElement[]
   byId: Map<string, ArchitectureElement>
@@ -47,7 +37,7 @@ export interface SuperprojectLinkIndex {
   displayToDiskFile: Map<string, string>
   /** Elements this map hides, addressed like the others. Only a nested superproject's flows resolve them. */
   hiddenElements: Pick<ArchitectureElement, 'id' | 'sourceFilename'>[]
-  replacedBy: ReadonlyMap<string, string>
+  visibility: ExternalVisibility
 }
 
 export interface ResolvedSuperprojectConnection {
@@ -74,12 +64,11 @@ function indexSliceElement(
   treeRoot: string,
   slice: SupergraphSliceElements,
   raw: ArchitectureElement,
-  suppressedExternals: ReadonlySet<string>,
   acc: SuperprojectLinkIndex,
 ): void {
   const qualifiedId = raw.kind === 'actor' ? raw.id : sliceQualifiedId(slice.key, raw.id)
   const docDiskPath = toPosixRelative(treeRoot, path.join(slice.root, raw.sourceFilename))
-  if (suppressedExternals.has(qualifiedId)) {
+  if (acc.visibility.suppressed.has(qualifiedId)) {
     acc.hiddenElements.push({ id: qualifiedId, sourceFilename: docDiskPath })
     return
   }
@@ -109,8 +98,7 @@ function indexSliceElement(
 export function buildSuperprojectLinkIndex(
   treeRoot: string,
   slices: readonly SupergraphSliceElements[],
-  suppressedExternals: ReadonlySet<string>,
-  replacedBy: ReadonlyMap<string, string> = new Map(),
+  visibility = new ExternalVisibility(),
 ): SuperprojectLinkIndex {
   const acc: SuperprojectLinkIndex = {
     elements: [],
@@ -120,10 +108,10 @@ export function buildSuperprojectLinkIndex(
     diskToDisplayFile: new Map(),
     displayToDiskFile: new Map(),
     hiddenElements: [],
-    replacedBy,
+    visibility,
   }
   for (const slice of slices) {
-    for (const raw of slice.rawElements) indexSliceElement(treeRoot, slice, raw, suppressedExternals, acc)
+    for (const raw of slice.rawElements) indexSliceElement(treeRoot, slice, raw, acc)
   }
   return acc
 }
@@ -234,7 +222,7 @@ export async function readSuperprojectRows(
   visibility: ExternalVisibility,
   onFilesystemAccess?: FilesystemAccessHandler,
 ): Promise<LoadedSuperproject> {
-  const linkIndex = buildSuperprojectLinkIndex(root, slices, visibility.suppressed, visibility.replacedBy)
+  const linkIndex = buildSuperprojectLinkIndex(root, slices, visibility)
   const rows = await readingSuperproject(key, () => readSuperprojectRelationships(root, linkIndex, onFilesystemAccess))
   return { key, root, linkIndex, rows, connections: resolveSuperprojectRelationships(key, rows, linkIndex) }
 }
@@ -385,7 +373,7 @@ function refuseEditOffOwnMap(
   const outside = [newSource, newTarget].find(endpoint =>
     findEndpoint(endpoint, target.ownMap) === undefined && findEndpoint(endpoint, target.combinedMap) !== undefined)
   if (outside === undefined) return
-  const usingFlows = flowsNeedingRow(rows.filter(row => row !== current), current, target.ownMap, flowChecks)
+  const usingFlows = flowsNeedingRow(rows.filter(row => row !== current), target.ownMap, flowChecks)
   if (usingFlows.length > 0) throw new Error(`cannot change relationship: used by flows ${usingFlows.join(', ')}`)
   const stored = `${target.key} stores this relationship in ${sliceQualifiedFile(target.key, filename)}, and its map `
     + `shows only the projects it mounts, not ${outside}.`
@@ -421,7 +409,7 @@ function applyEditedSuperRows(
   }
   checkEdit(input.original, current, { description: input.description?.trim(), technology: input.technology?.trim() })
   const next = [...rows.filter(r => r !== current), updatedSuperRow(current, nextSrc.stored, nextTgt.stored, filename, input)]
-  const broken = flowsNeedingRow(next, current, index, flowChecks)
+  const broken = flowsNeedingRow(next, index, flowChecks)
   if (broken.length > 0) throw new Error(`cannot change relationship: used by flows ${broken.join(', ')}`)
   return { next, ownerId: nextSrc.owner.id }
 }

@@ -3,18 +3,9 @@ import type { AnnotatedArchitectureModel, RelationshipConnection } from '../../t
 import type { WebDataSource } from './data.ts'
 import type { DraftWrites, FlowWrites, GroupWrites, PaneWrites, RelationWrites, SelectionWrites } from './organisms/writes.ts'
 
-/** The stored row that a pane edits or removes: its ends as the connection shows them, and the document that stores it. */
-export function relationRowInput(connection: RelationshipConnection): {
-  id: string
-  relation: string
-  relationProject?: string
-  relationSuperproject?: string
-} {
-  const row = { id: connection.source, relation: connection.target }
-  const owner = connection.storedIn
-  if (owner === undefined) return row
-  if ('project' in owner) return { ...row, relationProject: owner.project }
-  return { ...row, relationSuperproject: owner.superproject }
+/** Send the row the person read, even when the map draws its arrow to a shared system. */
+export function relationRowInput({ source, target, storedIn }: RelationshipConnection) {
+  return { id: source, relation: target, storedIn }
 }
 
 export interface AuthoringDependencies {

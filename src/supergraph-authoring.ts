@@ -1,5 +1,4 @@
-import path from 'node:path'
-
+import { flowsMissingConnection } from './flow-model.ts'
 import { resolveProjectTree, type ProjectTree } from './project-discovery.ts'
 import {
   composeSupergraph,
@@ -8,18 +7,15 @@ import {
   type LoadedSlice,
 } from './supergraph.ts'
 import { loadSuperprojectFlows } from './supergraph-flows.ts'
+import type { ExternalVisibility } from './supergraph-id.ts'
 import {
   readSuperprojectRows,
   superRowStoredBy,
-  type ExternalVisibility,
   type LoadedSuperproject,
   type SuperprojectWriteTarget,
 } from './supergraph-links.ts'
 import type { SuperprojectFlowCheck } from './supergraph-row-blockers.ts'
-import type { ArchitectureDocument, ArchitectureFlow } from './types.ts'
-
-/** The stored relationships a write changes: a project's element documents, or a superproject's relationships.md. */
-export type EditedRelationships = { project: string } | { superproject: string }
+import type { ArchitectureDocument, ArchitectureFlow, RelationshipOwner } from './types.ts'
 
 /** A map as one superproject opens it: its slices, its visibility, and the superprojects it shows, read on that map. */
 interface SuperprojectMap {
@@ -45,10 +41,10 @@ async function mapOfSuperproject(
   const ownSlices = slices.filter(slice =>
     slice.root === superproject.root || (slice.identity !== undefined && mounted.has(slice.identity)))
   const visibility = await resolveExternalVisibility(ownSlices)
-  const mountedRoots = new Set([path.resolve(superproject.root), ...ownTree.allProjects.map(project => path.resolve(project.root))])
+  const mountedRoots = new Set(ownTree.recordProjects.map(project => project.root))
   const self = await readSuperprojectRows(superproject.key, superproject.root, ownSlices, visibility)
   const mountedSuperprojects = await Promise.all(allSuperprojects
-    .filter(candidate => candidate !== superproject && mountedRoots.has(path.resolve(candidate.root)))
+    .filter(candidate => mountedRoots.has(candidate.root))
     .map(candidate => readSuperprojectRows(candidate.key, candidate.root, ownSlices, visibility)))
   return { slices: ownSlices, visibility, self, superprojects: [self, ...mountedSuperprojects] }
 }
@@ -56,31 +52,27 @@ async function mapOfSuperproject(
 /** The flows that a nested superproject stores, resolved on its own map. */
 async function flowsOnMap(map: SuperprojectMap, documents: readonly ArchitectureDocument[]): Promise<ArchitectureFlow[]> {
   const connections = map.superprojects.flatMap(superproject => superproject.connections)
-  const relationships = composeSupergraphRelationships(map.slices, map.visibility, connections)
+  const { relationships } = composeSupergraphRelationships(map.slices, map.visibility, connections)
   const { flows } = await loadSuperprojectFlows(map.self, documents, relationships, { skipBroken: true })
   return flows
 }
 
-/**
- * One superproject's flows, checked on the map it shows. A step that another relationship of that map still supplies
- * does not need the edited row, so only the remaining steps are kept. Steps and the edited row's ends are both shown
- * IDs: a replaced system is shown as its shared replacement.
- */
-function checkOnMap(map: SuperprojectMap, flows: readonly ArchitectureFlow[], edited: EditedRelationships): SuperprojectFlowCheck {
-  const editedProject = 'project' in edited ? edited.project : undefined
-  const editedSuperproject = 'superproject' in edited ? edited.superproject : undefined
-  const otherConnections = map.superprojects
-    .filter(superproject => superproject.key !== editedSuperproject)
-    .flatMap(superproject => superproject.connections)
-  const others = composeSupergraphRelationships(
-    map.slices.filter(slice => slice.key !== editedProject),
+/** Replace only the edited owner's rows. Another owner on this map can still supply the same step. */
+function checkOnMap(map: SuperprojectMap, flows: readonly ArchitectureFlow[], edited: RelationshipOwner): SuperprojectFlowCheck {
+  const project = 'project' in edited ? edited.project : undefined
+  const superproject = 'superproject' in edited ? edited.superproject : undefined
+  const { relationships: others } = composeSupergraphRelationships(
+    map.slices.filter(slice => slice.key !== project),
     map.visibility,
-    otherConnections,
+    map.superprojects.filter(item => item.key !== superproject).flatMap(item => item.connections),
   )
-  const supplied = new Set(others.map(edge => `${edge.source}\0${edge.target}`))
-  return {
-    replacedBy: map.visibility.replacedBy,
-    flows: flows.map(flow => ({ ...flow, steps: flow.steps.filter(step => !supplied.has(`${step.source}\0${step.target}`)) })),
+  // Element documents name their own parts locally. A superproject's rows already use qualified IDs.
+  const owner = map.slices.find(slice => slice.key === project)
+  const qualify = owner?.qualify ?? ((id: string) => id)
+  return remaining => {
+    const changed = remaining.flatMap(({ sourceId, targetId }) =>
+      map.visibility.connection(qualify(sourceId), qualify(targetId)) ?? [])
+    return flowsMissingConnection(flows, [...others, ...changed])
   }
 }
 
@@ -110,38 +102,26 @@ export async function loadSuperprojectAuthoringContext(tree: ProjectTree) {
   }
   const openedRoot = await writeTarget(loadedRoot)
 
-  /**
-   * The superproject that stores the row: the first that stores an authored copy, as the map shows that copy over a
-   * derived one, else the first that stores a derived copy. Undefined when no superproject stores the row.
-   */
-  async function storingSuperproject(row: { source: string; target: string }): Promise<SuperprojectWriteTarget | undefined> {
+  /** A pane names the exact owner. For a CLI edit choose the first authored row, then the first derived row. */
+  async function superprojectStoringRow(row: { source: string; target: string }, key?: string): Promise<SuperprojectWriteTarget> {
+    if (key !== undefined) {
+      const owner = superprojects.find(project => project.key === key)
+      if (!owner) throw new Error(`Unknown relationship superproject: ${key}`)
+      return writeTarget(owner)
+    }
     const copies = superprojects.flatMap(superproject => {
       const stored = superRowStoredBy(tree, superproject, row)
       return stored === undefined ? [] : [{ superproject, authored: stored.authored }]
     })
     const storing = (copies.find(copy => copy.authored) ?? copies[0])?.superproject
-    return storing === undefined ? undefined : writeTarget(storing)
-  }
-
-  /** The superproject with `key` as the combined map shows it, or undefined when no such superproject is shown. */
-  async function superprojectNamed(key: string): Promise<SuperprojectWriteTarget | undefined> {
-    const superproject = superprojects.find(candidate => candidate.key === key)
-    return superproject === undefined ? undefined : writeTarget(superproject)
-  }
-
-  /**
-   * Where an edit or removal of a row is written: the storing superproject, else the opened root, whose write then
-   * reports that the endpoints do not relate.
-   */
-  async function superprojectStoringRow(row: { source: string; target: string }): Promise<SuperprojectWriteTarget> {
-    return (await storingSuperproject(row)) ?? openedRoot
+    return storing === undefined ? openedRoot : writeTarget(storing)
   }
 
   /**
    * The flows that an edit of `edited` must keep working, each superproject's on the map that superproject shows. The
    * opened root's flows are checked on the combined map; a nested superproject's flows on its own map.
    */
-  async function flowsDependingOn(edited: EditedRelationships): Promise<SuperprojectFlowCheck[]> {
+  async function flowChecksFor(edited: RelationshipOwner): Promise<SuperprojectFlowCheck[]> {
     const checks: SuperprojectFlowCheck[] = []
     for (const [index, superproject] of superprojects.entries()) {
       const storedFlows = records[index]!.flows
@@ -153,5 +133,5 @@ export async function loadSuperprojectAuthoringContext(tree: ProjectTree) {
     return checks
   }
 
-  return { openedRoot, current, flowsDependingOn, storingSuperproject, superprojectNamed, superprojectStoringRow }
+  return { openedRoot, current, flowChecksFor, superprojectStoringRow }
 }

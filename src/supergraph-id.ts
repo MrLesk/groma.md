@@ -1,4 +1,5 @@
 import type { WorkItem } from '@groma/work-source'
+import type { ArchitectureElement, LinkedGromaProject } from './types.ts'
 
 export const SUPERGRAPH_SEPARATOR = '::'
 
@@ -28,15 +29,14 @@ export function sliceQualifiedId(sliceKey: string, localId: string): string {
   return sliceKey === 'root' ? localId : qualifySupergraphId(sliceKey, localId)
 }
 
-/** The combined-map ID of a project's element: an actor is shared under its own ID, every other element takes its key. */
-export function mapSliceElementId(
-  sliceKey: string,
-  elementByLocalId: ReadonlyMap<string, { readonly id: string; readonly kind: string }>,
-  localId: string,
-): string {
-  const element = elementByLocalId.get(localId)
-  if (element?.kind === 'actor') return element.id
-  return sliceQualifiedId(sliceKey, localId)
+/** Addresses a stored row on a combined map. People share their ID, other elements and files take the project's key. */
+export function sliceEndpoint(key: string, elements: readonly Pick<ArchitectureElement, 'id' | 'kind'>[]) {
+  const byId = new Map(elements.map(element => [element.id, element]))
+  return (endpoint: string): string => {
+    const element = byId.get(endpoint)
+    if (element === undefined) return sliceQualifiedFile(key, endpoint)
+    return element.kind === 'actor' ? endpoint : sliceQualifiedId(key, endpoint)
+  }
 }
 
 /** A file on the combined map: `<key>/<path>` in a mounted project, the path itself in the opened root. */
@@ -44,9 +44,23 @@ export function sliceQualifiedFile(sliceKey: string, file: string): string {
   return sliceKey === 'root' ? file : `${sliceKey}/${file}`
 }
 
-/** The ID a map draws for `id`: the shared system that a shared reference puts in its place, else `id` itself. */
-export function shownId(replacedBy: ReadonlyMap<string, string>, id: string): string {
-  return replacedBy.get(id) ?? id
+/** Each combined map interprets external references against the projects it mounts. */
+export class ExternalVisibility {
+  /** References to mounted internal systems hide the placeholder and its connections. */
+  readonly suppressed = new Set<string>()
+  /** Explicit references to a shared external system move the connections to that system. */
+  readonly shared = new Map<string, string>()
+  readonly linked = new Map<string, LinkedGromaProject>()
+
+  /** Only the arrow moves. Stored links and the IDs of parts a draft changes keep their original meaning. */
+  connection(source: string, target: string) {
+    if (this.suppressed.has(source) || this.suppressed.has(target)) return
+    const from = this.shared.get(source) ?? source
+    const to = this.shared.get(target) ?? target
+    // Sharing can collapse a step. An actual self-link in a document still goes through validation.
+    if (from === to && source !== target) return
+    return { source: from, target: to }
+  }
 }
 
 export function splitSupergraphId(id: string): { projectKey?: string; localId: string } {

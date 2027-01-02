@@ -327,7 +327,7 @@ export async function createWebMapSession(
     try {
       const input = await request.json() as Input
       const run = worldChain.then(async () => {
-        const { targetRoot, localInput, sliceKey } = await resolveSupergraphWriteTarget(repositoryRoot, superTree, input)
+        const { targetRoot, localInput, sliceKey } = resolveSupergraphWriteTarget(repositoryRoot, superTree, map.world, input)
         const result = qualifyWriteResult(sliceKey, superTree, await write(targetRoot, localInput))
         await reloadWorld()
         return Response.json(typeof result === 'string' ? { id: result } : result)

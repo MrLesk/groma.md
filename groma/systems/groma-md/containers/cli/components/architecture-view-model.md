@@ -32,6 +32,7 @@ groma:
       file: src/annotate.ts
     - scanner: typescript
       file: src/supergraph-authoring.ts
+      symbol: loadSuperprojectAuthoringContext
     - scanner: typescript
       file: src/supergraph-row-blockers.ts
     - scanner: typescript

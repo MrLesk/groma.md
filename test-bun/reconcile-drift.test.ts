@@ -407,9 +407,9 @@ test.concurrent('superprojects report, repoint, and remove stale cross-repositor
     await rm(path.join(secondRoot, 'src/dead-api.ts'))
     const saved = await openSavedMap(root)
     try {
-      const pair = { relationProject: 'second', id: 'src/events.ts', relation: 'src/dead-api.ts' }
+      const pair = { storedIn: { project: 'second' }, id: 'second/src/events.ts', relation: 'second/src/dead-api.ts' }
       expect(await (await saved.post('remove', pair)).text()).toContain('send-events')
-      expect(await (await saved.post('edit', { ...pair, newTarget: 'src/new-api.ts' })).text()).toContain('send-events')
+      expect(await (await saved.post('edit', { ...pair, newTarget: 'second/src/new-api.ts' })).text()).toContain('send-events')
     } finally {
       await saved.close()
     }
@@ -446,13 +446,14 @@ test.concurrent('superprojects report, repoint, and remove stale cross-repositor
         expect.objectContaining({ source: 'first/src/client.ts', target: 'second/src/dead-api.ts', targetIssue: 'missing' }),
       )
       expect(world.unresolvedFlowSteps?.map(step => step.flow).sort()).toEqual(['load-profile', 'second::report-traffic'])
-      const local = world.staleRelationships!.find(row => row.projectKey === 'second')!
+      const local = world.staleRelationships!.find(row => row.storedIn && 'project' in row.storedIn && row.storedIn.project === 'second')!
+      expect(local.source).toBe('second/src/events.ts')
       expect((await map.post('edit', {
-        relationProject: local.projectKey, id: local.source, relation: local.target, newTarget: 'src/new-api.ts',
+        storedIn: local.storedIn, id: local.source, relation: local.target, newTarget: 'second/src/new-api.ts',
       })).ok).toBe(true)
       expect((await map.world()).staleRelationships?.map(row => row.description)).toContain('Sends shared events')
       expect((await map.post('remove', {
-        relationProject: null, id: 'second/src/events.ts', relation: 'second/src/dead-api.ts',
+        storedIn: { superproject: 'root' }, id: 'second/src/events.ts', relation: 'second/src/dead-api.ts',
       })).ok).toBe(true)
       expect((await map.world()).staleRelationships).toHaveLength(2)
     } finally {

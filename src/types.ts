@@ -220,7 +220,6 @@ export interface StaleRelationship extends RelationshipConnection {
   document: string
   sourceIssue?: 'missing' | 'unowned'
   targetIssue?: 'missing' | 'unowned'
-  projectKey?: string
   projectTitle?: string
 }
 

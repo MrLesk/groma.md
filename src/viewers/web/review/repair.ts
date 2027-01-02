@@ -1,6 +1,7 @@
 import type { ArchitectureGraph, StaleRelationship } from '../../../types.ts'
 import { node } from '../atoms/text.ts'
 import { approvalBar } from '../atoms/write-form.ts'
+import { relationRowInput } from '../authoring.ts'
 import type { WebDataSource } from '../data.ts'
 
 type Writers = Required<Pick<WebDataSource, 'edit' | 'remove'>>
@@ -11,7 +12,7 @@ function replacementFiles(world: ArchitectureGraph, projectKey?: string): string
     if (projectKey && (element.projectKey ?? 'root') !== projectKey) continue
     for (const { file, lines } of element.code) {
       if (lines === 0) continue
-      files.push(element.projectKey && projectKey ? file.slice(projectKey.length + 1) : file)
+      files.push(file)
     }
   }
   return files.sort()
@@ -44,7 +45,7 @@ export function openLinkRepair(world: ArchitectureGraph, row: StaleRelationship,
   let source: HTMLInputElement | undefined
   let target: HTMLInputElement | undefined
   if (!remove) {
-    const files = replacementFiles(world, row.projectKey)
+    const files = replacementFiles(world, row.storedIn && 'project' in row.storedIn ? row.storedIn.project : undefined)
     const list = node('datalist')
     list.id = 'replacement-files'
     for (const file of files) list.append(new Option(file, file))
@@ -58,7 +59,7 @@ export function openLinkRepair(world: ArchitectureGraph, row: StaleRelationship,
   approval.cancel.addEventListener('click', () => dialog.close())
   form.addEventListener('submit', async event => {
     event.preventDefault()
-    const pair = { id: row.source, relation: row.target, relationProject: row.projectKey ?? null }
+    const pair = relationRowInput(row)
     const result = await approval.approve(() => remove
       ? writers.remove(pair)
       : writers.edit({ ...pair, newSource: source?.value.trim(), newTarget: target?.value.trim() }))

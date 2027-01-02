@@ -2,27 +2,26 @@ import { collectNodes, elementOverview, nodeText, relationshipTargetFilename, ta
 import { ArchitectureModelError, tagsOf } from './architecture-model.ts'
 import { requireGromaMapping } from './okf-profile.ts'
 import { isArchitectureId } from './naming.ts'
-import { shownId } from './supergraph-id.ts'
 import type { ArchitectureDocument, ArchitectureElement, ArchitectureFlow, FlowStep, MarkdownElement, MarkdownNode, UnresolvedFlowStep } from './types.ts'
 
 export interface FlowResolutionModel {
   elements: readonly Pick<ArchitectureElement, 'id' | 'sourceFilename'>[]
   relationships: readonly { sourceId: string; targetId: string }[]
-  /** IDs among `elements` that the map hides. A flow that steps onto one is left out instead of failing. */
-  hidden?: ReadonlySet<string>
+  /** Resolve stored links on a combined map. A step that disappears takes its whole flow off that map. */
+  connection?(source: string, target: string): { source: string; target: string } | undefined
   /** Connections that a draft only plans. A flow of groma 1.0.0 that steps over one is left out until the connection exists. */
   planned?: readonly { source: string; target: string }[]
-  /** Elements that a shared reference replaces by the system the map shows in their place. */
-  replacedBy?: ReadonlyMap<string, string>
 }
 
-/**
- * A combined map hides an external system whose project it mounts, and leaves out that element's relationships.
- * A flow that a mounted project stores and that steps onto a hidden element is left out the same way; the
- * project's own map still shows it.
- */
-export function touchesHiddenElement(step: { source: string; target: string }, hidden: ReadonlySet<string>): boolean {
-  return hidden.has(step.source) || hidden.has(step.target)
+/** A change may leave several rows for one step. Any connection in the same direction still supplies it. */
+export function flowsMissingConnection(
+  flows: readonly ArchitectureFlow[],
+  connections: readonly { source: string; target: string }[],
+): string[] {
+  const available = new Set(connections.map(({ source, target }) => `${source}\0${target}`))
+  return flows
+    .filter(flow => flow.steps.some(step => !available.has(`${step.source}\0${step.target}`)))
+    .map(flow => flow.id)
 }
 
 function invalid(document: ArchitectureDocument, message: string): never {
@@ -68,15 +67,11 @@ function resolveStep(
 ): FlowStep | undefined {
   const cells = collectNodes(row, 'td')
   if (cells.length !== 3) invalid(document, 'each step requires From, To and Action')
-  const storedSource = endpoint(document, cells[0], model)
-  const storedTarget = endpoint(document, cells[1], model)
-  const replacedBy = model.replacedBy ?? new Map<string, string>()
-  const source = shownId(replacedBy, storedSource)
-  const target = shownId(replacedBy, storedTarget)
-  // Ends that a shared reference joins into one system are not a relationship, so the flow is left out. Ends that
-  // are the same in the file remain an error below.
-  if (source === target && storedSource !== storedTarget) return
-  if (model.hidden !== undefined && touchesHiddenElement({ source, target }, model.hidden)) return
+  const from = endpoint(document, cells[0], model)
+  const to = endpoint(document, cells[1], model)
+  const ends = model.connection === undefined ? { source: from, target: to } : model.connection(from, to)
+  if (ends === undefined) return
+  const { source, target } = ends
   const matches = model.relationships.flatMap((relationship, index) => {
     return relationship.sourceId === source && relationship.targetId === target ? [index] : []
   })

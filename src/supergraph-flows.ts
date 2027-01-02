@@ -47,11 +47,14 @@ function buildFlowResolutionModel(
   relationships: readonly AnnotatedRelationship[],
   hidden: SuperprojectLinkIndex['hiddenElements'] = [],
 ): FlowResolutionModel {
+  const hiddenIds = new Set(hidden.map(element => element.id))
   return {
     elements: [...aliasedSuperElements(index), ...hidden],
     relationships: relationships.map(rel => ({ sourceId: rel.source, targetId: rel.target })),
-    hidden: new Set(hidden.map(element => element.id)),
-    replacedBy: index.replacedBy,
+    connection(source, target) {
+      if (hiddenIds.has(source) || hiddenIds.has(target)) return
+      return index.visibility.connection(source, target)
+    },
   }
 }
 

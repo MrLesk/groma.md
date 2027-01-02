@@ -2,7 +2,7 @@ import { normalizeRepositoryPath } from './architecture-markdown.ts'
 import { buildArchitectureModel } from './architecture-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { checkEdit, type EditValues } from './authoring-conflict.ts'
-import { resolveFlows } from './flow-model.ts'
+import { flowsMissingConnection, resolveFlows } from './flow-model.ts'
 import { requireText } from './naming.ts'
 import { isVirtualComponent } from './origin.ts'
 import { requireAllowedNamedElements, storedRelationships, type StoredRelationship } from './relationship-markdown.ts'
@@ -10,15 +10,8 @@ import { placeRelationships, saveRelationships } from './relationship-storage.ts
 import { hasCheckedOutSourceTree, isStaleRelationshipEndpoint, relationshipRemovalBlocker } from './removable.ts'
 import { sourceIndex } from './source-index.ts'
 import { sourceRelationships } from './source-relationships.ts'
-import { mapSliceElementId, shownId } from './supergraph-id.ts'
 import type { SuperprojectFlowCheck } from './supergraph-row-blockers.ts'
 import type { ArchitectureElement, RelationshipConnection } from './types.ts'
-
-/** The flows of the superprojects that a project's relationships sit under, and the key the project has on the combined map. */
-export interface ParentFlowChecks {
-  key: string
-  checks: readonly SuperprojectFlowCheck[]
-}
 
 /** Exact source files or the element IDs a relationship names by document. */
 export interface RelationEnds {
@@ -98,31 +91,14 @@ function requireStoredRow(store: LoadedRelationStore, rawEnds: RelationEnds): St
 function brokenResolvingFlowIds(
   store: LoadedRelationStore,
   afterRows: readonly StoredRelationship[],
-  parentChecks: ParentFlowChecks,
+  parentChecks: readonly SuperprojectFlowCheck[],
 ): string[] {
   const localFlows = store.records.flows.flatMap(flowDoc => {
     try { return resolveFlows([flowDoc], store.model) } catch { return [] }
   })
   const edges = sourceRelationships(store.model.elements, afterRows)
-  const localEdges = new Set(edges.map(rel => `${rel.sourceId}\0${rel.targetId}`))
-  const broken = flowsMissingEdge(localFlows, localEdges).map(flow => flow.id)
-  const byLocal = new Map(store.model.elements.map(element => [element.id, element]))
-  for (const check of parentChecks.checks) {
-    const shownEdges = new Set(edges.map(rel => {
-      const source = shownId(check.replacedBy, mapSliceElementId(parentChecks.key, byLocal, rel.sourceId))
-      const target = shownId(check.replacedBy, mapSliceElementId(parentChecks.key, byLocal, rel.targetId))
-      return `${source}\0${target}`
-    }))
-    broken.push(...flowsMissingEdge(check.flows, shownEdges).map(flow => flow.id))
-  }
-  return broken
-}
-
-function flowsMissingEdge<Flow extends { steps: readonly { source: string; target: string }[] }>(
-  flows: readonly Flow[],
-  edges: ReadonlySet<string>,
-): Flow[] {
-  return flows.filter(flow => flow.steps.some(step => !edges.has(`${step.source}\0${step.target}`)))
+  const local = edges.map(({ sourceId, targetId }) => ({ source: sourceId, target: targetId }))
+  return [...flowsMissingConnection(localFlows, local), ...parentChecks.flatMap(check => check(edges))]
 }
 
 async function commitRows(
@@ -166,7 +142,7 @@ function hasEditFields(input: RelationInput): boolean {
 export async function editRelation(
   repositoryRoot: string,
   input: RelationInput,
-  parentChecks: ParentFlowChecks = { key: 'root', checks: [] },
+  parentChecks: readonly SuperprojectFlowCheck[] = [],
 ): Promise<string> {
   if (!hasEditFields(input)) {
     throw new Error('--description, --technology, --new-source or --new-target is required')
@@ -205,7 +181,7 @@ export async function editRelation(
 export async function removeRelation(
   repositoryRoot: string,
   input: RelationEnds,
-  parentChecks: ParentFlowChecks = { key: 'root', checks: [] },
+  parentChecks: readonly SuperprojectFlowCheck[] = [],
 ): Promise<string> {
   const store = await loadRelationStore(repositoryRoot)
   const current = requireStoredRow(store, input)

@@ -1,14 +1,14 @@
 import { readDraftRecords } from './architecture-reader.ts'
-import { currentParts } from './drafts/names.ts'
+import { currentParts, type CurrentArchitecture } from './drafts/names.ts'
 import { withPartIds } from './drafts/part-ids.ts'
 import { draftsIn, recordHolders, type StoredDrafts } from './drafts/stored-drafts.ts'
 import { resolveGroups } from './group-model.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
 import type { LoadedSlice } from './supergraph.ts'
 import { readSuperprojectFlowDocuments } from './supergraph-flows.ts'
-import { shownId, sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
+import { type ExternalVisibility, sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
 import { aliasedSuperElements, type LoadedSuperproject } from './supergraph-links.ts'
-import type { AnnotatedRelationship, ArchitectureDraft, ArchitectureRecords, FilesystemAccessHandler } from './types.ts'
+import type { ArchitectureDraft, ArchitectureRecords, FilesystemAccessHandler } from './types.ts'
 
 /*
  * Drafts on a combined map. A mounted project's drafts name the parts of that project. A superproject's drafts name
@@ -17,17 +17,12 @@ import type { AnnotatedRelationship, ArchitectureDraft, ArchitectureRecords, Fil
 
 type DraftProject = Pick<LoadedSlice, 'key' | 'title' | 'domainTitle'>
 
-/**
- * Connections and flow steps of a draft name the shown system where a shared reference replaces a hidden one. Parts
- * keep their own IDs, so crossing out a replaced system never marks the shared one as going away. An arrow whose
- * stored ends differ but that the replacement joins into one system is left out. A flow that loses a step stays
- * off the map in full.
- */
-export function withShownEnds(draft: ArchitectureDraft, replacedBy: ReadonlyMap<string, string>): ArchitectureDraft {
+/** A draft can cross out a local placeholder without crossing out the shared system. Only its arrows move. */
+export function withShownEnds(draft: ArchitectureDraft, visibility: ExternalVisibility): ArchitectureDraft {
   const shownArrows = <Arrow extends { source: string; target: string }>(arrows: readonly Arrow[]): Arrow[] =>
     arrows.flatMap(arrow => {
-      const shown = { ...arrow, source: shownId(replacedBy, arrow.source), target: shownId(replacedBy, arrow.target) }
-      return shown.source === shown.target && arrow.source !== arrow.target ? [] : [shown]
+      const ends = visibility.connection(arrow.source, arrow.target)
+      return ends === undefined ? [] : [{ ...arrow, ...ends }]
     })
   return {
     ...draft,
@@ -83,7 +78,7 @@ export function superprojectStoredDrafts(
   superproject: LoadedSuperproject,
   records: ArchitectureRecords,
   slices: readonly LoadedSlice[],
-  relationships: readonly AnnotatedRelationship[],
+  relationships: CurrentArchitecture['relationships'],
 ): StoredDrafts {
   const own = slices.find(slice => slice.key === superproject.key)
   const ownModel = { elements: own?.rawElements ?? [], relationships: [] }
@@ -92,14 +87,18 @@ export function superprojectStoredDrafts(
     id: sliceQualifiedId(superproject.key, group.id),
     memberIds: group.memberIds.map(id => sliceQualifiedId(superproject.key, id)),
   }))
+  const { linkIndex } = superproject
+  const current = currentParts({ elements: aliasedSuperElements(linkIndex), groups, relationships })
   return {
     records: records.drafts,
     holders: recordHolders(records, ownModel.elements),
-    current: currentParts({
-      elements: aliasedSuperElements(superproject.linkIndex),
-      groups,
-      relationships: relationships.map(({ source, target }) => ({ sourceId: source, targetId: target })),
-    }),
+    current: {
+      ...current,
+      connects(source, target) {
+        const shown = linkIndex.visibility.connection(source, target)
+        return shown ? current.connects(shown.source, shown.target) : current.connects(source, target)
+      },
+    },
   }
 }
 

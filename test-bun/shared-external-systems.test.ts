@@ -111,10 +111,10 @@ test.concurrent('a project edit from the combined map is checked against the flo
     })
 
     // The bank row still supplies the flow's step, so the card row may move to another element.
-    await writes.edit(landscape, { id: 'src/worker.ts', relation: 'card-gateway', relationProject: 'billing', newTarget: 'requester' })
+    await writes.edit(landscape, { id: 'src/worker.ts', relation: 'card-gateway', storedIn: { project: 'billing' }, newTarget: 'requester' })
     const workerDocument = path.join(billing, 'groma/systems/service/containers/api/components/worker.md')
     const before = await readFile(workerDocument, 'utf8')
-    await expect(writes.edit(landscape, { id: 'src/worker.ts', relation: 'bank', relationProject: 'billing', newTarget: 'journal' }))
+    await expect(writes.edit(landscape, { id: 'src/worker.ts', relation: 'bank', storedIn: { project: 'billing' }, newTarget: 'journal' }))
       .rejects.toThrow('cannot change relationship: used by flows settle-refunds')
     expect(await readFile(workerDocument, 'utf8')).toBe(before)
   })
@@ -140,7 +140,6 @@ test.concurrent('a superproject relationship and flow between the two systems be
 
     const combined = await loadAnnotatedArchitecture(landscape)
     expect(combined.relationships.some(rel => rel.source === rel.target)).toBe(false)
-    expect(combined.relationships.some(rel => rel.source === 'orders::payment-gateway' && rel.target === 'orders::payment-gateway')).toBe(false)
     expect(combined.flows.some(item => item.id === 'join-gateways')).toBe(false)
   })
 })
@@ -167,7 +166,7 @@ test.concurrent('removing a shared relationship from the combined map finds the 
   await withLandscape(async (landscape, billing) => {
     const workerDocument = path.join(billing, 'groma/systems/service/containers/api/components/worker.md')
     const before = await readFile(workerDocument, 'utf8')
-    await expect(writes.remove(landscape, { id: 'src/worker.ts', relation: 'card-gateway', relationProject: 'billing' }))
+    await expect(writes.remove(landscape, { id: 'src/worker.ts', relation: 'card-gateway', storedIn: { project: 'billing' } }))
       .rejects.toThrow('only stale relationships and relationships with a virtual component can be removed')
     expect(await readFile(workerDocument, 'utf8')).toBe(before)
   })

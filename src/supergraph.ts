@@ -2,7 +2,6 @@ import path from 'node:path'
 
 import { architectureFindingsFor } from './architecture-findings.ts'
 import { buildArchitectureModel } from './architecture-model.ts'
-import { touchesHiddenElement } from './flow-model.ts'
 import { loadArchitecture } from './architecture-reader.ts'
 import { annotateCurrentArchitecture, attachCodeLines } from './annotate.ts'
 import { withPlannedParts } from './drafts/graph.ts'
@@ -17,7 +16,6 @@ import { sliceDrafts, superprojectDrafts, superprojectRecords, superprojectStore
 import { loadSuperprojectFlows, qualifyFlow } from './supergraph-flows.ts'
 import {
   readSuperprojectRows,
-  type ExternalVisibility,
   type LoadedSuperproject,
   type ResolvedSuperprojectConnection,
 } from './supergraph-links.ts'
@@ -36,7 +34,7 @@ import type {
 } from './types.ts'
 
 import {
-  mapSliceElementId, qualifySupergraphId, shownId, sliceQualifiedFile, sliceQualifiedId, splitSupergraphId, SUPERGRAPH_SEPARATOR,
+  ExternalVisibility, qualifySupergraphId, sliceEndpoint, sliceQualifiedFile, sliceQualifiedId, splitSupergraphId, SUPERGRAPH_SEPARATOR,
 } from './supergraph-id.ts'
 export { qualifySupergraphId, sliceQualifiedId, splitSupergraphId, SUPERGRAPH_SEPARATOR }
 
@@ -89,12 +87,8 @@ export interface LoadedSlice {
   rawElements: ArchitectureElement[]
   /** What exists in the project. The combined map adds what the drafts plan. */
   model: AnnotatedArchitectureModel
-}
-
-function targetSystemExists(targetSlice: LoadedSlice, requestedSystemId?: string): boolean {
-  const internalSystems = targetSlice.model.elements.filter(item => item.kind === 'system' && !item.external)
-  if (requestedSystemId !== undefined) return internalSystems.some(item => item.id === requestedSystemId)
-  return internalSystems.length > 0
+  /** Addresses an original element or file on the combined map, before sharing. */
+  qualify(endpoint: string): string
 }
 
 function mergeTags(first?: string[], second?: string[]): string[] | undefined {
@@ -123,59 +117,40 @@ async function loadSlice(
     records,
     rawElements: raw.elements,
     model,
+    qualify: sliceEndpoint(node.key, model.elements),
   }
 }
 
-/**
- * The external system that `groma.project: <folder>#<id>` names in a mounted project, when the system is itself
- * external and has no `groma.project` of its own. A reference to a reference stays on the map as it is.
- */
-function sharedSystemOf(targetSlice: LoadedSlice, targetSystemId: string | undefined): AnnotatedElement | undefined {
-  if (targetSystemId === undefined) return undefined
-  return targetSlice.model.elements.find(item =>
-    item.id === targetSystemId && item.kind === 'system' && item.external && item.project === undefined)
-}
-
+/** A folder names an internal system. Sharing an external system requires its explicit ID. */
 async function inspectExternalElement(
   slice: LoadedSlice,
   element: AnnotatedElement,
   byIdentity: ReadonlyMap<string, LoadedSlice>,
-): Promise<{ qualifiedId: string; mounted: boolean; replacedWith?: string; linked?: LinkedGromaProject } | undefined> {
-  if (!element.external || element.project === undefined) return undefined
-  const qualifiedId = sliceQualifiedId(slice.key, element.id)
+  visibility: ExternalVisibility,
+): Promise<void> {
+  if (!element.external || element.project === undefined) return
+  const id = sliceQualifiedId(slice.key, element.id)
   const { folderPath, targetSystemId } = parseExternalProjectTarget(element.project)
-  const targetInfo = await directoryIdentity(path.resolve(slice.root, folderPath))
-  const mountedTarget = targetInfo === undefined ? undefined : byIdentity.get(targetInfo.identity)
-  if (mountedTarget !== undefined && targetSystemExists(mountedTarget, targetSystemId)) {
-    return { qualifiedId, mounted: true }
+  const folder = await directoryIdentity(path.resolve(slice.root, folderPath))
+  const mounted = folder === undefined ? undefined : byIdentity.get(folder.identity)
+  const system = mounted?.model.elements.find(item =>
+    item.kind === 'system' && (targetSystemId === undefined ? !item.external : item.id === targetSystemId))
+  if (system && !system.external) {
+    visibility.suppressed.add(id)
+  } else if (system && mounted && mounted !== slice && system.project === undefined) {
+    visibility.shared.set(id, sliceQualifiedId(mounted.key, system.id))
+  } else {
+    const linked = await resolveDiskLinkedProject(slice.root, element.project, id)
+    if (linked) visibility.linked.set(id, linked)
   }
-  // A project's own external system is never its replacement: the reference then keeps both boxes.
-  if (mountedTarget !== undefined && mountedTarget !== slice) {
-    const shared = sharedSystemOf(mountedTarget, targetSystemId)
-    if (shared !== undefined) return { qualifiedId, mounted: false, replacedWith: sliceQualifiedId(mountedTarget.key, shared.id) }
-  }
-  const diskLink = await resolveDiskLinkedProject(slice.root, element.project, qualifiedId)
-  return { qualifiedId, mounted: false, ...(diskLink === undefined ? {} : { linked: diskLink }) }
 }
 
-/**
- * What the map that `slices` form hides: the external systems of its mounted projects that name a project it mounts,
- * the ones a shared reference replaces by the shown system, and those it links to a project on disk.
- */
 export async function resolveExternalVisibility(slices: readonly LoadedSlice[]): Promise<ExternalVisibility> {
   const byIdentity = new Map(slices.flatMap(slice => slice.identity === undefined ? [] : [[slice.identity, slice] as const]))
-  const suppressed = new Set<string>()
-  const replacedBy = new Map<string, string>()
-  const linked = new Map<string, LinkedGromaProject>()
-  const checks = await Promise.all(
-    slices.flatMap(slice => slice.model.elements.map(element => inspectExternalElement(slice, element, byIdentity))),
-  )
-  for (const result of checks) {
-    if (result?.mounted) suppressed.add(result.qualifiedId)
-    else if (result?.replacedWith !== undefined) replacedBy.set(result.qualifiedId, result.replacedWith)
-    else if (result?.linked !== undefined) linked.set(result.qualifiedId, result.linked)
-  }
-  return { suppressed, replacedBy, linked }
+  const visibility = new ExternalVisibility()
+  await Promise.all(slices.flatMap(slice => slice.model.elements.map(element =>
+    inspectExternalElement(slice, element, byIdentity, visibility))))
+  return visibility
 }
 
 function mergeActor(actors: Map<string, AnnotatedElement>, element: AnnotatedElement): void {
@@ -191,17 +166,16 @@ function mergeActor(actors: Map<string, AnnotatedElement>, element: AnnotatedEle
 function qualifySliceElement(
   slice: LoadedSlice,
   element: AnnotatedElement,
-  byLocal: ReadonlyMap<string, AnnotatedElement>,
   visibility: ExternalVisibility,
 ): AnnotatedElement | undefined {
   const qualifiedId = sliceQualifiedId(slice.key, element.id)
-  if (visibility.suppressed.has(qualifiedId) || visibility.replacedBy.has(qualifiedId)) return undefined
+  if (visibility.suppressed.has(qualifiedId) || visibility.shared.has(qualifiedId)) return undefined
   const linkedProject = visibility.linked.get(qualifiedId)
   return {
     ...element,
     id: qualifiedId,
     representationId: qualifiedId,
-    parent: element.parent === null ? null : mapSliceElementId(slice.key, byLocal, element.parent),
+    parent: element.parent === null ? null : sliceQualifiedId(slice.key, element.parent),
     children: [],
     ...(element.group === undefined ? {} : { group: sliceQualifiedId(slice.key, element.group) }),
     ...(linkedProject === undefined ? {} : { linkedProject }),
@@ -217,13 +191,12 @@ function composeSupergraphElements(slices: readonly LoadedSlice[], visibility: E
   const elements: AnnotatedElement[] = []
 
   for (const slice of slices) {
-    const byLocal = new Map(slice.model.elements.map(item => [item.id, item]))
     for (const element of slice.model.elements) {
       if (element.kind === 'actor') {
         mergeActor(actors, element)
         continue
       }
-      const qualified = qualifySliceElement(slice, element, byLocal, visibility)
+      const qualified = qualifySliceElement(slice, element, visibility)
       if (qualified !== undefined) elements.push(qualified)
     }
   }
@@ -261,42 +234,33 @@ function upsertMergedRelationship(
   })
 }
 
-function qualifySliceConnectionEndpoint(
-  sliceKey: string,
-  byLocal: ReadonlyMap<string, AnnotatedElement>,
-  endpoint: string,
-): string {
-  if (byLocal.has(endpoint)) return mapSliceElementId(sliceKey, byLocal, endpoint)
-  return sliceQualifiedFile(sliceKey, endpoint)
+/** The same address identifies a stored row in the details pane and in Broken links. */
+function qualifyConnection<Row extends RelationshipConnection>(slice: LoadedSlice, row: Row) {
+  return { ...row, source: slice.qualify(row.source), target: slice.qualify(row.target), storedIn: { project: slice.key } }
 }
 
 export function composeSupergraphRelationships(
   slices: readonly LoadedSlice[],
   visibility: ExternalVisibility,
   superConnections: readonly ResolvedSuperprojectConnection[],
-): AnnotatedRelationship[] {
+) {
   const merged = new Map<string, AnnotatedRelationship>()
+  const hiddenLinks: { sourceId: string; targetId: string }[] = []
+
+  function add(sourceId: string, targetId: string, rows: RelationshipConnection[]): void {
+    const ends = visibility.connection(sourceId, targetId)
+    if (ends) upsertMergedRelationship(merged, ends.source, ends.target, rows)
+    else hiddenLinks.push({ sourceId, targetId })
+  }
+
   for (const slice of slices) {
-    const byLocal = new Map(slice.model.elements.map(item => [item.id, item]))
     for (const rel of slice.model.relationships) {
-      const source = shownId(visibility.replacedBy, mapSliceElementId(slice.key, byLocal, rel.source))
-      const target = shownId(visibility.replacedBy, mapSliceElementId(slice.key, byLocal, rel.target))
-      if (source === target || visibility.suppressed.has(source) || visibility.suppressed.has(target)) continue
-      const qualifiedConnections = (rel.connections ?? []).map(conn => ({
-        ...conn,
-        source: qualifySliceConnectionEndpoint(slice.key, byLocal, conn.source),
-        target: qualifySliceConnectionEndpoint(slice.key, byLocal, conn.target),
-        storedIn: { project: slice.key },
-      }))
-      upsertMergedRelationship(merged, source, target, qualifiedConnections)
+      const rows = (rel.connections ?? []).map(row => qualifyConnection(slice, row))
+      add(slice.qualify(rel.source), slice.qualify(rel.target), rows)
     }
   }
-  for (const extra of superConnections) {
-    const source = shownId(visibility.replacedBy, extra.sourceId)
-    const target = shownId(visibility.replacedBy, extra.targetId)
-    if (source !== target) upsertMergedRelationship(merged, source, target, [extra.connection])
-  }
-  return [...merged.values()]
+  for (const { sourceId, targetId, connection } of superConnections) add(sourceId, targetId, [connection])
+  return { relationships: [...merged.values()], hiddenLinks }
 }
 
 function composeSliceFlowsAndGroups(
@@ -305,29 +269,19 @@ function composeSliceFlowsAndGroups(
   relationships: readonly AnnotatedRelationship[],
 ): { flows: ArchitectureFlow[]; groups: AnnotatedGroup[] } {
   const relByEnds = new Map(relationships.map(rel => [`${rel.source}\0${rel.target}`, rel.id]))
-  const suppressed = visibility.suppressed
   const flows: ArchitectureFlow[] = []
   const groups: AnnotatedGroup[] = []
 
   for (const slice of slices) {
-    const byLocal = new Map(slice.model.elements.map(item => [item.id, item]))
     for (const group of slice.model.groups) groups.push({ ...group, id: sliceQualifiedId(slice.key, group.id) })
     for (const flow of slice.model.flows) {
-      const mappedSteps = flow.steps.map(step => {
-        const source = shownId(visibility.replacedBy, mapSliceElementId(slice.key, byLocal, step.source))
-        const target = shownId(visibility.replacedBy, mapSliceElementId(slice.key, byLocal, step.target))
-        return { source, target, action: step.action, relationshipId: relByEnds.get(`${source}\0${target}`) }
+      const steps = flow.steps.flatMap(step => {
+        const ends = visibility.connection(slice.qualify(step.source), slice.qualify(step.target))
+        if (ends === undefined) return []
+        const relationshipId = relByEnds.get(`${ends.source}\0${ends.target}`)
+        return relationshipId === undefined ? [] : [{ ...step, ...ends, relationshipId }]
       })
-      if (mappedSteps.some(st => touchesHiddenElement(st, suppressed) || st.relationshipId === undefined)) continue
-      flows.push(qualifyFlow(slice.key, {
-        ...flow,
-        steps: mappedSteps.map(st => ({
-          source: st.source,
-          target: st.target,
-          action: st.action,
-          relationshipId: st.relationshipId!,
-        })),
-      }))
+      if (steps.length === flow.steps.length) flows.push(qualifyFlow(slice.key, { ...flow, steps }))
     }
   }
   return { flows, groups }
@@ -380,22 +334,25 @@ export async function composeSupergraph(
     .filter(project => project.mountsProjects)
     .map(project => readSuperprojectRows(project.key, project.root, slices, visibility, onFilesystemAccess)))]
   const elements = composeSupergraphElements(slices, visibility)
-  const relationships = composeSupergraphRelationships(slices, visibility, distinctConnections(superprojects))
+  const { relationships, hiddenLinks } = composeSupergraphRelationships(slices, visibility, distinctConnections(superprojects))
   const { flows: sliceFlows, groups } = composeSliceFlowsAndGroups(slices, visibility, relationships)
   // Review lists the opened root's own rows: its repair writes only the opened root's relationships.md.
   const staleRelationships = reviewLinks ? [
-    ...reviewSuperprojectLinks(canonicalTreeRoot, slices, openedRoot.linkIndex, openedRoot.rows),
+    ...reviewSuperprojectLinks(canonicalTreeRoot, slices, openedRoot.linkIndex, openedRoot.rows)
+      .map(row => ({ ...row, storedIn: { superproject: openedRoot.key } })),
     ...slices.flatMap(slice => (slice.model.staleRelationships ?? []).map(row => ({
-      ...row, projectKey: slice.key, projectTitle: slice.title,
+      ...qualifyConnection(slice, row), projectTitle: slice.title,
     }))),
   ] : []
   const records = await Promise.all(superprojects.map(superproject => superprojectRecords(superproject, slices, onFilesystemAccess)))
+  // A saved draft can still name a link between two systems that now appear as one.
+  const links = [...hiddenLinks, ...relationships.map(({ source, target }) => ({ sourceId: source, targetId: target }))]
   const stored = await Promise.all(superprojects.map((superproject, index) =>
-    withOldRowsOnPage(superproject, superprojectStoredDrafts(superproject, records[index]!, slices, relationships), options.pendingUpgrades)))
+    withOldRowsOnPage(superproject, superprojectStoredDrafts(superproject, records[index]!, slices, links), options.pendingUpgrades)))
   const drafts = [
     ...superprojects.flatMap((superproject, index) => superprojectDrafts(superproject, slices, stored[index]!)),
     ...slices.flatMap(sliceDrafts),
-  ].map(draft => withShownEnds(draft, visibility.replacedBy))
+  ].map(draft => withShownEnds(draft, visibility))
   const flowsBySuperproject = await Promise.all(superprojects.map((superproject, index) =>
     loadSuperprojectFlows(superproject, records[index]!.flows, relationships, {
       planned: plannedForFlows(superproject, slices, drafts), skipBroken: options.skipBrokenFlows, review: reviewLinks,

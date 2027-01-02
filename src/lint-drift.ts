@@ -131,7 +131,7 @@ export function collectRepositoryDriftItems(
 }
 
 export async function crossProjectDrift(root: string, slices: readonly SupergraphSliceElements[]): Promise<StaleRelationship[]> {
-  const index = buildSuperprojectLinkIndex(root, slices, new Set())
+  const index = buildSuperprojectLinkIndex(root, slices)
   const rows = await readSuperprojectRelationships(root, index)
   return reviewSuperprojectLinks(root, slices, index, rows)
 }

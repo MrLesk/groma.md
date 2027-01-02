@@ -125,7 +125,7 @@ test.concurrent('a wording-only edit of a project relationship keeps a parent fl
       thing: 'flow', name: 'Start processing', overview: 'Demo.',
       steps: steps('| [Requester](requester) | [Entry](front::entry) | Starts |'),
     })
-    await writes.edit(root, { id: 'requester', relation: 'entry', relationProject: 'front', description: 'Updated wording' })
+    await writes.edit(root, { id: 'requester', relation: 'entry', storedIn: { project: 'front' }, description: 'Updated wording' })
     const combined = await loadAnnotatedArchitecture(root)
     expect(combined.relationships.find(rel => rel.source === 'requester' && rel.target === 'front::entry')?.description)
       .toBe('Updated wording')
