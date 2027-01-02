@@ -17,5 +17,5 @@ export function draftFocus(selection: Selection, world: AnnotatedArchitectureMod
   const lit = new Set([...marksOf(draft, world.elements).keys(), ...built, ...ends])
   if (lit.size === 0) return undefined
   const surfaceOf = new Map(partsOnMap(world, draft).map(({ id, parent }) => [id, parent]))
-  return { lit, parents: parentsOfLitElements(lit, id => surfaceOf.get(id) ?? null) }
+  return { draft: true, lit, parents: parentsOfLitElements(lit, id => surfaceOf.get(id) ?? null) }
 }

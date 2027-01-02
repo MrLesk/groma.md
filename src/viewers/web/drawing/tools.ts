@@ -9,7 +9,7 @@ export interface NewPart {
 }
 
 export const NEW_PARTS = {
-  person: { kind: 'actor', external: false, title: 'Person' },
+  person: { kind: 'actor', external: false, title: 'Actor' },
   external: { kind: 'system', external: true, title: 'External system' },
   system: { kind: 'system', external: false, title: 'System' },
   container: { kind: 'container', external: false, title: 'Container' },
@@ -32,7 +32,7 @@ export interface ToolButton {
 /** The tools of the drawing bar, from left to right. The bar sets the first and the last apart from the parts between them. */
 export const TOOLS: readonly ToolButton[] = [
   { tool: 'select', name: 'Select', label: 'Select and move', key: 'V', icon: '<path d="M6 4l12 8-5.2 1.2L16 19l-2.6 1.2-3-5.9L6 18V4Z"/>' },
-  { tool: 'person', name: 'Person', label: 'Person', key: '1', icon: kindMarks.actor },
+  { tool: 'person', name: 'Actor', label: 'Actor', key: '1', icon: kindMarks.actor },
   { tool: 'external', name: 'External', label: 'External system', key: '2', icon: '<rect x="3" y="7.5" width="18" height="9" rx="4.5"/>' },
   { tool: 'system', name: 'System', label: 'System', key: '3', icon: kindMarks.system },
   { tool: 'container', name: 'Container', label: 'Container', key: '4', icon: kindMarks.container },

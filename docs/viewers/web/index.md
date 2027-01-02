@@ -198,7 +198,7 @@ exactly one internal system opens on that system instead, with its details open.
 
 - An empty world shows a welcome card with the project name. On a map with
   **Settings -> Plugins**, it also offers **Set up scanners**, which opens that dialog.
-  **Draw** begins a first [drawing](#drawing).
+  **Draw a draft** begins a first [drawing](#drawing).
 - A world with existing architecture but no components shows a dismissible notice
   pointing to `groma scanner setup`.
 - When components exist but no element has a description or overview, the
@@ -270,8 +270,8 @@ One rule decides where a write lives in the web map:
 | Remove an element, group, or relationship with a virtual component | Remove, in its Edit view | one question | Remove |
 | Group components | Group, in the pane of several components | a field for the group name | Create group |
 | Combine components | Combine, in the pane of several components | a list to pick the component that stays | Combine |
-| Approve a draft | Approve, in its pane | one line that counts what will be built | Approve |
-| Draw a draft | Draw, beside Drafts | the map with the drawing bar | Save |
+| Approve a draft | Approve, in its pane | the purpose, additions, named changes and removals, and what approval records | Approve |
+| Draw a draft | New draft or Edit draft, beside Drafts | the map with the drawing bar | Save |
 
 Every write of a pane is one function in
 [`organisms/commands.ts`](../../../src/viewers/web/organisms/commands.ts) that
@@ -355,52 +355,56 @@ Historical and exported maps are read-only and expose no write controls.
 
 ### Drawing
 
-**Draw** turns the map into one write view, and the map itself is the form. A
+Drawing turns the map into one write view, and the map itself is the form. A
 person takes a part from the drawing bar, puts it on a surface, names it in
 place and connects it, and the map shows every step at once. **Save** stores the
 whole drawing as one [draft](../../product-model.md#drafts). Until then nothing
 is stored: **Cancel** drops the drawing, and the browser asks before the page
 closes on it.
 
-- **Entries:** **Draw** stands beside **Drafts** and on the card of an empty
-  project. It goes on with the draft whose pane is open, and otherwise begins a
-  new one. **New draft**, at the end of the list of drafts, always begins a new
-  one. Only the live current map of a single project can be drawn on: a drawing
+- **Entries:** Beside **Drafts**, **Edit draft** continues the draft whose pane
+  is open. From a part, use **Open** in its Draft section to return to the plan.
+  **New draft** always starts another plan. An empty map offers **Draw a draft**. Only the live current map of a single project can be drawn on: a drawing
   becomes a page of one project, and a combined map shows several.
 - **The bar** holds the tools, undo and redo, the name of the draft, and the
-  approval. It opens while the pointer or the keyboard is on a tool, and then
-  every icon has its name below it. On a touch screen the names always show.
+  approval. Tool names show until the first choice and then on hover or
+  keyboard focus. On a touch screen the names always show. In a narrow window
+  the hierarchy folds to make room. On a phone, **Back to drawing** closes the
+  pane and keeps the edits.
 
   | Tool | Key |
   |---|---|
   | Select and move | `V` |
-  | Person, External system, System, Container, Component | `1` to `5` |
+  | Actor, External system, System, Container, Component | `1` to `5` |
   | Connect | `C` |
   | Undo, Redo | `Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z` |
 
 - **Putting a part down:** The part hangs at the pointer as it would stand
   there, and the surface that would take it is lit. A click puts it down.
   Components stand in containers and containers in systems, so over ground that
-  has none the missing surfaces come along. A component that is put down on a
+  has none the missing surfaces come along. The tree marks their default names
+  until you open them for review. A component that is put down on a
   group joins it. People and external systems always go to the island they share.
-- **Connecting:** With **Connect** chosen, a drag from one component, person or
+- **Connecting:** **Connect** lights the available ends. A drag from one component, actor or
   external system to another one connects them. If they are connected already,
   that connection is selected.
 - **Changing:** A drag moves a part of this draft with everything on it. The pane
   shows the facts of the selected part, connection or draft as fields. Such a
-  field stores nothing: it is a step of the drawing, which undo takes back. A new
-  name in **Group** puts a new group around a component, which stays in place.
-  **Delete** takes a part away with everything on it, its connections and the
-  flows through it. Everything that this draft does not plan is only read, also
+  field changes only the drawing. Choose an existing **Group** or type a new
+  name and choose **Create** or press Enter. The component stays in place.
+  **Delete** lists the parts, connections and flows it will remove. Undo restores
+  them together. Everything that this draft does not plan is only read, also
   the parts of other drafts.
 - **Places:** A part stays where it was put, and the map
   [makes room for it](../../product-model.md#one-world). Save
   stores the [place](../../component-markdown.md#drafts) of every part.
-- **Approval:** A changed plan has to be approved again. Moving a part changes no
-  plan.
+- **Approval:** An edit that changes an approved plan shows a warning beside
+  **Save**. Moving a part alone keeps approval. Until saved, the changed draft
+  is marked **Unsaved** and a new one stays out of the draft count.
 - **Changes meanwhile:** If somebody else changed the plan on the draft's page
   since the drawing began, Save stores nothing, says so in the bar, and leaves
-  the drawing open. A part that was built meanwhile stays built.
+  the drawing open. Copy your edits before cancelling. Open the latest plan to
+  apply them. A part that was built meanwhile stays built.
 - **Escape** closes the name field, then lets go of a tool or a drag, then of the
   selection. It never ends a drawing.
 - **What waits:** The revision picker, the list of drafts, **Tags**, **Add** and
@@ -446,10 +450,10 @@ picker, **Search**, and the view controls (**Fit**, `-`, zoom readout, `+`,
   Choices persist in `localStorage` and URL parameters.
 - **Drafts** appears beside the view switch when the project has a
   [draft](../../product-model.md#drafts). Its list names every draft with its
-  state: waiting for approval, approved with how many of its components are
-  discovered, or that its page does not fit the architecture. A click opens the draft
+  approval state, progress linking parts to code, or a problem with its page.
+  A click opens the draft
   ([`draft/list.ts`](../../../src/viewers/web/draft/list.ts)). On a map that can
-  be drawn on, **Draw** stands beside it and begins a [drawing](#drawing).
+  be drawn on, **New draft** or **Edit draft** opens a [drawing](#drawing).
 - **Tags** appears beside the view switch when an element, group, or flow carries
   a tag. Open it with a click or `T`. The list shows tags alphabetically and
   counts the records that carry each tag directly. Type to find a tag. Point at a row or use ↑ and ↓
@@ -607,6 +611,10 @@ under a tag focus: its parts, the parts it connects to, and the surfaces they
 stand on. A tag focus that a person sets wins over the open draft. The camera
 frames what stays clear
 ([`draft/focus.ts`](../../../src/viewers/web/draft/focus.ts)).
+When roof names are too small to read, the map draws horizontal names beside
+the exposed components of the draft. Select a name to open its component.
+Zooming in returns to the names on the roofs.
+
 The draft's pane ([`draft/pane.ts`](../../../src/viewers/web/draft/pane.ts)) shows
 its outcome, its state, and what its page plans:
 
@@ -615,8 +623,10 @@ its outcome, its state, and what its page plans:
   small picture of a part has the lines that the part has on the map, and below
   its name stands its text from the page. In a draft with more than 20 rows the
   containers start closed, and a closed one says how many parts it holds. Once the
-  draft is approved, a surface says how many of its components are discovered. A
-  click selects the part.
+  draft is approved, a surface counts the parts linked to code. The arrow
+  opens or closes the list with Enter, Space, Right or Left. Focus stays on
+  that arrow. The separate name button selects the part. Rows mark new parts,
+  changes and removals. When names repeat, the ID distinguishes them.
 - **Connections** and **Flows** of the draft. A connection is selected with a
   click, and a flow is lit with its checkbox. A flow over a connection that went
   away since cannot be lit, so it is listed with that connection.

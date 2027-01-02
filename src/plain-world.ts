@@ -2,7 +2,7 @@ import { normalizeRepositoryPath } from './architecture-markdown.ts'
 import { sourceIndex } from './source-index.ts'
 import { annotateArchitecture } from './core.ts'
 import { loadArchitecture } from './architecture-reader.ts'
-import { draftState } from './drafts/progress.ts'
+import { draftState, partsNeedingCode } from './drafts/progress.ts'
 import { draftIdOf } from './drafts/resolve.ts'
 import { openDrafts } from './drafts/store.ts'
 import { GromaFileSystem } from './groma-filesystem.ts'
@@ -123,7 +123,20 @@ function formatPlainWorld(
   window: ListWindow,
 ): string {
   const heading = overviewHeading(root, world, profile, combined)
-  if (heading.notice) return pagedAnswer(heading.notice, window, 50)
+  const drafts = world.drafts.length
+    ? [{ title: 'Drafts', items: [...world.drafts].sort(byId).map(draft => listedDraft(draft, world)) }]
+    : []
+  const needsCode = world.drafts.some(draft =>
+    draft.approved && partsNeedingCode(draft, world.elements).some(part => part.state === 'planned'),
+  )
+  const guidance = needsCode ? [
+    'Compare Draft and Observed parts with groma find <name> --plain.\n'
+      + 'After checking the file, link it with groma accept <part-id> <file> using the draft part ID.',
+  ] : []
+  if (heading.notice) {
+    const { head, sections, tail } = heading.notice
+    return pagedAnswer({ head: [...head ?? [], ...guidance], sections: [...drafts, ...sections], tail }, window, 50)
+  }
   const roots = world.elements.filter(element => element.parent === null).sort(byId)
   const rootSection = (title: string, keep: (element: AnnotatedElement) => boolean): PlainSection => {
     return { title, items: roots.filter(keep).map(listedElement) }
@@ -134,9 +147,7 @@ function formatPlainWorld(
     plainRelationshipSection('Relationships', rootRelationships(world)),
     { title: 'Flows', items: [...world.flows].sort(byId).map(flow => `${flow.id}  ${flow.title}${draftToken(flow.draft)}`) },
   ]
-  // Flows are part of the context level, so an empty index still says `none`; drafts are an optional extra index.
-  if (world.drafts.length > 0) sections.push({ title: 'Drafts', items: [...world.drafts].sort(byId).map(draft => listedDraft(draft, world)) })
-  return hierarchyPage(world, undefined, heading.head, sections, window)
+  return hierarchyPage(world, undefined, [...heading.head, ...guidance], [...sections, ...drafts], window)
 }
 
 function formatPlainElement(world: ArchitectureGraph, element: AnnotatedElement, window: ListWindow): string {

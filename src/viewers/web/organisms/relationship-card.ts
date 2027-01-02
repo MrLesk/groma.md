@@ -1,7 +1,6 @@
 import type { AnnotatedElement, AnnotatedRelationship } from '../../../types.ts'
 import { kindLabel } from '../../atoms/kind.ts'
 import { showIdOnHover } from '../atoms/text.ts'
-import { pairDescriptions } from '../../relationship-text.ts'
 
 type Endpoint = Pick<AnnotatedElement, 'representationId' | 'id' | 'title' | 'kind' | 'external'>
 
@@ -56,7 +55,11 @@ function card(pair: RelationshipPairData, onSelect: Select, currentId: string | 
   host.className = 'relationship-card'
   const center = document.createElement(action === undefined ? 'div' : 'button')
   center.className = 'relationship-action'
-  for (const description of pairDescriptions(pair)) {
+  // A pair can include both current and planned connections with the same description.
+  const descriptions = new Set(pair.relationships.map(({ description, draft }) =>
+    draft === undefined ? description : description === '' ? 'Draft' : `Draft · ${description}`,
+  ))
+  for (const description of descriptions) {
     const label = document.createElement('span')
     label.className = 'relationship-label'
     label.textContent = description
@@ -64,7 +67,7 @@ function card(pair: RelationshipPairData, onSelect: Select, currentId: string | 
   }
   if (action !== undefined && center instanceof HTMLButtonElement) {
     center.type = 'button'
-    center.setAttribute('aria-label', action.label)
+    center.setAttribute('aria-label', `${action.label}: ${[...descriptions].join('; ')}`)
     if (action.expanded !== undefined) center.setAttribute('aria-expanded', String(action.expanded))
     center.addEventListener('click', action.run)
   }
@@ -81,7 +84,7 @@ function card(pair: RelationshipPairData, onSelect: Select, currentId: string | 
 /** One directed card for an element's connections and a selected relationship. */
 export function relationshipCard(data: RelationshipCardData, onSelect: Select, currentId?: string): HTMLElement {
   return card({ source: data.source, target: data.target, relationships: [data] }, onSelect, currentId, currentId === undefined ? undefined : {
-    label: `Open relationship: ${data.description}`,
+    label: 'Open relationship',
     run: () => onSelect(data.id, false),
   })
 }
@@ -92,7 +95,7 @@ export function relationshipPairCard(pair: RelationshipPairData, onSelect: Selec
     return relationshipCard({ ...pair.relationships[0]!, source: pair.source, target: pair.target }, onSelect, currentId)
   }
   const head = card(pair, onSelect, currentId, {
-    label: `Relationships: ${pairDescriptions(pair).join('; ')}`,
+    label: 'Relationships',
     run: onToggle,
     expanded,
   })

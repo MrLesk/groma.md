@@ -81,9 +81,14 @@ export function createWebShell(
   // The room a classic scrollbar takes between the pane's border and its content; none with overlay scrollbars.
   details.style.setProperty('--details-gutter', `${details.offsetWidth - details.clientWidth - 2 * details.clientLeft}px`)
   const mobile = matchMedia(MOBILE_MAP)
+  // The draft menu loses its labels below 520px between the two panels.
+  const narrowDesktop = matchMedia('(width <= 1348px)')
+  let draftFold = false
   let desktopHierarchyOpen = true
   let previousSelection: Selection = { kind: 'none' }
   const expansion = createDetailsExpansion()
+  const close = details.querySelector<HTMLButtonElement>('#details-close')!
+  const closeIcon = close.firstElementChild!
   const expand = details.querySelector<HTMLButtonElement>('#details-expand')!
 
   const paintExpansion = (): void => {
@@ -108,11 +113,25 @@ export function createWebShell(
 
   hierarchyToggle.addEventListener('click', () => {
     const open = hierarchyContent.inert
-    if (!mobile.matches) desktopHierarchyOpen = open
+    if (!mobile.matches && !draftFold) desktopHierarchyOpen = open
     showHierarchy(open)
   })
-  const resize = () => showHierarchy(!mobile.matches && desktopHierarchyOpen)
+  const fitPanels = (selection: Selection, resize = false): void => {
+    const drawing = root.hasAttribute('data-drawing')
+    const back = mobile.matches && drawing
+    if (back !== close.classList.contains('back-to-drawing')) {
+      close.classList.toggle('back-to-drawing', back)
+      close.setAttribute('aria-label', back ? 'Back to drawing' : 'Close details')
+      close.replaceChildren(back ? 'Back to drawing' : closeIcon)
+    }
+    const fold = narrowDesktop.matches && (drawing || selection.kind === 'draft')
+    // Fold on entry only. A person can reopen the hierarchy while working in the draft.
+    if (resize || fold !== draftFold) showHierarchy(!mobile.matches && !fold && desktopHierarchyOpen)
+    draftFold = fold
+  }
+  const resize = () => fitPanels(previousSelection, true)
   mobile.addEventListener('change', resize)
+  narrowDesktop.addEventListener('change', resize)
   resize()
 
   return {
@@ -122,6 +141,7 @@ export function createWebShell(
     },
     paint(selection) {
       paintExpansion()
+      fitPanels(selection)
       if (selection.kind !== previousSelection.kind || primarySelection(selection) !== primarySelection(previousSelection)) {
         details.scrollTop = 0
       }
@@ -200,6 +220,9 @@ export const detailsPanelCss = `
 export const mobileMapCss = `
   @media ${MOBILE_MAP} {
     body { --panel-top: 74px; }
+    #details-close.back-to-drawing { width: auto; padding: 0 10px; white-space: nowrap; background: var(--paper); }
+    body[data-drawing] #details-expand { right: 132px; }
+    body[data-drawing] #details > .meta { padding-right: 180px; }
     body:is(:not(.details-hidden), :has(#details-dock[data-backlog-task])) #hierarchy,
     body:is(:not(.details-hidden), :not(.hierarchy-collapsed), :has(#details-dock[data-backlog-task]))
       :is(#map-toolbar, #c4-filter, #work, #changes, #empty, #draw-bar) { visibility: hidden; }
@@ -269,6 +292,7 @@ export const mobileMapCss = `
   }
   @media (width < 408px) {
     #details-expand { display: none; }
+    body[data-drawing] #details > .meta { padding-right: 140px; }
     #details > .meta { padding-right: 36px; }
     #details .write-entries.of-pane { right: 52px; }
     #details:has(.write-entries.of-pane) > .meta { padding-right: 100px; }

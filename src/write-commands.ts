@@ -86,9 +86,14 @@ export function registerWriteCommands(program: Command): void {
     .action(async (page: string | undefined, options) => {
       try {
         const root = await resolveWriteCommandRoot(process.cwd(), program.opts().in, { allowsSuperprojectHub: true })
-        printWriteResult(options.approve === undefined
-          ? await writes.draft(root, await draftPage(page))
-          : await writes.approve(root, { id: options.approve }))
+        if (options.approve === undefined) {
+          printWriteResult(await writes.draft(root, await draftPage(page)))
+          return
+        }
+        const result = await writes.approve(root, { id: options.approve })
+        printWriteResult(result)
+        console.error(`Approved the plan “${result.title}” (${result.id}). Approval does not link code.`)
+        console.error('To link a planned part to a file, run groma accept <part-id> <file>.')
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error))
         process.exitCode = 1

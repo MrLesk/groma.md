@@ -1,5 +1,5 @@
 import type { PaneVisibility } from '../layout.ts'
-import type { WorkItem, WorkSnapshot } from '../../../types.ts'
+import type { WorkItem, WorkItemDetails, WorkSnapshot } from '../../../types.ts'
 import { stageOf, touchedElements, type WorkStage } from '../../../work/pins.ts'
 import { toggleWorkStatus, workStatusFilters } from '../../../work/status-filter.ts'
 import type { TaskMark } from '../map/drawing/marks.ts'
@@ -27,6 +27,8 @@ export interface WorkListSettings {
 
 export interface WorkFocus extends WorkListSettings {
   selection: WorkSelection
+  /** The selected task's description comes from a single record read, shared with Enter. */
+  preview?: WorkItemDetails
   before: WorkPresentationSnapshot
 }
 

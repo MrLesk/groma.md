@@ -1,6 +1,6 @@
 import { connectionBetween, plannedPart, withConnection, withFacts, withoutConnection, withoutPart } from '../../../drafts/edit.ts'
-import { givesId } from '../../../naming.ts'
-import type { AnnotatedRelationship, PlannedPart } from '../../../types.ts'
+import { draftState } from '../../../drafts/progress.ts'
+import type { AnnotatedRelationship, ArchitectureDraft, PlannedPart } from '../../../types.ts'
 import { kindLabel } from '../../atoms/kind.ts'
 import { node, paintPaneTitle } from '../atoms/text.ts'
 import { createDraftPane, endsText, type DraftReading } from '../draft/pane.ts'
@@ -10,6 +10,7 @@ import { groupsBeside, intoGroup } from './grouping.ts'
 import type { DrawingSession, Step, Version } from './session.ts'
 
 export interface PaneActions {
+  preview(changed: boolean): void
   take(step: Step): void
   rename(id: string, title: string): void
 }
@@ -22,13 +23,29 @@ interface Shown {
   facts: Fact[]
   /** What is listed below the facts. */
   contents?: HTMLElement[]
-  /** The step that takes it away. The draft itself has none. */
-  removal?: Step
+  removal?: { label: string; step: Step }
+}
+
+/** Preview the same edit that Delete will make, including flows and any group left empty. */
+function deletion(before: ArchitectureDraft, kind: string, step: Step, part?: PlannedPart) {
+  const after = step(before)
+  const affected = [kind]
+  function include(count: number, noun: string): void {
+    if (count > 0) affected.push(`${count} ${noun}${count === 1 ? '' : 's'}`)
+  }
+  if (part !== undefined) {
+    const others = before.parts.length - after.parts.length - 1
+    if (part.group !== undefined && others > 0) affected.push('its empty group')
+    else include(others, 'contained part')
+    include(before.connections.length - after.connections.length, 'connection')
+  }
+  include(before.flows.length - after.flows.length, 'flow')
+  return { label: `Delete ${new Intl.ListFormat('en').format(affected)}`, step }
 }
 
 /** The pane while a person draws: the facts of what they drew are fields in it. */
-export function createDrawingPane(host: HTMLElement, { take, rename }: PaneActions) {
-  const form = createFactsForm()
+export function createDrawingPane(host: HTMLElement, { take, rename, preview }: PaneActions) {
+  const form = createFactsForm(preview)
   const contents = node('div')
   const draftPane = createDraftPane()
 
@@ -36,7 +53,7 @@ export function createDrawingPane(host: HTMLElement, { take, rename }: PaneActio
     const groups = groupsBeside(part, session.now)
     return {
       name: 'group', label: 'Group', value: groups.find(({ id }) => id === part.group)?.title ?? '', known: groups.map(({ title }) => title),
-      change: name => { if (name === '' || givesId(name)) take(intoGroup(part, name, session.now, session.nextId)) },
+      change: name => take(intoGroup(part, name, session.now, session.nextId)),
     }
   }
 
@@ -51,32 +68,34 @@ export function createDrawingPane(host: HTMLElement, { take, rename }: PaneActio
       facts.push({ name: 'technology', label: 'Technology', value: technology, change: text => set({ technology: text }) })
     }
     if (kind === 'component') facts.push(groupFact(part, session))
-    const label = kind === 'group' ? 'Group' : kindLabel(kind, external)
-    return { id, meta: `New ${label.toLowerCase()}`, title, facts, removal: draft => withoutPart(draft, id) }
+    const label = kind === 'group' ? 'group' : kindLabel(kind, external).toLowerCase()
+    session.defaultNames.delete(id)
+    return { id, meta: `New ${label}`, title, facts, removal: deletion(session.now.draft, label, draft => withoutPart(draft, id), part) }
   }
 
-  function connectionShown(connection: AnnotatedRelationship, { world }: Version): Shown {
+  function connectionShown(connection: AnnotatedRelationship, { world, draft }: Version): Shown {
     const change = (description: string): void => take(draft => withConnection(draft, connection, { description }))
     return {
       id: `${connection.source} ${connection.target}`, meta: 'New connection', title: endsText(connection, world),
       facts: [{ name: 'description', label: 'What happens', value: connection.description, size: 'sentence', change }],
-      removal: draft => withoutConnection(draft, connection),
+      removal: deletion(draft, 'connection', before => withoutConnection(before, connection)),
     }
   }
 
-  function draftShown({ draft, world }: Version, reading: DraftReading): Shown {
+  function draftShown(session: DrawingSession, reading: DraftReading): Shown {
+    const { draft, world } = session.now
     const change = (outcome: string): void => take(before => ({ ...before, outcome }))
     return {
       id: draft.id, meta: 'Draft', title: draft.title || 'New draft',
       facts: [{ name: 'outcome', label: 'What it is for', value: draft.outcome, size: 'text', change }],
-      contents: draftPane.contents(draft, world, reading),
+      contents: draftPane.contents(draft, world, reading, session.opened === undefined || session.canUndo, session.defaultNames),
     }
   }
 
   function shownFor(selection: Selection, session: DrawingSession, reading: DraftReading): Shown | undefined {
     const { draft, world } = session.now
     const id = primarySelection(selection)
-    if (id === draft.id) return draftShown(session.now, reading)
+    if (id === draft.id) return draftShown(session, reading)
     const part = plannedPart(draft, id)
     if (part !== undefined) return partShown(part, session)
     const connection = world.relationships.find(relationship => relationship.id === id)
@@ -85,6 +104,14 @@ export function createDrawingPane(host: HTMLElement, { take, rename }: PaneActio
   }
 
   return {
+    preview(session: DrawingSession, changed: boolean): void {
+      const state = contents.querySelector('.draft-state .state')
+      if (!state || !session.opened || session.canUndo) return
+      const { draft, world } = session.now
+      state.textContent = changed ? 'Unsaved' : draftState(draft, world.elements)
+      const hint = contents.querySelector<HTMLElement>('.draft-linking')
+      if (hint) hint.hidden = changed
+    },
     /** Nothing can be written while the drawing is being stored. */
     wait(isSaving: boolean): void { form.element.inert = isSaving },
     /** Paints what this draft plans. Answers false for everything else, which a person can only read. */
@@ -95,7 +122,7 @@ export function createDrawingPane(host: HTMLElement, { take, rename }: PaneActio
       paintPaneTitle(host.querySelector('h1')!, shown.title)
       host.querySelector('.tabs')!.replaceChildren()
       const { removal } = shown
-      form.paint(shown.id, shown.facts, removal && (() => take(removal)))
+      form.paint(shown.id, shown.facts, removal && { label: removal.label, run: () => take(removal.step) })
       contents.replaceChildren(...shown.contents ?? [])
       const body = host.querySelector('.body')!
       // The form stays where it is, so that the field a person writes in keeps the focus.
@@ -108,5 +135,7 @@ export function createDrawingPane(host: HTMLElement, { take, rename }: PaneActio
 export const drawingPaneCss = `
   #details .draw-form { flex: none; gap: 14px; margin-bottom: 18px; }
   #details .draw-form textarea { min-height: 84px; }
-  #details .draw-form .chrome-button { align-self: start; }
+  #details .draw-form .chrome-button { align-self: start; height: auto; min-height: 32px; white-space: normal; overflow-wrap: anywhere; }
+  #details .draw-group { display: grid; gap: 6px; min-width: 0; }
+  #details .draw-form .chrome-button[hidden] { display: none; }
 `

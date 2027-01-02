@@ -17,6 +17,12 @@ export interface FieldConflict {
   proposed: string
 }
 
+export class DraftConflict extends Error {
+  constructor() {
+    super('Not saved. Copy your changes before cancelling. This draft changed after you opened it. Reopen the latest version to apply your changes.')
+  }
+}
+
 export class EditConflict extends Error {
   readonly code = 'edit_conflict'
   readonly conflicts: FieldConflict[]

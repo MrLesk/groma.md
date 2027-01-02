@@ -1,4 +1,4 @@
-import { DRAFT_MARK, ROLE_MARKS, TASK_MARKS } from './map/drawing/marks.ts'
+import { DRAFT_MARK, SELECTION_MARKS, STEP_MARKS, TASK_MARKS } from './map/drawing/marks.ts'
 import type { ViewerAction } from './navigation.ts'
 
 /** A key by the toolkit's name for it, and what it does. */
@@ -72,7 +72,7 @@ export const KEYS_BOX: readonly KeysBoxRow[] = [
   { label: 'Ctrl', meaning: 'The wheel zooms' },
   { label: 'Shift', meaning: 'Arrows move the map' },
   { label: 'Tab', meaning: 'Next details tab' },
-  { label: 'Space', meaning: 'Show it on the map' },
+  { label: 'Space', meaning: 'Toggle pair or flow' },
   { label: 's', meaning: 'Next step of a flow' },
   { label: 'x', meaning: 'Clear the flow' },
   { label: 'r', meaning: 'Refresh' },
@@ -82,5 +82,8 @@ export const KEYS_BOX: readonly KeysBoxRow[] = [
 ]
 
 /** The keys box also explains the marks, as the map draws them. */
-export const MARKS_BOX: readonly KeysBoxRow[] = [...Object.values(ROLE_MARKS), ...Object.values(TASK_MARKS), DRAFT_MARK]
-  .map(({ glyph, meaning }) => ({ label: glyph, meaning }))
+export const MARKS_BOX = [
+  { title: 'Selection', marks: Object.values(SELECTION_MARKS) },
+  { title: 'Flow step', marks: Object.values(STEP_MARKS) },
+  { title: 'Tasks and drafts', marks: [...Object.values(TASK_MARKS), DRAFT_MARK] },
+]

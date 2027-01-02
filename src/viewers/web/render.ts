@@ -87,7 +87,7 @@ const shell = createWebShell(document.body, hierarchyContent, hierarchyToggle, d
 const tip = createTip(host)
 const pins = createPins(host, id => map.anchorOf(id), id => toggleTask(id, 'pin'), tip, () => pinArea(hosts, island.top))
 const island = createWorkIsland(host, { toggleTask: pin => toggleTask(pin.taskId, { chip: pin }), showStatuses: pins.show, paintTaskHighlights: paintMapState }, tip)
-const hierarchy = createHierarchy(treeHost, select)
+const hierarchy = createHierarchy(treeHost, select, () => drawing?.defaultNames)
 const draftList = bindDraftList(document.getElementById('draft-control')!, { open: openDraft, draw })
 /** Tags in focus decide what stays clear on the map, and without them the open draft. While a person draws everything does. */
 function paintFocus(tags: MapFocus | undefined): void {

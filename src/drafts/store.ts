@@ -1,6 +1,7 @@
 import { buildArchitectureModel } from '../architecture-model.ts'
 import { draftRecordPath } from '../architecture-path.ts'
 import { loadArchitecture, readDraftRecords } from '../architecture-reader.ts'
+import { DraftConflict } from '../authoring-conflict.ts'
 import type { StructuralResult } from '../curate.ts'
 import { GromaFileSystem } from '../groma-filesystem.ts'
 import { writeDocument } from '../markdown-emitter.ts'
@@ -128,7 +129,7 @@ export interface StoreDrawingInput {
 function storedVersion(opened: ArchitectureDraft, stored: StoredDrafts): ArchitectureDraft {
   const version = draftsIn(stored).find(draft => draft.id === opened.id)
   if (version === undefined || !isSamePlan(withBuiltParts(opened, version), version)) {
-    throw new Error('This draft changed after you opened it. Cancel, read it again, then draw.')
+    throw new DraftConflict()
   }
   return version
 }
@@ -169,7 +170,7 @@ export interface ApproveDraftInput {
 }
 
 /** A person's yes to the whole page. */
-export async function approveDraft(repositoryRoot: string, { id, plan }: ApproveDraftInput): Promise<StructuralResult> {
+export async function approveDraft(repositoryRoot: string, { id, plan }: ApproveDraftInput): Promise<StructuralResult & { title: string }> {
   const stored = await draftsForWrite(repositoryRoot)
   const draft = draftsIn(stored).find(candidate => candidate.id === id)
   if (draft === undefined) throw new Error(`unknown draft "${id}"`)
@@ -177,5 +178,5 @@ export async function approveDraft(repositoryRoot: string, { id, plan }: Approve
   if (plan !== undefined && plan !== draft.plan) throw new Error('This draft changed after you opened it. Cancel, read it again, then approve it.')
   await stored.saveUpgrades()
   await writeDraft(repositoryRoot, { ...draft, approved: true }, stored.current)
-  return { id, created: [], changed: [draft.sourceFilename], removed: [], affectedIds: [], replacements: [] }
+  return { id, title: draft.title, created: [], changed: [draft.sourceFilename], removed: [], affectedIds: [], replacements: [] }
 }

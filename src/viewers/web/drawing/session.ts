@@ -3,7 +3,7 @@ import { withDraft } from '../../../drafts/graph.ts'
 import { settledPlaces } from '../../../sheet/drafts/places.ts'
 import { measuredSheetScene } from '../../../sheet/scene.ts'
 import type { SheetScene } from '../../../sheet/types.ts'
-import type { AnnotatedArchitectureModel, ArchitectureDraft } from '../../../types.ts'
+import type { AnnotatedArchitectureModel, ArchitectureDraft, PlannedPart } from '../../../types.ts'
 
 /** The map that a drawing begins on. */
 export interface StoredMap {
@@ -32,6 +32,8 @@ export function createDrawingSession(stored: StoredMap, opened?: ArchitectureDra
   let past: Version[] = []
   let future: Version[] = []
   let ids = 0
+  // Reviewing an automatic name belongs to this drawing, outside the undo history and the saved draft.
+  const defaultNames = new Set<string>()
 
   function versionOf(next: ArchitectureDraft, arrival: string | undefined): Version {
     const draft = {
@@ -53,14 +55,16 @@ export function createDrawingSession(stored: StoredMap, opened?: ArchitectureDra
 
   return {
     opened,
+    defaultNames,
     get now(): Version { return now },
     get canUndo(): boolean { return past.length > 0 },
     get canRedo(): boolean { return future.length > 0 },
     /** An id for a new part. */
     nextId: (): string => drawnId(++ids),
     /** Takes one step. `arrival` is what the person puts down with it: the rest of the draft makes room for that. */
-    take(change: Step, arrival?: string): void {
+    take(change: Step, arrival?: string, missing: readonly PlannedPart[] = []): void {
       const next = versionOf(change(now.draft), arrival)
+      for (const { id } of missing) defaultNames.add(id)
       past = [...past, now]
       future = []
       now = next

@@ -1,5 +1,6 @@
 import { approvalBar } from '../atoms/write-form.ts'
 import { animateContent } from '../chrome/motion.ts'
+import { markdownBlock } from '../markdown/render-markdown.ts'
 import { createMarkdownEditorField } from '../markdown/editor.ts'
 import { choiceField, type Choice } from './choice-field.ts'
 import { tagsField, type TagsField } from '../tags/tags-field.ts'
@@ -56,7 +57,7 @@ export const writeViewCss = `
   #details .write-fields > * { flex-shrink: 0; }
   /* A pane has the room for a long text, so its text area starts taller and can be dragged taller still. */
   #details .write-form textarea { height: auto; min-height: 140px; resize: vertical; }
-  #details .write-view .question { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+  #details .write-view .question { margin: 0; white-space: pre-line; line-height: 1.5; overflow-wrap: anywhere; }
   /* The line above the fields that says why the view cannot be left yet. */
   #details .write-view > .error { margin: 0; color: var(--highlight-text); }
   #details .write-view > .error:empty { display: none; }
@@ -106,6 +107,8 @@ export interface WriteView {
   approveLabel: string
   /** What the write needs from the person, in the order shown. A write that needs nothing has none. */
   fields: readonly WriteField[]
+  /** The purpose of the plan under review, in the author's Markdown. */
+  purpose?: string
   /** What a write without fields is about to do, shown where the fields would be: "Remove Billing?". */
   question?: string
   /**
@@ -217,7 +220,7 @@ function errorLine(): HTMLElement {
  * the pane to reading; a failed write leaves the view as it was, with the failure's message in the bar.
  * Cancel and Escape return to reading without writing.
  */
-function openWriteView(host: HTMLElement, key: string, { approveLabel, fields, question, write, entries = [] }: WriteView, read: ReadPane): void {
+function openWriteView(host: HTMLElement, key: string, { approveLabel, fields, purpose, question, write, entries = [] }: WriteView, read: ReadPane): void {
   const view = document.createElement('div')
   view.className = 'write-view'
   view.dataset.writeKey = key
@@ -228,6 +231,7 @@ function openWriteView(host: HTMLElement, key: string, { approveLabel, fields, q
   // The fields scroll in their own box, so the approval bar under them stays in place as the pane's footer.
   const fieldsBox = document.createElement('div')
   fieldsBox.className = 'write-fields'
+  if (purpose) fieldsBox.append(markdownBlock(purpose))
   if (question !== undefined) {
     const line = document.createElement('p')
     line.className = 'question'

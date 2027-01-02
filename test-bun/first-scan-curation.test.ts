@@ -134,10 +134,27 @@ test.concurrent('a scan and the agent guide index point to curation while nobody
       'src/cart.ts': 'export const cart = []\n',
     })
     await writeTree(workspace, { 'groma/config.json': JSON.stringify({ projects: ['./shop'] }) })
+    await writeTree(root, { 'plan.md': `---
+title: Checkout
+---
+
+## Parts
+
+- [Shop](shop)
+  - **Storefront** (container)
+    - **Cart** (component)
+` })
+    await run(root, 'draft', 'plan.md')
+    await run(root, 'draft', '--approve', 'checkout')
     const notice = await run(root, 'view', '--plain')
     assert.match(notice, /Uncurated first scan: 1 scanned part/)
     assert.match(notice, /app  app  \(1 part\)/)
+    assert.ok(!notice.includes('Storefront'))
+    assert.match(notice, /checkout .*0 of 1 linked to code/)
     assert.ok(!notice.includes('src/cart.ts'))
+    const hits = await run(root, 'find', 'Cart', '--plain')
+    assert.match(hits, /src\/cart.ts .*Observed/)
+    assert.match(hits, /storefront .*Draft/)
     const guide = await run(root, 'agent-instructions')
     assert.ok(guide.startsWith(`${firstScanAgentNote}\n\n# groma.md agent guides`))
     assert.ok((await run(workspace, '--in', 'shop', 'agent-instructions')).startsWith(firstScanAgentNote))

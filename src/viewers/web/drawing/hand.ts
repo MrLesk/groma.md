@@ -21,6 +21,8 @@ export interface Landing {
   pieces: SheetScene
   /** The id of the surface that takes the part, or the key of a shared island. A new surface on the sheet has none. */
   takes: string | undefined
+  /** The parents Groma adds with default names. */
+  missing: PlannedPart[]
   step: Step
   /** What the rest of the draft makes room for: the outermost thing put down. */
   arrival: string
@@ -101,12 +103,12 @@ export function takeInHand(part: PlannedPart, version: Version, nextId: () => st
       // Nobody else is there, so the island itself stands where the person wants it.
       const chain = [key, part.id]
       const { wish, pieces } = hang(cell, chain, source, SHEET_GROUND)
-      return { pieces, takes: undefined, arrival: key, step: putDown(foundation, placesIn(chain, wish, source)) }
+      return { pieces, missing: [], takes: undefined, arrival: key, step: putDown(foundation, placesIn(chain, wish, source)) }
     }
     const island = boxesOf(map).get(key)!
     const { gx, gy } = island.item.rect
     const { wish, pieces } = hang(cell, [part.id], source, { ...SHEET_GROUND, corner: { gx, gy }, id: key })
-    return { pieces, takes: key, arrival: part.id, step: putDown(foundation, placesIn([part.id], inColumn(island, wish), source)) }
+    return { pieces, missing: [], takes: key, arrival: part.id, step: putDown(foundation, placesIn([part.id], inColumn(island, wish), source)) }
   }
 
   function overSurface(cell: RoutePoint): Landing {
@@ -116,7 +118,7 @@ export function takeInHand(part: PlannedPart, version: Version, nextId: () => st
     const source = isNew || missing.length > 0 ? onNewSurfaces() : map
     const chain = [...missing.map(({ id }) => id), part.id]
     const { wish, pieces } = hang(cell, chain, source, ground)
-    return { pieces, takes: ground.id, arrival: chain[0]!, step: putDown(foundation, placesIn(chain, wish, source)) }
+    return { pieces, missing, takes: ground.id, arrival: chain[0]!, step: putDown(foundation, placesIn(chain, wish, source)) }
   }
 
   return { part, isNew, over: cell => sharedIsland === undefined ? overSurface(cell) : overSharedIsland(cell, sharedIsland) }

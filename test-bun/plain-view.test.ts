@@ -295,7 +295,7 @@ test.concurrent('plain views mark what only a draft plans, and a draft prints as
     ])
     expect(lines).toContain(`${id}  Back in stock  waiting for approval`)
     await writes.approve(root, { id })
-    expect((await overview(root)({})).split('\n')).toContain(`${id}  Back in stock  approved, 0 of 1 discovered`)
+    expect((await overview(root)({})).split('\n')).toContain(`${id}  Back in stock  approved, 0 of 1 linked to code`)
 
     const page = await readFile(path.join(root, `groma/drafts/${id}.md`), 'utf8')
     expect(await record(root, id, true)({})).toBe(page.trimEnd())

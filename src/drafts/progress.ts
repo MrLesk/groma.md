@@ -36,5 +36,5 @@ export function draftState(draft: ArchitectureDraft, elements: AnnotatedArchitec
   const state = draft.approved ? 'approved' : 'waiting for approval'
   // A draft that waits has discovered parts only when its plan changed after an earlier approval.
   const isCounted = asked > 0 && (draft.approved || discovered > 0)
-  return isCounted ? `${state}, ${discovered} of ${asked} discovered` : state
+  return isCounted ? `${state}, ${discovered} of ${asked} linked to code` : state
 }

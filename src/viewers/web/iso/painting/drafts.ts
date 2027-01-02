@@ -1,9 +1,9 @@
 import { isPlanned } from '../../../../drafts/marks.ts'
-import { buildingFont, iconAbove, roofBlock, textPadding } from '../../../../sheet/measure.ts'
+import { buildingFont, COMPONENT_FONT, iconAbove, roofBlock, textPadding } from '../../../../sheet/measure.ts'
 import type { Drafted } from '../../../../sheet/types.ts'
 import type { Palette } from '../../../../themes/definition.ts'
-import type { Point } from '../../../../types.ts'
-import { planeMatrix, type Face, type ProjectedBuilding, type ProjectionView } from '../projection/project.ts'
+import type { Bounds, Point } from '../../../../types.ts'
+import { boundsOf, planeMatrix, type Face, type ProjectedBuilding, type ProjectedScene, type ProjectionView } from '../projection/project.ts'
 import { paintTint } from './scale.ts'
 import { node, pointsAttribute, round, type SvgNode } from './svg.ts'
 
@@ -159,6 +159,69 @@ export function stakes({ draftMark }: Drafted, surface: readonly Point[]): SvgNo
   return [node('path', { d: lines(corners) }, 'stakes')]
 }
 
+/** Names beside small roofs stay upright at this size in screen pixels. */
+const NAME_SIZE = 12
+
+interface ReviewPart extends Bounds {
+  id: string
+  title: string
+}
+
+/** In the overhead view the open sides of a row are above and below it. In perspective they are left and right. */
+function clearSide(part: ReviewPart, parts: readonly ReviewPart[], direction: number, overhead: boolean): boolean {
+  if (overhead) {
+    return !parts.some(other => (part.y - other.y) * direction > 0
+      && other.x <= part.x + part.width && part.x <= other.x + other.width)
+  }
+  const y = part.y + part.height / 2
+  return !parts.some(other => (other.x - part.x) * direction > 0 && other.y <= y && y <= other.y + other.height)
+}
+
+/** Spread close names out from the middle of the map, keeping the order of the parts along each side. */
+function sideNames(parts: ReviewPart[], right: boolean, size: number): SvgNode[] {
+  if (!parts.length) return []
+  const direction = right ? 1 : -1
+  const centre = (part: ReviewPart) => part.y + part.height / 2
+  parts.sort((a, b) => direction * (centre(b) - centre(a) || b.x - a.x))
+  const spacing = size * 1.5
+  const span = Math.abs(centre(parts.at(-1)!) - centre(parts[0]!))
+  // On a crowded row start farther out, away from the titles on the map.
+  const margin = Math.min(3 * size, Math.max(0, (parts.length - 1) * spacing - span))
+  let next = centre(parts[0]!) - direction * margin
+  return parts.flatMap(part => {
+    const x = right ? part.x + part.width : part.x
+    const y = centre(part)
+    const baseline = right ? Math.min(y, next) : Math.max(y, next)
+    next = baseline - direction * spacing
+    const end = x + direction * (size + Math.abs(y - baseline))
+    return [
+      node('line', { x1: x, y1: y, x2: end, y2: baseline }, 'draft-leader'),
+      node('text', {
+        'data-id': part.id, x: end + direction * size / 3, y: baseline, 'text-anchor': right ? 'start' : 'end',
+        'dominant-baseline': 'central', 'font-size': size,
+      }, 'draft-name', part.title),
+    ]
+  })
+}
+
+/** Only an open draft needs these labels. At reading scale the names already fit on their roofs. */
+export function draftNames(scene: ProjectedScene, ids: ReadonlySet<string>, zoom: number): SvgNode[] {
+  if (COMPONENT_FONT * zoom >= NAME_SIZE) return []
+  const parts = scene.buildings.flatMap(({ building, floors }) => {
+    if (building.kind !== 'component' || !ids.has(building.representationId)) return []
+    const bounds = boundsOf(floors.flat().flatMap(face => face.points))
+    return [{ ...bounds, id: building.representationId, title: building.title }]
+  })
+  const overhead = scene.view.pitch === 90
+  const left: ReviewPart[] = []
+  const right: ReviewPart[] = []
+  for (const part of parts) {
+    if (clearSide(part, parts, 1, overhead)) right.push(part)
+    else if (clearSide(part, parts, -1, overhead)) left.push(part)
+  }
+  return [...sideNames(left, false, NAME_SIZE / zoom), ...sideNames(right, true, NAME_SIZE / zoom)]
+}
+
 /** Far out a part is a few pixels wide, so its lines get finer and still read as dashes. */
 const NEARNESS_CSS = 'clamp(0.5, calc(var(--camera-scale, 1) * 1.5), 1)'
 const nearnessAt = (zoom: number): number => Math.min(1, Math.max(0.5, zoom * 1.5))
@@ -182,6 +245,9 @@ export function draftCss(palette?: Palette, zoom = 1): string {
   #map .building:is([data-draft="changes"], [data-draft="goes"]):is(.selected, .touched, .lit) .face:not(.outline) { stroke: var(--tint-edge, var(--map-line)); }` : ''
   // Selectors name [data-draft] to come before an authored color, which may be one that comparisons use too.
   return `
+  #map .draft-leader { pointer-events: none; stroke: var(--muted); stroke-width: 1px; }
+  #map .draft-name:hover { fill: var(--highlight-text); }
+  #map .draft-name { fill: var(--ink); stroke: var(--paper); stroke-width: 0.32em; paint-order: stroke; stroke-linejoin: round; }
   #map .hollow { fill: ${palette?.paper ?? 'var(--paper)'}; fill-opacity: 0.72; stroke: none; }
   #map .building[data-draft] .outline { fill: none; pointer-events: none; ${inked} ${width(1.15)} ${dashes(3.4, 2.4)} }
   #map .edges { fill: none; pointer-events: none; stroke: ${paintTint(0.5, palette)}; ${width(0.8)} ${dashes(2.4, 2.4)} }

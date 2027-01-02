@@ -194,6 +194,10 @@ export function createClackInitUi(): InitCommandUi {
       'Groma is not initialized here. Initialize now? (y/n)',
       accent,
     )),
+    confirmUpgrade: async () => selected(await confirmPrompt(
+      'Update the project format?',
+      accent,
+    )),
     confirmOpenWeb: async () => selected(await confirmPrompt(
       'Open the browser map now?',
       accent,

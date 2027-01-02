@@ -14,10 +14,12 @@ export function disclosureChevron(): HTMLSpanElement {
 /** Keep fold animations across a tree repaint without animating newly added rows. */
 export function replaceTreeChildren(host: HTMLElement, ...children: HTMLElement[]): void {
   const selector = '[data-id][aria-expanded]'
+  const focused = host.querySelector<HTMLElement>(`${selector}:focus`)?.dataset.id
   const previous = new Map([...host.querySelectorAll<HTMLElement>(selector)]
     .map(row => [row.dataset.id, row.getAttribute('aria-expanded')]))
   host.replaceChildren(...children)
   for (const row of host.querySelectorAll<HTMLElement>(selector)) {
+    if (row.dataset.id === focused) row.focus({ preventScroll: true })
     const before = previous.get(row.dataset.id)
     const after = row.getAttribute('aria-expanded')
     if (before !== undefined && before !== after) {

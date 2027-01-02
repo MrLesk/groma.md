@@ -2,11 +2,12 @@ import type { TextChunk } from '@opentui/core'
 
 import type { GitRevision } from '../../../history/revisions.ts'
 import { kindGlyph, kindLabel } from '../../atoms/kind.ts'
+import { fitted, wrap } from '../atoms/text.ts'
 import type { ViewerTheme } from '../atoms/theme.ts'
 import type { HistoryState } from '../navigation-history.ts'
 import type { TreeRow } from '../tree.ts'
 import type { WorkRow, WorkSelection } from '../work/model.ts'
-import { accent, bold, dim, kindMark, plain, styleRow, type Line, type PaneLines } from './text.ts'
+import { accent, bold, dim, kindMark, lineWidth, plain, styleRow, type Line, type PaneLines } from './text.ts'
 import type { WorkItem } from '../../../types.ts'
 import { taskRows } from '../work/rows.ts'
 
@@ -17,16 +18,17 @@ function marker(theme: ViewerTheme, marked: boolean): TextChunk {
   return marked ? accent(theme, '▌') : plain(theme, ' ')
 }
 
-function treeRow(theme: ViewerTheme, row: TreeRow, selected: boolean): Line {
+function treeRow(theme: ViewerTheme, row: TreeRow, selected: boolean, width: number): Line {
   const expand = row.hasChildren ? row.expanded ? '▾' : '▸' : ' '
   const suffix = row.hasChildren && !row.expanded ? ` (${row.count})` : ''
   const dimmed = row.origin === 'draft' || row.external
-  return [
+  const prefix = [
     marker(theme, selected),
     plain(theme, `${'  '.repeat(row.depth)}${expand} `),
     kindMark(theme, row.kind, row.external),
-    (dimmed ? dim : plain)(theme, ` ${row.title}${suffix}`),
   ]
+  const title = fitted(row.title, width - lineWidth(prefix) - suffix.length - 1)
+  return [...prefix, (dimmed ? dim : plain)(theme, ` ${title}${suffix}`)]
 }
 
 /** The flows list, a rule, and the containment tree. The cursor row is recorded whether or not the pane has focus, and inverted only when it does. */
@@ -53,13 +55,13 @@ export function hierarchyLines(
     push(undefined, [dim(theme, ' Flows')], false)
     for (const command of commands) {
       const lit = command.id === activeActionId
-      push(command.id, [plain(theme, `${lit ? '☑' : '☐'} ${command.title}`)], lit)
+      push(command.id, [plain(theme, `${lit ? '☑' : '☐'} ${fitted(command.title, width - 2)}`)], lit)
     }
     push(undefined, [dim(theme, '─'.repeat(width))], false)
   }
   for (const row of rows) {
     const selected = row.id === selectionId
-    push(row.id, treeRow(theme, row, selected), selected)
+    push(row.id, treeRow(theme, row, selected, width), selected)
   }
   return { lines, cursor, ids }
 }
@@ -88,15 +90,21 @@ export function revisionLines(
   }
   const ids: (string | undefined)[] = [undefined, undefined]
   let cursorRow: number | undefined
+  let cursorHeight = 1
   for (const [index, revision] of revisions.entries()) {
     const atCursor = index === cursor
     if (atCursor) cursorRow = lines.length
     const selected = revision.id === shownId
-    lines.push(styleRow(theme, [marker(theme, selected), plain(theme, ` ${revision.subject}`)], width, selected, atCursor && focused))
+    const subject = atCursor ? wrap(revision.subject, width - 2) : [fitted(revision.subject, width - 2)]
+    if (atCursor) cursorHeight = subject.length + 1
+    for (const [row, text] of subject.entries()) {
+      lines.push(styleRow(theme, [marker(theme, selected && row === 0), plain(theme, ` ${text}`)], width, selected, atCursor && focused))
+      ids.push(revision.id)
+    }
     lines.push(styleRow(theme, [plain(theme, ' '), dim(theme, `  ${revision.shortId} · ${noteOf(revision)}`)], width, false, atCursor && focused))
-    ids.push(revision.id, revision.id)
+    ids.push(revision.id)
   }
-  return { lines, ids, cursor: cursorRow }
+  return { lines, ids, cursor: cursorRow, cursorHeight }
 }
 
 function statusMark(status: string, shown: readonly string[] | undefined): string {

@@ -12,7 +12,8 @@ function middle(element: Element): number {
  * and stay until it leaves the bar. The icons move apart to make room, but the one that opened the names stays in place,
  * so nobody has to follow a button that runs away. The styles in bar.ts read `data-names`, `--aside` and `--far`.
  */
-export function bindBarNames(bar: HTMLElement): { close(): void } {
+export function bindBarNames(bar: HTMLElement) {
+  let firstChoice = true
   const tools = [...bar.querySelectorAll<HTMLElement>('.tool')]
   let waiting: ReturnType<typeof setTimeout> | undefined
   const later = (act: () => void, wait: number): void => { clearTimeout(waiting); waiting = setTimeout(act, wait) }
@@ -34,7 +35,7 @@ export function bindBarNames(bar: HTMLElement): { close(): void } {
 
   function open(tool: HTMLElement): void {
     const isClosed = Number(getComputedStyle(bar).getPropertyValue('--open')) === 0
-    if (isClosed) {
+    if (!firstChoice && isClosed) {
       bar.style.setProperty('--aside', `${stepAside(tool)}px`)
       // The names come in a wave that starts at this icon.
       const start = tools.indexOf(tool)
@@ -47,7 +48,7 @@ export function bindBarNames(bar: HTMLElement): { close(): void } {
 
   function close(): void {
     clearTimeout(waiting)
-    bar.toggleAttribute('data-names', false)
+    bar.toggleAttribute('data-names', firstChoice)
   }
 
   bar.addEventListener('pointerover', event => {
@@ -63,5 +64,20 @@ export function bindBarNames(bar: HTMLElement): { close(): void } {
   bar.addEventListener('focusout', event => {
     if (!bar.contains(event.relatedTarget as Node | null) && !bar.matches(':hover')) close()
   })
-  return { close }
+  return {
+    begin(): void {
+      firstChoice = true
+      bar.style.setProperty('--aside', '0px')
+      bar.toggleAttribute('data-names', true)
+    },
+    chosen(): void {
+      if (!firstChoice) return
+      firstChoice = false
+      if (!bar.matches(':hover, :has(:focus-visible)')) close()
+    },
+    close(): void {
+      firstChoice = false
+      close()
+    },
+  }
 }

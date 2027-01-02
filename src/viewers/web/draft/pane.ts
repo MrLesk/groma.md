@@ -1,7 +1,7 @@
 import { isBetween, type Ends } from '../../../drafts/edit.ts'
 import { plannedFlowId } from '../../../drafts/graph.ts'
 import { isOnlySurface } from '../../../drafts/names.ts'
-import { draftState } from '../../../drafts/progress.ts'
+import { draftState, partsNeedingCode } from '../../../drafts/progress.ts'
 import type { AnnotatedArchitectureModel, ArchitectureDraft, DraftConnection, DraftFlow } from '../../../types.ts'
 import type { FlowRef } from '../../flows.ts'
 import { node, paintPaneTitle, paragraph } from '../atoms/text.ts'
@@ -14,7 +14,7 @@ import { sectionHeading } from '../organisms/sidebar-section.ts'
 import { isWriteViewOpen, paintWriteEntries } from '../organisms/write-view.ts'
 import type { DraftWrites } from '../organisms/writes.ts'
 import { draftMiniature } from './miniature.ts'
-import { draftTree } from './parts-tree.ts'
+import { draftTree, partLabel } from './parts-tree.ts'
 import { paintDraftTree, toggle, type Toggled } from './tree.ts'
 
 /** The pane of a part lists its connections, so a draft starts with all of them open only while they are few. */
@@ -28,10 +28,19 @@ export interface DraftReading {
   onToggleFlow: (flow: FlowRef) => void
 }
 
-function stateLine(draft: ArchitectureDraft, world: AnnotatedArchitectureModel): HTMLElement {
+function stateLine(draft: ArchitectureDraft, world: AnnotatedArchitectureModel, unsaved: boolean): HTMLElement {
   const line = node('div', '', 'draft-state')
-  line.append(draftMiniature(draft, world.elements), node('span', draftState(draft, world.elements), 'state'))
+  line.append(draftMiniature(draft, world.elements), node('span', unsaved ? 'Unsaved' : draftState(draft, world.elements), 'state'))
   return line
+}
+
+function linkingHint(draft: ArchitectureDraft, world: AnnotatedArchitectureModel): HTMLElement[] {
+  if (!draft.approved) return []
+  const pending = partsNeedingCode(draft, world.elements).find(part => part.state === 'planned')
+  if (!pending) return []
+  const hint = paragraph('draft-linking', 'Link scanned code with ')
+  hint.append(node('code', `groma accept ${pending.id} <file-or-part-id>`))
+  return [hint]
 }
 
 /** The names of the parts that are gone. They have no record any more, so nothing can be selected. */
@@ -39,8 +48,11 @@ function goneRows({ parts }: ArchitectureDraft): HTMLElement[] {
   return parts.flatMap(part => part.state === 'gone' ? [node('div', part.title, 'gone')] : [])
 }
 
-export function endsText({ source, target }: Ends, { elements }: AnnotatedArchitectureModel): string {
-  const [from, to] = [source, target].map(id => elements.find(element => element.id === id)?.title ?? id)
+export function endsText({ source, target }: Ends, world: AnnotatedArchitectureModel): string {
+  const [from, to] = [source, target].map(id => {
+    const part = world.elements.find(element => element.id === id)
+    return part === undefined ? id : partLabel(part, world)
+  })
   return `${from} → ${to}`
 }
 
@@ -87,11 +99,11 @@ export function createDraftPane() {
     return host
   }
 
-  function partsSection(draft: ArchitectureDraft, world: AnnotatedArchitectureModel, onSelect: (id: string) => void): HTMLElement[] {
+  function partsSection(draft: ArchitectureDraft, world: AnnotatedArchitectureModel, onSelect: (id: string) => void, defaultNames?: ReadonlySet<string>): HTMLElement[] {
     const count = draft.parts.filter(part => !isOnlySurface(part)).length
     if (count === 0) return []
     const tree = node('div', '', 'draft-tree')
-    paintDraftTree(tree, draftTree(draft, world), toggledParts, onSelect)
+    paintDraftTree(tree, draftTree(draft, world, defaultNames), toggledParts, onSelect)
     return [section('Parts', count, true, [tree, ...goneRows(draft)])]
   }
 
@@ -113,16 +125,17 @@ export function createDraftPane() {
   }
 
   /** Everything that a draft holds, below what it is for. */
-  function contents(draft: ArchitectureDraft, world: AnnotatedArchitectureModel, reading: DraftReading): HTMLElement[] {
+  function contents(draft: ArchitectureDraft, world: AnnotatedArchitectureModel, reading: DraftReading, unsaved = false, defaultNames?: ReadonlySet<string>): HTMLElement[] {
     if (draft.id !== draftId) {
       toggledSections = new Set()
       toggledParts = new Set()
     }
     draftId = draft.id
     return [
-      stateLine(draft, world),
+      stateLine(draft, world, unsaved),
+      ...unsaved ? [] : linkingHint(draft, world),
       ...draft.problem === undefined ? [] : [paragraph('draft-problem', draft.problem)],
-      ...partsSection(draft, world, reading.onSelect),
+      ...partsSection(draft, world, reading.onSelect, defaultNames),
       ...connectionsSection(draft, world, reading.onSelect),
       ...flowsSections(draft, world, reading),
     ]
@@ -142,7 +155,7 @@ export function createDraftPane() {
         ...draft.outcome === '' ? [] : [markdownBlock(draft.outcome)],
         ...contents(draft, world, reading),
       )
-      if (writes !== undefined) paintWriteEntries(host, draft.id, approveEntries(draft, writes), writes.onRead)
+      if (writes !== undefined) paintWriteEntries(host, draft.id, approveEntries(draft, world, writes), writes.onRead)
     },
   }
 }
@@ -150,7 +163,7 @@ export function createDraftPane() {
 export const draftPaneCss = `
   #details .draft-state { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
   .draft-state .state::first-letter, .draft-option .state::first-letter { text-transform: uppercase; }
-  #details .draft-problem { margin: 0 0 14px; color: var(--muted); font-size: 11px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+  #details .draft-linking, #details .draft-problem { margin: 0 0 14px; color: var(--muted); font-size: 11px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
   #details .gone { padding: 5px 0; color: var(--muted); text-decoration: line-through; }
   #details .draft-row { display: grid; gap: 2px; width: 100%; padding: 6px 0; border: 0; background: transparent; text-align: left; }
   #details button.draft-row:not(:disabled):hover .name { text-decoration: underline; text-underline-offset: 2px; }
