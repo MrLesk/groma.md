@@ -1,15 +1,16 @@
 ---
 id: TASK-798
 title: Share one external system between repositories on the combined map
-status: In Progress
+status: Done
 assignee:
   - '@dmytroDragan'
   - '@codex'
 created_date: '2027-01-01T22:33:00Z'
-updated_date: '2027-01-02T16:39:08Z'
+updated_date: '2027-01-02T16:54:42Z'
 field_updated_at:
   assignee: '2027-01-02T14:25:38.347Z'
-  content: '2027-01-02T16:39:08.389Z'
+  content: '2027-01-02T16:54:42.589Z'
+  status: '2027-01-02T16:54:42.589Z'
 labels: []
 dependencies: []
 references:
@@ -91,6 +92,9 @@ workflow_history:
     unchecked: {dod: [1, 2, 3, 4]}
   - at: '2027-01-02T16:39:08Z'
     checked: {ac: [1, 2, 3, 4, 5, 6, 7], dod: [1, 2, 3, 4]}
+  - at: '2027-01-02T16:54:42Z'
+    from: In Progress
+    status: Done
 ---
 
 ## Description
@@ -167,6 +171,8 @@ Both new regression cases failed before the flow fix. A nested flow can now name
 The specification and quality review traced project map and unmap through protected writes, record loading and projection, and followed a shared row through edit, repair and nested flow validation. The first full run passed. Code Hygiene identified one dense conditional in the changed flow reader. Split the missing-connection check and kept strict errors for invalid links. The architecture scan matched the unmodified branch after combining system-mappings with architecture-view-model. The scan used saved C#, Go, Java and Rust data and reported the pre-existing scanner session to settings link.
 
 The final complexity review found no blocking issue. Display and edit checks now use the same rule for duplicate rows, and authoring reads each project's flow documents with their owner. All 62 focused tests and the 19-consumer CLI example passed after these simplifications. The final bun run check passed with 26 Node and 1,117 Bun tests passing, 70 skipped and the same four warnings as before. Code Hygiene reported no issues on changed lines across 43 source and test files. The temporary standalone mapping component and its path after the move are recorded for traceability. The CLI combined them into architecture-view-model. Awaiting joint review of #318.
+
+Alex reviewed the system mappings and approved the squash merge of #318 after all eight CI jobs passed. The optional Markdown link title shows the qualified ID for CLI use. Groma resolves the target from its path.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
