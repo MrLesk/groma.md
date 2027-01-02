@@ -80,7 +80,6 @@ export type WebDelivery =
     /** True for the map of several projects. A drawing becomes a page of one project, so it cannot be drawn on. */
     isCombined?: boolean
     workspaceUrl?: string
-    workspaceLabel?: string
     workspaceProjects?: readonly WorkspaceScopeItem[]
   }
   | { kind: 'published'; views: PublishedView[] }

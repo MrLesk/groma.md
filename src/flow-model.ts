@@ -1,4 +1,6 @@
-import { collectNodes, elementOverview, nodeText, relationshipTargetFilename, tableHeaderNames } from './architecture-markdown.ts'
+import {
+  collectNodes, elementOverview, nodeText, relationshipTargetFilename, sectionTables, tableHeaderNames, tableRows,
+} from './architecture-markdown.ts'
 import { ArchitectureModelError, tagsOf } from './architecture-model.ts'
 import { requireGromaMapping } from './okf-profile.ts'
 import { isArchitectureId } from './naming.ts'
@@ -7,19 +9,21 @@ import type { ArchitectureDocument, ArchitectureElement, ArchitectureFlow, FlowS
 export interface FlowResolutionModel {
   elements: readonly Pick<ArchitectureElement, 'id' | 'sourceFilename'>[]
   relationships: readonly { sourceId: string; targetId: string }[]
-  /** IDs among `elements` that the map hides. A flow that steps onto one is left out instead of failing. */
-  hidden?: ReadonlySet<string>
-  /** Connections that a draft only plans. A flow of groma 1.0.0 that steps over one is left out until the connection exists. */
-  planned?: readonly { source: string; target: string }[]
+  /** Resolve stored links on a combined map. A step that disappears takes its whole flow off that map. */
+  connection?(source: string, target: string): { source: string; target: string } | undefined
+  /** A step over an arrow available only in a draft or on a nested map leaves the flow off this map. */
+  offMap?: readonly { source: string; target: string }[]
 }
 
-/**
- * A combined map hides an external system whose project it mounts, and leaves out that element's relationships.
- * A flow that a mounted project stores and that steps onto a hidden element is left out the same way; the
- * project's own map still shows it.
- */
-export function touchesHiddenElement(step: { source: string; target: string }, hidden: ReadonlySet<string>): boolean {
-  return hidden.has(step.source) || hidden.has(step.target)
+/** A change may leave several rows for one step. Any connection in the same direction still supplies it. */
+export function flowsMissingConnection(
+  flows: readonly ArchitectureFlow[],
+  connections: readonly { source: string; target: string }[],
+): string[] {
+  const available = new Set(connections.map(({ source, target }) => `${source}\0${target}`))
+  return flows
+    .filter(flow => flow.steps.some(step => !available.has(`${step.source}\0${step.target}`)))
+    .map(flow => flow.id)
 }
 
 function invalid(document: ArchitectureDocument, message: string): never {
@@ -33,15 +37,12 @@ function textField(document: ArchitectureDocument, value: unknown, field: string
 
 function stepRows(document: ArchitectureDocument): MarkdownElement[] {
   const rows: MarkdownElement[] = []
-  let inSteps = false
-  for (const node of document.nodes) {
-    if (!Array.isArray(node)) continue
-    if (node[0] === 'h2') inSteps = nodeText(node).trim() === 'Steps'
-    if (node[0] !== 'table' || !inSteps) continue
-    if (tableHeaderNames(node).join('|') !== 'From|To|Action') {
+  for (const { section, table } of sectionTables(document)) {
+    if (section !== 'Steps') continue
+    if (tableHeaderNames(table).join('|') !== 'From|To|Action') {
       invalid(document, 'Steps table must use columns "From | To | Action"')
     }
-    rows.push(...collectNodes(node, 'tbody').flatMap(body => collectNodes(body, 'tr')))
+    rows.push(...tableRows(table))
   }
   if (rows.length === 0) invalid(document, 'requires an ordered table under "## Steps"')
   return rows
@@ -65,17 +66,21 @@ function resolveStep(
 ): FlowStep | undefined {
   const cells = collectNodes(row, 'td')
   if (cells.length !== 3) invalid(document, 'each step requires From, To and Action')
-  const source = endpoint(document, cells[0], model)
-  const target = endpoint(document, cells[1], model)
-  if (model.hidden !== undefined && touchesHiddenElement({ source, target }, model.hidden)) return
+  const from = endpoint(document, cells[0], model)
+  const to = endpoint(document, cells[1], model)
+  const ends = model.connection === undefined ? { source: from, target: to } : model.connection(from, to)
+  if (ends === undefined) return
+  const { source, target } = ends
   const matches = model.relationships.flatMap((relationship, index) => {
     return relationship.sourceId === source && relationship.targetId === target ? [index] : []
   })
   const action = textField(document, nodeText(cells[2]).trim(), 'step action')
-  if (matches.length === 0 && model.planned?.some(connection => connection.source === source && connection.target === target)) return
-  if (matches.length === 0 && unresolved) {
-    unresolved.push({ flow, source, target })
-    return
+  if (matches.length === 0) {
+    if (model.offMap?.some(link => link.source === source && link.target === target)) return
+    if (unresolved) {
+      unresolved.push({ flow, source, target })
+      return
+    }
   }
   if (matches.length !== 1) {
     invalid(document, `${source} → ${target} must resolve exactly one directed relationship (found ${matches.length})`)

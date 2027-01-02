@@ -6,7 +6,6 @@ import type {
   ArchitectureGraph,
   C4Kind,
   CodeReference,
-  LinkedGromaProject,
   Origin,
 } from '../../../types.ts'
 import type { Comparison, ComponentChange } from '../../../history/comparison.ts'
@@ -27,7 +26,7 @@ import { codeList } from './code-lists.ts'
 import type { IconName } from '../../../icons.ts'
 import { heading, paintPaneTitle, paragraph, showIdOnHover } from '../atoms/text.ts'
 import { addComponentEntry, colorAndIconFields, editEntry, removeEntry, type EditField } from './commands.ts'
-import { draftRows, groupRow, linkedProjectRow, repositoryRow } from './record-rows.ts'
+import { draftRows, groupRow, repositoryRow } from './record-rows.ts'
 import { isWriteViewOpen, paintWriteEntries, type WriteEntry } from './write-view.ts'
 import { tagRow } from '../tags/tag-row.ts'
 import type { PaneWrites, ParentOption } from './writes.ts'
@@ -60,8 +59,6 @@ export interface Inspected {
   external: boolean
   origin: Origin
   overview: string
-  project: string
-  linkedProject?: LinkedGromaProject
   projectKey?: string
   projectTitle?: string
   domainTitle?: string
@@ -140,7 +137,6 @@ export function detailsTabs(
 
 function supergraphFacts(element: AnnotatedElement) {
   return {
-    ...(element.linkedProject === undefined ? {} : { linkedProject: element.linkedProject }),
     ...(element.projectKey === undefined ? {} : { projectKey: element.projectKey }),
     ...(element.projectTitle === undefined ? {} : { projectTitle: element.projectTitle }),
     ...(element.domainTitle === undefined ? {} : { domainTitle: element.domainTitle }),
@@ -180,7 +176,6 @@ export function inspectDetails(
     external: element.external,
     origin: element.origin,
     overview: element.overview,
-    project: element.project ?? '',
     ...supergraphFacts(element),
     ...(group === undefined ? {} : { group: { id: group.id, title: group.title } }),
     drafts: draftsAbout(element.id, world.drafts),
@@ -216,7 +211,6 @@ export function inspectUnidentifiedContainer(zone: Zone, world: ArchitectureGrap
   return {
     id: zone.key, title: zone.name, description: '', kind: 'container', kindLabel: 'Placement group', external: false, origin: 'observed',
     overview: unidentifiedContainerOverview,
-    project: '',
     children: world.elements.filter(element => members.has(element.representationId)).map(inspectedChild),
     drafts: [], tags: [], color: '', icon: '', relationships: [], flows: [], technology: '', files: [], findings: [],
     removable: false, movable: false, takesComponents: false, parent: zone.parent,
@@ -367,7 +361,6 @@ export function paintDetails(host: HTMLElement, inspected: Inspected, options: D
   const sections: Record<Section, () => void> = {
     overview: () => {
       if (change !== undefined) { comparisonOverview(body, change, options.world); return }
-      if (inspected.linkedProject !== undefined) body.append(linkedProjectRow(inspected.linkedProject))
       if (inspected.projectKey !== undefined && inspected.projectTitle !== undefined && inspected.projectKey !== 'root') {
         body.append(repositoryRow(inspected.projectKey, inspected.projectTitle, inspected.domainTitle))
       }
@@ -454,7 +447,6 @@ function elementFields(inspected: Inspected, parents: readonly ParentOption[], t
     { name: 'description', label: 'Description', value: inspected.description },
     { name: 'overview', label: 'Overview', value: inspected.overview, multiline: true },
     { name: 'technology', label: 'Technology', value: inspected.technology },
-    ...(inspected.external ? [{ name: 'project' as const, label: 'Project path', value: inspected.project }] : []),
     ...(inspected.movable ? [{ name: 'parent' as const, label: 'Parent', value: inspected.parent ?? '', options: parents }] : []),
     ...sharedElementFields([inspected], tagsInUse),
   ]

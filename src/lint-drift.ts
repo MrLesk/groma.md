@@ -10,8 +10,7 @@ import { hasCheckedOutSourceTree, isStaleRelationshipEndpoint } from './removabl
 import { sourceIndex } from './source-index.ts'
 import { sliceQualifiedFile } from './supergraph-id.ts'
 import {
-  buildSuperprojectLinkIndex,
-  readSuperprojectRelationships,
+  readSuperprojectRows,
   type SuperprojectLinkIndex,
   type SupergraphSliceElements,
 } from './supergraph-links.ts'
@@ -131,9 +130,8 @@ export function collectRepositoryDriftItems(
 }
 
 export async function crossProjectDrift(root: string, slices: readonly SupergraphSliceElements[]): Promise<StaleRelationship[]> {
-  const index = buildSuperprojectLinkIndex(root, slices, new Set())
-  const rows = await readSuperprojectRelationships(root, index)
-  return reviewSuperprojectLinks(root, slices, index, rows)
+  const { linkIndex, rows } = await readSuperprojectRows('root', root, slices)
+  return reviewSuperprojectLinks(root, slices, linkIndex, rows)
 }
 
 /** Reports stale cross-repository relationships in `<superproject>/groma/relationships.md` without requiring scanners. */

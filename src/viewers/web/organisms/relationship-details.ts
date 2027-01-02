@@ -25,11 +25,11 @@ export function paintRelationship(
   relationship: AnnotatedRelationship,
   world: AnnotatedArchitectureModel,
   onSelect: (id: string, additive: boolean) => void,
-  writesFor: (source: string, target: string) => RelationWrites,
+  writesFor: (connection: RelationshipConnection) => RelationWrites,
 ): void {
   // The pane shows and writes the first exact endpoint pair of the selected relationship.
   const connection = relationship.connections?.[0]
-  const writes = connection === undefined ? {} : writesFor(connection.source, connection.target)
+  const writes = connection === undefined ? {} : writesFor(connection)
   // An open Edit view stays across repaints while the pane may write. On another revision it gives way to reading.
   if (writes.onEdit !== undefined && isWriteViewOpen(host, relationship.id)) return
   const related = world.relationships.filter(row => (row.source === relationship.source && row.target === relationship.target)

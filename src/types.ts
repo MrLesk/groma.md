@@ -106,12 +106,6 @@ export interface WorkSnapshot extends SourceSnapshot {
   items: WorkItem[]
 }
 
-export interface LinkedGromaProject {
-  path: string
-  title: string
-  href: string
-}
-
 export interface ArchitectureElement {
   id: string
   kind: C4Kind
@@ -120,8 +114,6 @@ export interface ArchitectureElement {
   overview: string
   parentId: string | null
   external: boolean
-  /** Relative path to another Groma project folder (optionally `#<system-id>`), only on external systems. */
-  project?: string
   technology?: string
   /** OKF tags: authored categories that cut across the hierarchy. Omitted when the element has none. */
   tags?: string[]
@@ -133,6 +125,9 @@ export interface ArchitectureElement {
   sourceFilename: string
 }
 
+/** The document that stores a relationship row: a project's own documents, or a superproject's relationships.md. */
+export type RelationshipOwner = { project: string } | { superproject: string }
+
 /** One interaction addressed by exact source files or declared element IDs. */
 export interface RelationshipConnection {
   source: string
@@ -140,6 +135,8 @@ export interface RelationshipConnection {
   description: string
   technology: string
   authored: boolean
+  /** On a combined map, the copy's document: an edit or removal writes that document. */
+  storedIn?: RelationshipOwner
 }
 
 export interface ArchitectureRelationship {
@@ -168,10 +165,6 @@ export interface AnnotatedElement {
   parent: string | null
   children: string[]
   external: boolean
-  /** Relative path to another Groma project folder, authored on an external system. */
-  project?: string
-  /** Resolved Groma project on disk for an external system not stitched into the current view. */
-  linkedProject?: LinkedGromaProject
   /** Mounted project key in a composed supergraph. */
   projectKey?: string
   /** Mounted project display title in a composed supergraph. */
@@ -215,7 +208,6 @@ export interface StaleRelationship extends RelationshipConnection {
   document: string
   sourceIssue?: 'missing' | 'unowned'
   targetIssue?: 'missing' | 'unowned'
-  projectKey?: string
   projectTitle?: string
 }
 

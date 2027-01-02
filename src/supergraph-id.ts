@@ -1,4 +1,5 @@
 import type { WorkItem } from '@groma/work-source'
+import type { ArchitectureElement } from './types.ts'
 
 export const SUPERGRAPH_SEPARATOR = '::'
 
@@ -26,6 +27,16 @@ export function qualifySupergraphId(projectKey: string, localId: string): string
 
 export function sliceQualifiedId(sliceKey: string, localId: string): string {
   return sliceKey === 'root' ? localId : qualifySupergraphId(sliceKey, localId)
+}
+
+/** Addresses a stored row on a combined map. People share their ID, other elements and files take the project's key. */
+export function sliceEndpoint(key: string, elements: readonly Pick<ArchitectureElement, 'id' | 'kind'>[]) {
+  const byId = new Map(elements.map(element => [element.id, element]))
+  return (endpoint: string): string => {
+    const element = byId.get(endpoint)
+    if (element === undefined) return sliceQualifiedFile(key, endpoint)
+    return element.kind === 'actor' ? endpoint : sliceQualifiedId(key, endpoint)
+  }
 }
 
 /** A file on the combined map: `<key>/<path>` in a mounted project, the path itself in the opened root. */

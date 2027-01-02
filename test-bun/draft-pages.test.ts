@@ -258,6 +258,57 @@ test.concurrent('the map of a superproject approves its own draft and one of a m
   })
 })
 
+test.concurrent('sharing a gateway keeps a draft editable and omits a flow that loses a step', async () => {
+  await withFixture(path.join(repositoryRoot, 'test/fixtures/empty-project'), async root => {
+    const billing = path.join(root, 'billing')
+    const orders = path.join(root, 'orders')
+    for (const project of [billing, orders]) await cp(path.join(repositoryRoot, 'test/fixtures/flows'), project, { recursive: true })
+    await mountProjects(root, ['./billing', './orders'])
+    await writes.add(orders, { thing: 'external', name: 'Payment gateway', overview: 'Takes payments.' })
+    await writes.add(billing, { thing: 'external', name: 'Card gateway', overview: 'Takes cards.' })
+    await writes.add(billing, { thing: 'relation', name: 'src/entry.ts', relation: 'card-gateway', description: 'Checks a card', technology: 'HTTPS' })
+    await writes.add(root, {
+      thing: 'relation', name: 'billing::card-gateway', relation: 'orders::payment-gateway',
+      description: 'Hands request over', technology: 'HTTPS',
+    })
+    const { id } = await store(root, `---
+title: Plan handover
+---
+
+## Connections
+
+- [Worker](billing::worker) → [Card](billing::card-gateway) (HTTPS): Sends request
+- [Payment](orders::payment-gateway) → [Card](billing::card-gateway) (HTTPS): Sends receipt
+
+## Flow: Hand over a request
+
+1. [Worker](billing::worker) → [Card](billing::card-gateway): Sends request
+2. [Card](billing::card-gateway) → [Payment](orders::payment-gateway): Hands request over
+
+## Flow: Switch gateways
+
+1. [Payment](orders::payment-gateway) → [Card](billing::card-gateway): Sends receipt
+
+## Flow: Send a request
+
+1. [Entry](billing::entry) → [Card](billing::card-gateway): Checks card
+2. [Worker](billing::worker) → [Card](billing::card-gateway): Sends request
+`)
+    const stored = await draftPage(root, id)
+    await writes.setSystemMapping(root, { externalId: 'card-gateway', targetId: 'orders::payment-gateway' })
+    const world = await loadAnnotatedArchitecture(root)
+    const connections = world.relationships.filter(row => row.draft === id)
+    const flows = world.flows.filter(flow => flow.draft === id)
+    const survivingPair = ['billing::worker', 'orders::payment-gateway']
+    expect(connections.map(row => [row.source, row.target])).toEqual([survivingPair])
+    expect(flows.map(flow => [flow.id, flow.steps.map(step => [step.source, step.target])]))
+      .toEqual([['send-a-request', [['billing::entry', 'orders::payment-gateway'], survivingPair]]])
+    expect(world.drafts.find(draft => draft.id === id)?.flows).toHaveLength(1)
+    await store(root, stored)
+    expect(await draftPage(root, id)).toBe(stored)
+  })
+})
+
 test.concurrent('a page that no longer fits says so and plans nothing, while the map and the other drafts stay', async () => {
   await withFixture(okfFixtureRoot, async root => {
     const { id } = await store(root, reviews)

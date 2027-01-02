@@ -2,7 +2,9 @@ import {
   collectNodes,
   nodeText,
   relationshipTargetFilename,
+  sectionTables,
   tableHeaderNames,
+  tableRows,
 } from './architecture-markdown.ts'
 import { isVirtualComponent } from './origin.ts'
 import type {
@@ -102,19 +104,14 @@ function readRow(
 const authoredBySection = new Map([['Relationships', true], ['Derived relationships', false]])
 
 function rows(document: ArchitectureDocument, invalid: Invalid): { row: MarkdownElement; authored: boolean }[] {
-  let authored: boolean | undefined
   const result: { row: MarkdownElement; authored: boolean }[] = []
-  for (const node of document.nodes) {
-    if (!Array.isArray(node)) continue
-    if (node[0] === 'h2') {
-      authored = authoredBySection.get(nodeText(node).trim())
-    }
-    if (node[0] !== 'table' || authored === undefined) continue
-    if (tableHeaderNames(node).join('|') !== columns.join('|')) {
+  for (const { section, table } of sectionTables(document)) {
+    const authored = authoredBySection.get(section)
+    if (authored === undefined) continue
+    if (tableHeaderNames(table).join('|') !== columns.join('|')) {
       invalid('INVALID_RELATIONSHIP', document.sourceFilename, `relationship table must use columns "${columns.join(' | ')}"`)
     }
-    result.push(...collectNodes(node, 'tbody').flatMap(body => collectNodes(body, 'tr'))
-      .map(row => ({ row, authored: authored! })))
+    for (const row of tableRows(table)) result.push({ row, authored })
   }
   return result
 }

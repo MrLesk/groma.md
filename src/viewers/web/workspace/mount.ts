@@ -12,8 +12,6 @@ export interface WorkspaceMount {
   basePath: string
   /** Optional parent address the header links back to. */
   workspaceUrl?: string
-  /** Label shown on the parent back link, defaulting to `Projects`. */
-  workspaceLabel?: string
   /** Returns the current recursive project switcher entries when serving a multi-project tree. */
   readScopeItems?: () => Promise<readonly WorkspaceScopeItem[]>
 }

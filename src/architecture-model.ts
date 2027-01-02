@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { elementOverview } from './architecture-markdown.ts'
 import { isExternalPath } from './architecture-path.ts'
 import { codeReferencesOf } from './code-reference.ts'
@@ -60,7 +59,7 @@ function invalidElement(sourceFilename: string, message: string): never {
 /** Groma 1.0.0 also wrote `draft`; src/drafts/upgrade.ts takes it out of every record that is loaded. */
 function validateGromaFields(groma: Record<string, unknown>, sourceFilename: string): void {
   const unknownFields = Object.keys(groma).filter(field => {
-    return !['id', 'parent', 'technology', 'project', 'color', 'icon', 'code', 'draft'].includes(field)
+    return !['id', 'parent', 'technology', 'color', 'icon', 'code', 'draft'].includes(field)
   })
   if (unknownFields.length > 0) {
     invalidElement(sourceFilename, `unsupported groma field(s): ${unknownFields.join(', ')}`)
@@ -154,23 +153,6 @@ function identityOf(
   return { id, kind, title, ...(description === undefined ? {} : { description }) }
 }
 
-function externalProjectOf(
-  groma: Record<string, unknown>,
-  external: boolean,
-  sourceFilename: string,
-): string | undefined {
-  if (groma.project === undefined) return undefined
-  if (!external) invalidElement(sourceFilename, 'groma.project is only valid on an external system')
-  if (typeof groma.project !== 'string' || groma.project.trim() === '') {
-    invalidElement(sourceFilename, 'project must be a non-empty relative path when present')
-  }
-  const [folder = '', targetId, extra] = groma.project.trim().split('#')
-  if (folder === '' || path.isAbsolute(folder) || extra !== undefined || (targetId !== undefined && !isArchitectureId(targetId))) {
-    invalidElement(sourceFilename, 'project must be a relative folder path, optionally followed by #<system-id>')
-  }
-  return groma.project.trim()
-}
-
 function documentToElement(document: ArchitectureDocument): ArchitectureElement {
   const { sourceFilename } = document
   const groma = requireGromaMapping(document.frontmatter, sourceFilename)
@@ -183,7 +165,6 @@ function documentToElement(document: ArchitectureDocument): ArchitectureElement 
   }
   const parent = optionalText(groma.parent, 'parent', sourceFilename)
   const technology = optionalText(groma.technology, 'technology', sourceFilename)
-  const project = externalProjectOf(groma, external, sourceFilename)
   const tags = tagsOf(document.frontmatter.tags, sourceFilename)
   const appearance = appearanceOf(groma, message => invalidElement(sourceFilename, message))
 
@@ -197,7 +178,6 @@ function documentToElement(document: ArchitectureDocument): ArchitectureElement 
     }),
     parentId: parent ?? null,
     external,
-    ...(project === undefined ? {} : { project }),
     ...(technology === undefined ? {} : { technology }),
     ...(tags === undefined ? {} : { tags }),
     ...appearance,

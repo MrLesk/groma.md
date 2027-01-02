@@ -21,9 +21,11 @@ import {
   type LoadedSuperproject,
   type SuperprojectLinkIndex,
 } from './supergraph-links.ts'
+import type { SystemMappings } from './system-mappings.ts'
 import type {
   AnnotatedRelationship,
   ArchitectureDocument,
+  ArchitectureElement,
   ArchitectureFlow,
   FilesystemAccessHandler,
   UnresolvedFlowStep,
@@ -37,20 +39,25 @@ export function hasSuperprojectFlow(repositoryRoot: string, id: string): boolean
 
 /** What the drafts of a combined map only plan, addressed as the links of one superproject address what exists. Only flows of groma 1.0.0 lead there. */
 export interface PlannedForFlows {
-  elements: SuperprojectLinkIndex['hiddenElements']
+  elements: Pick<ArchitectureElement, 'id' | 'sourceFilename'>[]
   connections: { source: string; target: string }[]
 }
 
-/** `hidden` are elements that a step can lead to and this map does not show; a flow with such a step is left out. */
+/** Resolve each stored step before applying the map's system mappings. Planned endpoints have no live step yet. */
 function buildFlowResolutionModel(
   index: SuperprojectLinkIndex,
   relationships: readonly AnnotatedRelationship[],
-  hidden: SuperprojectLinkIndex['hiddenElements'] = [],
+  planned: PlannedForFlows['elements'] = [],
+  mappings = index.mappings,
 ): FlowResolutionModel {
+  const plannedIds = new Set(planned.map(element => element.id))
   return {
-    elements: [...aliasedSuperElements(index), ...hidden],
+    elements: [...aliasedSuperElements(index), ...planned],
     relationships: relationships.map(rel => ({ sourceId: rel.source, targetId: rel.target })),
-    hidden: new Set(hidden.map(element => element.id)),
+    connection(source, target) {
+      if (plannedIds.has(source) || plannedIds.has(target)) return
+      return mappings.connection(source, target)
+    },
   }
 }
 
@@ -92,16 +99,21 @@ export function loadSuperprojectFlows(
   superproject: LoadedSuperproject,
   documents: readonly ArchitectureDocument[],
   relationships: readonly AnnotatedRelationship[],
-  options: { planned: PlannedForFlows; skipBroken?: boolean; review?: boolean },
+  options: {
+    mappings?: SystemMappings
+    onOwnMap?: readonly { source: string; target: string }[]
+    planned?: PlannedForFlows
+    skipBroken?: boolean
+    review?: boolean
+  },
 ): Promise<{ flows: ArchitectureFlow[]; unresolved: UnresolvedFlowStep[] }> {
   return readingSuperproject(superproject.key, async () => {
-    // The opened root's flows are authored on this map. A nested superproject's own map still shows a flow
-    // that steps onto an element hidden here, so this map leaves that flow out. A flow of groma 1.0.0 can also
-    // lead over something that is only planned; it waits until that is built.
-    const { planned } = options
-    const hidden = superproject.key === 'root' ? [] : superproject.linkIndex.hiddenElements
+    const planned = options.planned ?? { elements: [], connections: [] }
+    const mappings = options.mappings ?? superproject.linkIndex.mappings
+    const shared = options.onOwnMap ?? []
     const flowModel: FlowResolutionModel = {
-      ...buildFlowResolutionModel(superproject.linkIndex, relationships, [...hidden, ...planned.elements]), planned: planned.connections,
+      ...buildFlowResolutionModel(superproject.linkIndex, relationships, planned.elements, mappings),
+      offMap: [...planned.connections, ...shared.flatMap(({ source, target }) => mappings.connection(source, target) ?? [])],
     }
     const unresolved: UnresolvedFlowStep[] = []
     const flows = options.skipBroken

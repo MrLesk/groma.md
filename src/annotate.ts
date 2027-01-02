@@ -40,7 +40,6 @@ function connectionCounts(relationships: readonly ArchitectureRelationship[]): M
 
 function optionalAnnotatedFields(element: ReturnType<typeof buildArchitectureModel>['elements'][number], group?: string) {
   return {
-    ...(element.project === undefined ? {} : { project: element.project }),
     ...(group === undefined ? {} : { group }),
     ...(element.technology === undefined ? {} : { technology: element.technology }),
     ...(element.tags === undefined ? {} : { tags: element.tags }),

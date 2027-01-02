@@ -1,21 +1,10 @@
 import type { DraftAboutPart } from '../../../drafts/marks.ts'
-import type { ArchitectureDraft, LinkedGromaProject, PartKind } from '../../../types.ts'
+import type { ArchitectureDraft, PartKind } from '../../../types.ts'
 import { factRow } from '../atoms/fact-row.ts'
 import { node, showIdOnHover } from '../atoms/text.ts'
 import { miniature } from '../draft/miniature.ts'
 
 /* The titled rows of a reading pane that lead to another record. */
-
-/** The Groma project behind a system that is a project of its own. */
-export function linkedProjectRow(linked: LinkedGromaProject): HTMLElement {
-  const link = document.createElement('a')
-  link.className = 'chrome-button'
-  link.href = `${linked.href}${location.search ? `?theme=${new URLSearchParams(location.search).get('theme') ?? 'auto'}` : ''}`
-  link.style.textDecoration = 'none'
-  link.style.color = 'var(--ink)'
-  link.textContent = `Switch to ${linked.title} (${linked.path})`
-  return factRow('Groma project', [link])
-}
 
 /** The mounted project that an element of a combined map comes from. */
 export function repositoryRow(projectKey: string, projectTitle: string, domainTitle?: string): HTMLElement {

@@ -9,7 +9,7 @@ import {
 import { findRecordProject, type ProjectTree } from '../../project-discovery.ts'
 import { splitSupergraphId } from '../../supergraph.ts'
 import { hasSuperprojectFlow } from '../../supergraph-flows.ts'
-import type { ArchitectureGraph } from '../../types.ts'
+import type { ArchitectureGraph, RelationshipConnection } from '../../types.ts'
 import type { WebPayload } from './payload.ts'
 import { readSource, type SourcePayload } from '../source/read.ts'
 
@@ -93,27 +93,15 @@ function stripEndpointSlice(sliceKey: string, value: string): string {
   return stripSlicePrefix(sliceKey, value)
 }
 
-function relationWriteSliceKey(tree: ProjectTree, candidate: Record<string, unknown>): string | undefined | 'superproject' {
-  if (typeof candidate.relation !== 'string') return undefined
-  // The combined map checks parent flows before routing a stored link to its owner.
-  if (candidate.relationProject !== undefined) return 'superproject'
-  const rawSource = (candidate.thing === 'relation' || candidate.kind === 'relation')
-    ? candidate.name
-    : candidate.id
-  if (typeof rawSource !== 'string') return 'superproject'
-  const sourceSlice = endpointSliceKey(tree, rawSource)
-  const targetSlice = endpointSliceKey(tree, candidate.relation)
-  if (sourceSlice !== undefined && sourceSlice === targetSlice) return sourceSlice
-  return 'superproject'
-}
-
 function primaryWriteSliceKey(
   repositoryRoot: string,
   tree: ProjectTree,
   candidate: Record<string, unknown>,
 ): string | undefined | 'superproject' {
-  const relKey = relationWriteSliceKey(tree, candidate)
-  if (relKey !== undefined) return relKey
+  if (typeof candidate.relation === 'string' && typeof candidate.name === 'string') {
+    const source = endpointSliceKey(tree, candidate.name)
+    return source !== undefined && source === endpointSliceKey(tree, candidate.relation) ? source : 'superproject'
+  }
   if (candidate.thing === 'flow') return 'superproject'
   if (typeof candidate.id === 'string') {
     // A superproject stores flows and drafts itself, even when it has no architecture of its own.
@@ -125,8 +113,9 @@ function primaryWriteSliceKey(
 }
 
 function localizeWriteInput(sliceKey: string, candidate: Record<string, unknown>): Record<string, unknown> {
+  if (sliceKey === 'root') return candidate
   const localInput: Record<string, unknown> = { ...candidate }
-  for (const field of ['id', 'parent', 'relation', 'group', 'newId'] as const) {
+  for (const field of ['id', 'parent', 'relation', 'newSource', 'newTarget', 'group', 'newId'] as const) {
     if (typeof localInput[field] === 'string') {
       localInput[field] = stripEndpointSlice(sliceKey, localInput[field] as string)
     }
@@ -142,7 +131,7 @@ function localizeWriteInput(sliceKey: string, candidate: Record<string, unknown>
   return localInput
 }
 
-/** Routes a web write on a supergraph element or record to its owning repository root with local IDs. */
+/** Relationship edits go through the combined map so core can protect flows in every affected project. */
 export function resolveSupergraphWriteTarget<Input>(
   repositoryRoot: string,
   tree: ProjectTree | undefined,
@@ -151,7 +140,13 @@ export function resolveSupergraphWriteTarget<Input>(
   if (tree === undefined || input === null || typeof input !== 'object') {
     return { targetRoot: repositoryRoot, localInput: input }
   }
-  const candidate = input as Record<string, unknown>
+  const candidate = input as Record<string, unknown> & Pick<RelationshipConnection, 'storedIn'>
+  if (typeof candidate.id === 'string' && typeof candidate.relation === 'string') {
+    const { storedIn } = candidate
+    const sliceKey = storedIn && 'project' in storedIn ? storedIn.project : undefined
+    const localInput = sliceKey === undefined ? input : localizeWriteInput(sliceKey, candidate) as Input
+    return { targetRoot: repositoryRoot, localInput, sliceKey }
+  }
   const sliceKey = primaryWriteSliceKey(repositoryRoot, tree, candidate)
   if (sliceKey === 'superproject') {
     return { targetRoot: repositoryRoot, localInput: input }

@@ -106,9 +106,25 @@ groma edit submit-a-request --steps '| From | To | Action |
 | [Entry](entry) | [Worker](worker) | Process the request |'
 ```
 
-At a superproject root, every ID except an actor's starts with its project
-key, such as `storefront-web::cartdrawer`.
+On a combined map, prefix a mounted element's ID with its project key,
+as in `storefront-web::cartdrawer`. Actors and the opened root's own
+elements keep their local IDs.
 
 The browser groups a flow under the actor that starts its first step, so this
 flow appears under Requester. In that actor's details, its flows appear
 directly without repeating the actor heading.
+
+## System mappings
+
+When several projects name the same external system, select its record once
+in the superproject. Use `groma project list` for the project keys. For example,
+`groma project map stripe billing::stripe` shows every external named `stripe`
+as Billing's Stripe, with all its arrows. If a client uses another ID, map
+that ID to the same target. Equal IDs stay independent until mapped.
+
+For an internal system, `groma project map payments billing::payments` hides
+the clients' external placeholders and their coarse arrows. Use
+`groma add relation` at the superproject root for the calls between files.
+
+These commands keep the mappings in the superproject's `relationships.md`.
+Run `groma project unmap payments` to remove one. Leave each child independent.

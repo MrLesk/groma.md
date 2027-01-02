@@ -1,6 +1,7 @@
 import path from 'node:path'
 import type { Command } from 'commander'
 
+import { writes } from './authoring.ts'
 import {
   addConfiguredProjects,
   findGromaRoot,
@@ -52,7 +53,31 @@ function formatProjectNode(node: MountedProject, indent = ''): string[] {
 export function registerProjectCommands(program: Command): void {
   const project = program
     .command('project')
-    .description('Manage child repositories mounted in config.json')
+    .description('Manage mounted projects and system mappings')
+
+  async function setMapping(externalId: string, targetId: string | null) {
+    try {
+      const root = await resolveCommandRoot(process.cwd(), program.opts().in)
+      await writes.setSystemMapping(root, { externalId, targetId })
+      console.log('ok')
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error))
+      process.exitCode = 1
+    }
+  }
+
+  project
+    .command('map')
+    .description('Show all external systems with this local ID as one system on this combined map')
+    .argument('<external-id>', 'local ID used by the projects')
+    .argument('<system-id>', 'system on this map, such as stripe or payments::service')
+    .action(setMapping)
+
+  project
+    .command('unmap')
+    .description('Show each project’s own external system again')
+    .argument('<external-id>', 'local ID to stop mapping')
+    .action((externalId: string) => setMapping(externalId, null))
 
   project
     .command('list')

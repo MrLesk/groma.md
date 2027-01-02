@@ -272,7 +272,6 @@ test.concurrent('superprojects suppress mounted external capsules and store cros
     await writes.add(firstRoot, {
       thing: 'external',
       name: 'Second app',
-      project: '../second#app',
       overview: 'Downstream backend service.',
     })
     await writes.add(firstRoot, {
@@ -283,20 +282,14 @@ test.concurrent('superprojects suppress mounted external capsules and store cros
       technology: 'HTTPS',
     })
 
-    // Standalone: `second-app` stays an external system and resolves linkedProject on disk.
     const standalone = await loadAnnotatedArchitecture(firstRoot)
     const external = standalone.elements.find(element => element.id === 'second-app')
     expect(external?.external).toBe(true)
-    expect(external?.linkedProject).toEqual({
-      path: '../second#app',
-      title: 'Second',
-      href: 'linked/second-app/',
-    })
 
-    // Supergraph: mounted `first::second-app` and its coarse external-system edge step aside instead of targeting `second::app`.
     const domain = path.join(folder, 'commerce')
     await writeSuperConfig(domain, ['../first', '../second'])
     await writeSuperConfig(folder, ['./commerce', './absent'])
+    await writes.setSystemMapping(folder, { externalId: 'second-app', targetId: 'second::app' })
 
     const beforeCrossLinks = await loadAnnotatedArchitecture(folder)
     expect(beforeCrossLinks.elements.some(element => element.id === 'first::second-app')).toBe(false)
@@ -309,7 +302,7 @@ test.concurrent('superprojects suppress mounted external capsules and store cros
       relation: 'second::app',
       description: 'Invalid system-to-system edge',
       technology: 'HTTPS',
-    })).rejects.toThrow('source files, components, actors, or unmounted external systems')
+    })).rejects.toThrow('source files, components, actors, or external systems')
 
     // Cross-repo code-to-code relationship and multi-repo flow live in `<folder>/groma/`.
     await writes.add(folder, {
@@ -369,17 +362,12 @@ test.concurrent('superprojects suppress mounted external capsules and store cros
       const domainWorld = await (await fetch(`${viewer.url}/projects/commerce/world.json`)).json() as WebPayload
       expect(domainWorld.world.elements.some(element => element.id === 'first::checkout-client')).toBe(true)
 
-      // Leaf project `/projects/first/` opens its standalone map (still keeping `second-app` external) and `/linked/second-app/`.
+      expect(domainWorld.world.elements.some(element => element.id === 'first::second-app' && element.external)).toBe(true)
+
       await fetch(`${viewer.url}/projects/first/ready`)
       const firstWorld = await (await fetch(`${viewer.url}/projects/first/world.json`)).json() as WebPayload
       expect(firstWorld.world.elements.some(element => element.id === 'second-app' && element.external)).toBe(true)
 
-      await fetch(`${viewer.url}/projects/first/linked/second-app/ready`)
-      const linkedWorld = await (await fetch(`${viewer.url}/projects/first/linked/second-app/world.json`)).json() as WebPayload
-      expect(linkedWorld.world.elements.find(element => element.id === 'app')?.title).toBe('Second app')
-
-      // Undeclared external IDs and missing folders return 404; bare project addresses redirect with 308.
-      expect((await fetch(`${viewer.url}/projects/first/linked/evil/world.json`)).status).toBe(404)
       const bare = await fetch(`${viewer.url}/projects/second?system=app`, { redirect: 'manual' })
       expect([bare.status, bare.headers.get('location')]).toEqual([308, '/projects/second/?system=app'])
       expect((await fetch(`${viewer.url}/projects/absent/`)).status).toBe(404)

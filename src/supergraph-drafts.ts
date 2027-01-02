@@ -1,5 +1,5 @@
 import { readDraftRecords } from './architecture-reader.ts'
-import { currentParts } from './drafts/names.ts'
+import { currentParts, type CurrentArchitecture } from './drafts/names.ts'
 import { withPartIds } from './drafts/part-ids.ts'
 import { draftsIn, recordHolders, type StoredDrafts } from './drafts/stored-drafts.ts'
 import { resolveGroups } from './group-model.ts'
@@ -8,7 +8,8 @@ import type { LoadedSlice } from './supergraph.ts'
 import { readSuperprojectFlowDocuments } from './supergraph-flows.ts'
 import { sliceQualifiedFile, sliceQualifiedId } from './supergraph-id.ts'
 import { aliasedSuperElements, type LoadedSuperproject } from './supergraph-links.ts'
-import type { AnnotatedRelationship, ArchitectureDraft, ArchitectureRecords, FilesystemAccessHandler } from './types.ts'
+import type { SystemMappings } from './system-mappings.ts'
+import type { ArchitectureDraft, ArchitectureRecords, FilesystemAccessHandler } from './types.ts'
 
 /*
  * Drafts on a combined map. A mounted project's drafts name the parts of that project. A superproject's drafts name
@@ -16,6 +17,23 @@ import type { AnnotatedRelationship, ArchitectureDraft, ArchitectureRecords, Fil
  */
 
 type DraftProject = Pick<LoadedSlice, 'key' | 'title' | 'domainTitle'>
+
+/** A draft can cross out a local placeholder without crossing out the shared system. Only its arrows move. */
+export function withShownEnds(draft: ArchitectureDraft, mappings: SystemMappings): ArchitectureDraft {
+  const shownArrows = <Arrow extends { source: string; target: string }>(arrows: readonly Arrow[]): Arrow[] =>
+    arrows.flatMap(arrow => {
+      const ends = mappings.connection(arrow.source, arrow.target)
+      return ends === undefined ? [] : [{ ...arrow, ...ends }]
+    })
+  return {
+    ...draft,
+    connections: shownArrows(draft.connections),
+    flows: draft.flows.flatMap(flow => {
+      const steps = shownArrows(flow.steps)
+      return steps.length === flow.steps.length ? [{ ...flow, steps }] : []
+    }),
+  }
+}
 
 /** Names a draft on the combined map after the project that stores its page. `shown` gives the map's id of each part. */
 function qualifyDraft({ key, title, domainTitle }: DraftProject, draft: ArchitectureDraft, shown: (id: string) => string): ArchitectureDraft {
@@ -61,7 +79,7 @@ export function superprojectStoredDrafts(
   superproject: LoadedSuperproject,
   records: ArchitectureRecords,
   slices: readonly LoadedSlice[],
-  relationships: readonly AnnotatedRelationship[],
+  relationships: CurrentArchitecture['relationships'],
 ): StoredDrafts {
   const own = slices.find(slice => slice.key === superproject.key)
   const ownModel = { elements: own?.rawElements ?? [], relationships: [] }
@@ -70,14 +88,18 @@ export function superprojectStoredDrafts(
     id: sliceQualifiedId(superproject.key, group.id),
     memberIds: group.memberIds.map(id => sliceQualifiedId(superproject.key, id)),
   }))
+  const { linkIndex } = superproject
+  const current = currentParts({ elements: aliasedSuperElements(linkIndex), groups, relationships })
   return {
     records: records.drafts,
     holders: recordHolders(records, ownModel.elements),
-    current: currentParts({
-      elements: aliasedSuperElements(superproject.linkIndex),
-      groups,
-      relationships: relationships.map(({ source, target }) => ({ sourceId: source, targetId: target })),
-    }),
+    current: {
+      ...current,
+      connects(source, target) {
+        const shown = linkIndex.mappings.connection(source, target)
+        return shown ? current.connects(shown.source, shown.target) : current.connects(source, target)
+      },
+    },
   }
 }
 

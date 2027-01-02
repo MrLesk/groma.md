@@ -445,11 +445,9 @@ export function renderPage(payload: WebBootPayload, url?: URL): string {
   const themeAttr = theme === AUTO_THEME ? '' : ` data-theme="${escaped(theme)}"`
   // Backlog's project sidebar chooses which project its embedded map shows, so that map has no switcher of its own.
   const switcher = inBacklog ? '' : projectSwitcher(payload, url)
-  const homeLabel = payload.delivery.kind === 'live' ? (payload.delivery.workspaceLabel ?? 'Projects') : 'Projects'
-  // Only a project opened from another project's map links back to it. A workspace project reaches the others through
-  // the switcher, or inside Backlog through Backlog's sidebar.
+  // A mounted page without the project switcher links back to the workspace.
   const brand = payload.delivery.kind === 'live' && payload.delivery.workspaceUrl !== undefined && !payload.delivery.workspaceProjects?.length
-    ? `<a class="header-home" href="${escaped(payload.delivery.workspaceUrl)}${suffix}" title="${escaped(homeLabel)}">${lockup}<span class="header-label">${escaped(homeLabel)}</span></a>` : lockup
+    ? `<a class="header-home" href="${escaped(payload.delivery.workspaceUrl)}${suffix}" title="Projects">${lockup}<span class="header-label">Projects</span></a>` : lockup
   return `<!doctype html><html${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escaped(payload.project?.title ?? 'Groma')}</title>`
     + sharingMetadata(payload.project, payload.themes, url)
     + `<style>${style}${themeCss(payload.themes)}</style></head><body data-delivery="${payload.delivery.kind}"${inBacklog ? ' data-embed="backlog"' : ''}${chromeInset(url)}>`

@@ -376,7 +376,6 @@ export async function createWebMapSession(
       hasPluginSettings: scannerSession !== undefined,
       isCombined: superTree !== undefined,
       workspaceUrl: options.mount?.workspaceUrl,
-      workspaceLabel: options.mount?.workspaceLabel,
       ...(workspaceProjects === undefined || workspaceProjects.length === 0 ? {} : { workspaceProjects }),
     }
     return new Response(renderPage({ ...selected, delivery, themes }, url), {
